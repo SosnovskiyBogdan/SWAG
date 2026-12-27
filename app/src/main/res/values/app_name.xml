@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SWAG</string>
+    <string name="swag_contact" translatable="false">Telegram · @bogdas_h</string>
+    <string name="swag_origin" translatable="false">NOTICE ↗</string>
+</resources>
