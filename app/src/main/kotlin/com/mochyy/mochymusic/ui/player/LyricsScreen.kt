@@ -270,8 +270,13 @@ fun LyricsScreen(
             }
         }
     }
-    val lines = parsedLyrics.first
-    val unsynced = parsedLyrics.second
+    val durationForLyrics by remember(progress) { derivedStateOf { progress.value.duration } }
+    val lengthMs = durationForLyrics.takeIf { it > 0 } ?: ((mediaMetadata?.duration ?: 0) * 1000L)
+    val lines = remember(parsedLyrics, lengthMs) {
+        if (parsedLyrics.second) com.mochyy.mochymusic.lyrics.estimatedLines(parsedLyrics.first, lengthMs)
+        else parsedLyrics.first
+    }
+    val unsynced = parsedLyrics.second && lines === parsedLyrics.first
 
     // romanisation and translation, shared with the player styles that perform the lyrics
     LyricsReadings(lines, mediaMetadata?.id, viewModel.database, lyricsEntity)

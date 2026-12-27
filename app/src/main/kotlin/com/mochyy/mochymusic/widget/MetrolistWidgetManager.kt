@@ -201,7 +201,7 @@ class MochyWidgetManager @Inject constructor(
 
         val albumArt: Bitmap?
 
-        if (artworkUri != null && artworkUri == cachedArtworkUri && cachedAlbumArt != null) {
+        if ((progressOnly && artworkUri == cachedArtworkUri) || (artworkUri != null && artworkUri == cachedArtworkUri && cachedAlbumArt != null)) {
             albumArt = cachedAlbumArt
         } else {
             albumArt = artworkUri?.let { loadAlbumArt(it, 300) }
@@ -551,7 +551,8 @@ class MochyWidgetManager @Inject constructor(
         val progress = if (safeDuration > 0L) ((safePosition.toDouble() / safeDuration.toDouble()) * 1000).toInt() else 0
         views.setProgressBar(R.id.widget_np_progress, 1000, progress, false)
         views.setTextViewText(R.id.widget_np_elapsed, formatWidgetTime(safePosition))
-        views.setTextViewText(R.id.widget_np_duration, formatWidgetTime(safeDuration))
+        views.setTextViewText(R.id.widget_np_duration, if (safeDuration > 0) "−" + formatWidgetTime(safeDuration - safePosition) else "—")
+        views.setContentDescription(R.id.widget_np_progress, if (safeDuration > 0) "${progress / 10}%" else "Длительность неизвестна")
     }
 
     // keeps the lines to show and says whether they differ from what the widgets show now
@@ -724,6 +725,7 @@ class MochyWidgetManager @Inject constructor(
         val totalSeconds = (milliseconds.coerceAtLeast(0L) / 1000L)
         val minutes = totalSeconds / 60L
         val seconds = totalSeconds % 60L
+        if (minutes >= 60) return "%d:%02d:%02d".format(java.util.Locale.ROOT, minutes / 60, minutes % 60, seconds)
         return "%02d:%02d".format(java.util.Locale.ROOT, minutes, seconds)
     }
 

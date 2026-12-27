@@ -148,6 +148,30 @@ private fun listeningItems(): List<SettingsItem> {
     val (skipSilence, onSkipSilenceChange) = rememberPreference(SkipSilenceKey, defaultValue = false)
     val context = LocalContext.current
     val batteryScope = rememberCoroutineScope()
+    var connect by remember { mutableStateOf(false) }
+    if (connect) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { connect = false },
+            title = { Text("SWAG Connect") },
+            text = { Text("Скажите «Алиса, включи Bluetooth» и выберите Станцию в настройках телефона. Если она уже подключена, выберите её как аудиовыход. Музыка играет с телефона.") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    connect = false
+                    runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) }
+                        .onFailure { android.widget.Toast.makeText(context, "Откройте настройки Bluetooth", android.widget.Toast.LENGTH_LONG).show() }
+                }) { Text("Bluetooth") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    connect = false
+                    val opened = android.os.Build.VERSION.SDK_INT >= 34 && runCatching {
+                        android.media.MediaRouter2.getInstance(context).showSystemOutputSwitcher()
+                    }.getOrDefault(false)
+                    if (!opened) android.widget.Toast.makeText(context, "Выберите аудиовыход в панели мультимедиа Android", android.widget.Toast.LENGTH_LONG).show()
+                }) { Text("Аудиовыход") }
+            },
+        )
+    }
     // asked again on the way back from android's prompt, so the row leaves once it's allowed
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         batteryScope.launch { refreshPlaybackBatteryStatus(context) }
@@ -179,16 +203,10 @@ private fun listeningItems(): List<SettingsItem> {
         ),
         linkItem(
             key = "Яндекс Станция",
-            title = "Яндекс Станция",
+            title = "SWAG Connect · Яндекс Станция",
             value = "Скажите «Алиса, включи Bluetooth», затем выберите колонку",
             icon = painterResource(R.drawable.bluetooth),
-            onClick = {
-                runCatching {
-                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
-                }.onFailure {
-                    android.widget.Toast.makeText(context, "Откройте настройки Bluetooth на телефоне", android.widget.Toast.LENGTH_LONG).show()
-                }
-            },
+            onClick = { connect = true },
         ),
         switchItem(
             key = "Resume on Bluetooth connection",

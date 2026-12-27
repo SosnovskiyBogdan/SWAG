@@ -40,4 +40,9 @@ class FlowOrderTest {
         assertEquals(ids, result)
         assertEquals(ids.size, calls)
     }
+
+    @Test fun learnedScoresReorderWithoutRemovingSongs() {
+        val mix = FlowOrder(taste = { when (it) { "skip" -> -8; "repeat" -> 6; else -> 0 } })
+        assertEquals(listOf("repeat","new","skip"), mix.arrange(listOf("skip","new","repeat"), { it }, { it }))
+    }
 }

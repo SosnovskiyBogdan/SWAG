@@ -36,7 +36,7 @@ class TrackMatcher(
         }
         matches?.pinned(track)?.let { return it.pinnedSong() }
 
-        val key = "${normalizeTitle(track.title)}|${normalizeText(track.artist)}|${track.durationMs?.div(5000)}"
+        val key = "${normalizeText(track.title)}|${track.album}|${track.isrc}|${normalizeText(track.artist)}|${track.durationMs?.div(5000)}"
         val (searched, cached) = synchronized(cache) { cache.containsKey(key) to cache[key] }
         val result = if (searched) cached else findBest(track).also { synchronized(cache) { cache[key] = it } }
         if (result != null) matches?.remember(track, source, result)
@@ -59,6 +59,9 @@ class TrackMatcher(
 
     private suspend fun findBest(track: ImportedTrack): SongItem? {
         val query = searchQuery(track)
+        if (source == ImportSource.YANDEX_MUSIC || track.sourceId?.startsWith("yandex:") == true) {
+            return findYandex(track, query)
+        }
 
         val songs = search(query, com.mochyy.mochymusic.module.catalog.SearchFilter.FILTER_SONG).map { it to score(track, it) }
         pick(track, songs, SONG_ACCEPT)?.let { return it }
@@ -68,12 +71,7 @@ class TrackMatcher(
         if (isrc != null) {
             val byIsrc = search(isrc, com.mochyy.mochymusic.module.catalog.SearchFilter.FILTER_SONG).map { it to score(track, it) }
             pick(track, byIsrc, SONG_FALLBACK_ACCEPT)?.let { return it }
-            // if ISRC returned a single studio track with close duration, trust it even when scripts differ (e.g. JP/EN)
-            val sourceSec = track.durationMs?.takeIf { it > 0 }?.div(1000.0)
-            byIsrc.firstOrNull { (cand, _) ->
-                cand.musicVideoType == MUSIC_VIDEO_TYPE_ATV &&
-                    (sourceSec == null || cand.duration?.let { abs(it - sourceSec) <= CLOSE_SECONDS + 2.0 } == true)
-            }?.first?.let { return it }
+
         }
 
         // Fallback query with album or raw unstripped title when localized/bracketed names prevented a match
@@ -88,6 +86,62 @@ class TrackMatcher(
         pick(track, videos, VIDEO_ACCEPT)?.let { return it }
 
         return pick(track, songs + altSongs, SONG_FALLBACK_ACCEPT)
+    }
+
+    private suspend fun findYandex(track: ImportedTrack, query: String): SongItem? {
+        val primary = splitArtists(track.artist).firstOrNull() ?: return null
+        val alternate = "$primary ${track.title}".trim()
+        val candidates = linkedMapOf<String, SongItem>()
+        var answered = false
+        suspend fun collectSongs(request: suspend () -> List<SongItem>) {
+            try {
+                val songs = request()
+                answered = true
+                songs.forEach { if (it.id.isNotBlank()) candidates.putIfAbsent(it.id, it) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // A failed filtered request can still be recovered by general search.
+            }
+        }
+        fun best(threshold: Double) = candidates.values.map { it to yandexScore(track, it) }
+            .maxByOrNull { it.second }?.takeIf { it.second >= threshold }?.first
+        collectSongs {
+            CatalogBackend.search(query, com.mochyy.mochymusic.module.catalog.SearchFilter.FILTER_SONG)
+                .getOrThrow().items.filterIsInstance<SongItem>()
+        }
+        best(0.92)?.let { return it }
+        collectSongs {
+            CatalogBackend.searchSummary(alternate).getOrThrow().summaries.flatMap { it.items }.filterIsInstance<SongItem>()
+        }
+        best(0.84)?.let { return it }
+        collectSongs {
+            CatalogBackend.search(alternate, com.mochyy.mochymusic.module.catalog.SearchFilter.FILTER_SONG)
+                .getOrThrow().items.filterIsInstance<SongItem>()
+        }
+        if (!answered) throw CatalogSearchUnavailable()
+        return best(0.78)
+    }
+
+    internal fun yandexScore(track: ImportedTrack, song: SongItem): Double {
+        val artist = normalizeText(splitArtists(track.artist).firstOrNull().orEmpty())
+        fun cleanArtist(name: String) = normalizeText(name).removeSuffix(" topic").removeSuffix(" official")
+        if (artist.isBlank() || song.artists.none { ref ->
+                (listOf(ref.name) + splitArtists(ref.name)).any { cleanArtist(it).replace(" ", "") == artist.replace(" ", "") }
+            }) return 0.0
+        val expected = normalizeTitle(track.title)
+        val actual = normalizeTitle(song.title).removePrefix("$artist ").trim()
+        if (expected.filter { it.isDigit() } != actual.filter { it.isDigit() }) return 0.0
+        if (expected.isBlank() || (expected != normalizeTitle(song.title) &&
+                (similarity(expected, actual) < 0.86 || expected.length < 5 && expected != actual))) return 0.0
+        val words = VERSION_WORDS + listOf("кавер", "ремикс", "минус", "караоке", "концерт", "замедленная", "ускоренная", "лайв", "nightcore", "slowed", "sped")
+        val src = " ${normalizeText(track.title)} "
+        val dst = " ${normalizeText(song.title)} "
+        if (words.any { src.contains(" $it ") != dst.contains(" $it ") }) return 0.0
+        val seconds = track.durationMs?.takeIf { it > 0 }?.div(1000.0)
+        val length = song.duration?.takeIf { it > 0 }
+        if (seconds != null && length != null && abs(seconds - length) > max(7.0, seconds * 0.04)) return 0.0
+        return score(track, song)
     }
 
     private fun fallbackSearchQuery(track: ImportedTrack, primary: String): String? {
@@ -272,3 +326,5 @@ class TrackMatcher(
         }
     }
 }
+
+internal class CatalogSearchUnavailable : Exception("Каталог не ответил. Проверьте сеть и поиск треков в SWAG, затем повторите импорт.")

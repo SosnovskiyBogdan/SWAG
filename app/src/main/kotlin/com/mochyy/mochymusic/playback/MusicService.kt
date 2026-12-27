@@ -474,9 +474,12 @@ class MusicService :
     private lateinit var audioQuality: com.mochyy.mochymusic.constants.AudioQuality
 
     // respects Data Saver first, then the app graph's quality node, falling back to AUTO if unplugged
+    private var bufferStartedAt = 0L
     private val streamQuality: com.mochyy.mochymusic.constants.AudioQuality
         get() = when {
             com.mochyy.mochymusic.utils.DataSaver.isActive(this) -> com.mochyy.mochymusic.constants.AudioQuality.LOW
+            audioQuality == com.mochyy.mochymusic.constants.AudioQuality.AUTO &&
+                NetworkBudget.limited(connectivityManager) -> com.mochyy.mochymusic.constants.AudioQuality.LOW
             com.mochyy.mochymusic.modules.graph.AppRoutes.usesQuality(com.mochyy.mochymusic.modules.graph.Slot.Stream, com.mochyy.mochymusic.modules.SourceModules.YouTubeId) -> audioQuality
             else -> com.mochyy.mochymusic.constants.AudioQuality.AUTO
         }
@@ -1145,6 +1148,7 @@ class MusicService :
 
     override fun onCreate() {
         super.onCreate()
+        scope.launch(Dispatchers.IO) { com.mochyy.mochymusic.playback.queues.FlowTaste.load(this@MusicService) }
         isRunning = true
 
         playerInitialized.value = false
@@ -3689,6 +3693,7 @@ class MusicService :
         reason: Int,
     ) {
         clearStreamFailure()
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && mediaItem != null) learnFlow(mediaItem.mediaId, 2)
         // A delayed retry must never seek or restart the next item.
         retryJob?.cancel()
         waitingForNetworkConnection.value = false
@@ -3765,6 +3770,14 @@ class MusicService :
         @Player.State playbackState: Int,
     ) {
         updateEightDReverb(audioLab.eightD.value)
+        val nowMs = android.os.SystemClock.elapsedRealtime()
+        if (playbackState == Player.STATE_BUFFERING && player.playWhenReady) {
+            bufferStartedAt = nowMs
+        } else {
+            if (playbackState == Player.STATE_READY && bufferStartedAt > 0 &&
+                nowMs - bufferStartedAt >= 3500 && player.currentMediaItem?.metadata?.localUri == null) NetworkBudget.stalled()
+            bufferStartedAt = 0L
+        }
 
         if (pausedRestore != null && playbackState != STATE_IDLE) {
             pausedRestore = null
@@ -5239,6 +5252,11 @@ class MusicService :
         val historyDurationMs = dataStore[HistoryDuration]?.times(1000f) ?: 30000f
         // what the song played on its first copy before a quality swap took over
         val playTimeMs = playbackStats.totalPlayTimeMs + (carriedPlayTimeMs.remove(mediaItem.mediaId) ?: 0L)
+        val trackLength = (mediaItem.metadata?.duration ?: 0) * 1000L
+        if (trackLength >= 30000 && !dataStore.get(PauseListenHistoryKey, false) &&
+            playTimeMs >= trackLength * 9 / 10) {
+            learnFlow(mediaItem.mediaId, if (playTimeMs >= trackLength * 18 / 10) 5 else 2)
+        }
         if (playTimeMs >= historyDurationMs) {
             val source = resolvedSourceIds[mediaItem.mediaId]
             if (source != null && source != com.mochyy.mochymusic.modules.SourceModules.YouTubeId) {
@@ -5729,12 +5747,23 @@ class MusicService :
         }
     }
 
+    private fun learnFlow(id: String, delta: Int) {
+        if (dataStore.get(PauseListenHistoryKey, false)) return
+        scope.launch(Dispatchers.IO) {
+            com.mochyy.mochymusic.playback.queues.FlowTaste.note(this@MusicService, id, delta)
+        }
+    }
+
     override fun onPositionDiscontinuity(
         oldPosition: Player.PositionInfo,
         newPosition: Player.PositionInfo,
         reason: Int
     ) {
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
+            val old = oldPosition.mediaItem
+            if (old != null && oldPosition.mediaItemIndex != newPosition.mediaItemIndex &&
+                old.mediaId != newPosition.mediaItem?.mediaId && oldPosition.positionMs in 2000L..20000L &&
+                oldPosition.positionMs < (old.metadata?.duration ?: 0) * 250L) learnFlow(old.mediaId, -4)
             crossmixDirector.onUserSeek()
             scheduleCrossfade()
         }
@@ -6046,6 +6075,8 @@ class MusicService :
         var lastClock = android.os.SystemClock.elapsedRealtime()
         var lastPosition = player.currentPosition
         while (currentCoroutineContext().isActive && heardMs < durationMs) {
+            if (player.playbackState == Player.STATE_ENDED || player.playbackState == Player.STATE_IDLE ||
+                player.playerError != null) break
             if (!player.playWhenReady && !player.isPlaying) {
                 // resume the ramp from the same gains even if the listener sought during a long pause
                 isPlayingFlow.first { it && player.isPlaying }

@@ -23,7 +23,7 @@ class YouTubeQueue(
     private val preferred: Set<String> = emptySet(),
 ) : Queue {
     private val flow = isSongRadioEndpoint(endpoint)
-    private var order = FlowOrder(flowRecent, preferred)
+    private var order = FlowOrder(flowRecent, preferred, FlowTaste::weight)
 
     private fun arrange(items: List<MediaItem>) =
         order.arrange(items, { it.mediaId }, { it.metadata?.artists?.firstOrNull()?.name.orEmpty() })
@@ -104,7 +104,7 @@ class YouTubeQueue(
                     // the song you started from still plays even if you hid it or it's ai, only what youtube adds around it goes
                     val dropped = droppedFromMix()
                     if (flow && items.isNotEmpty()) {
-                        order = FlowOrder(flowRecent, preferred)
+                        order = FlowOrder(flowRecent, preferred, FlowTaste::weight)
                         val first = preloadItem?.toMediaItem() ?: items.firstOrNull { it.mediaId == seedId }
                             ?: items[index.coerceIn(items.indices)]
                         val ranked = arrange(listOf(first)) + arrange(items.filterNot(dropped))

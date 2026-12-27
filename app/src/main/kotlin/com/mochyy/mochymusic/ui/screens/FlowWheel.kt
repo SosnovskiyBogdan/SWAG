@@ -51,7 +51,7 @@ internal fun FlowWheel(
         val recent = history.take(24).mapTo(hashSetOf()) { it.id }
         recent.addAll(used)
         val known = (favorites + history).distinctBy { it.id }
-        val preferred = if (mode == 2) known.filter { it.liked }.mapTo(hashSetOf()) { it.id } else emptySet<String>()
+        val preferred = if (mode != 1) known.filter { it.liked }.mapTo(hashSetOf()) { it.id } else emptySet<String>()
         if (mode == 1) recent.addAll(known.map { it.id })
         val candidates = when (mode) {
             1 -> discovery.shuffled().sortedBy { it.id in recent } + known.shuffled()
@@ -65,7 +65,10 @@ internal fun FlowWheel(
         }
         val network = online && !OfflineMode.isOn
         val playable = if (network) pool else pool.filter { it.localUri != null || it.id.startsWith("LOCAL_") }
-        val seed = playable.firstOrNull { it.id !in used && it.id != current?.id }
+        val seed = playable.asSequence().filter { it.id !in used && it.id != current?.id }
+            .take(10).withIndex().maxByOrNull { (index, item) ->
+                FlowTaste.weight(item.id) + (if (item.id in preferred) 4 else 0) - index
+            }?.value
             ?: playable.firstOrNull { it.id != current?.id } ?: playable.firstOrNull()
         if (seed == null) {
             android.widget.Toast.makeText(context, "Для FLOW включите трек или добавьте музыку в библиотеку", android.widget.Toast.LENGTH_LONG).show()
@@ -75,7 +78,7 @@ internal fun FlowWheel(
         if (network && seed.localUri == null && !seed.id.startsWith("LOCAL_")) {
             player.playQueue(YouTubeQueue.flow(seed, recent, preferred))
         } else {
-            val order = FlowOrder(recent, preferred)
+            val order = FlowOrder(recent, preferred, FlowTaste::weight)
             val pick = listOf(seed) + playable.filter { it.id != seed.id }
             val items = order.arrange(pick.take(1), { it.id }, { it.artists.firstOrNull()?.name.orEmpty() }) +
                 order.arrange(pick.drop(1), { it.id }, { it.artists.firstOrNull()?.name.orEmpty() })

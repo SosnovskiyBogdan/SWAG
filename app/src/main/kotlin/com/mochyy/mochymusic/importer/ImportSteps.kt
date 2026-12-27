@@ -292,12 +292,22 @@ internal class ImportSteps(
         playlistName: String?,
         label: String,
     ): List<Matched> = coroutineScope {
-        val semaphore = Semaphore(MATCH_PARALLELISM)
+        val yandex = source == ImportSource.YANDEX_MUSIC
+        if (yandex && !com.mochyy.mochymusic.backend.CatalogBackend.isAvailable.value) {
+            kotlinx.coroutines.withTimeoutOrNull(10000L) {
+                while (!com.mochyy.mochymusic.backend.CatalogBackend.isAvailable.value) kotlinx.coroutines.delay(250)
+            } ?: error("Каталог музыки не подключён. Проверьте модуль поиска в SWAG.")
+        }
+        val failures = java.util.concurrent.atomic.AtomicInteger()
+        val semaphore = Semaphore(if (yandex) 2 else MATCH_PARALLELISM)
         tracks.map { track ->
             async {
                 semaphore.withPermit {
                     val item = try {
                         matcher.match(track)
+                    } catch (e: CatalogSearchUnavailable) {
+                        failures.incrementAndGet()
+                        null
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -315,7 +325,12 @@ internal class ImportSteps(
                     item?.let { Matched(track, it) }
                 }
             }
-        }.awaitAll().filterNotNull().also { matcher.flush() }
+        }.awaitAll().filterNotNull().also {
+            matcher.flush()
+            if (failures.get() > 0) progress.update { state ->
+                state.copy(error = "Каталог не ответил для ${failures.get()} треков. Проверьте сеть и повторите импорт.")
+            }
+        }
     }
 
     private companion object {

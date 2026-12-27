@@ -61,7 +61,8 @@ internal object YandexMusicLink {
             if (artists.isBlank()) return@mapNotNull null
             val disc = song.objects("albums").firstOrNull()
             ImportedTrack(
-                title = title, artist = artists,
+                title = song.text("version")?.takeUnless { title.contains(it, ignoreCase = true) }
+                    ?.let { "$title ($it)" } ?: title, artist = artists,
                 album = disc?.text("title") ?: if (isAlbum) root?.text("title") else null,
                 durationMs = song.text("durationMs")?.toLongOrNull()?.takeIf { it > 0 },
                 thumbnailUrl = cover(song) ?: disc?.let(::cover),

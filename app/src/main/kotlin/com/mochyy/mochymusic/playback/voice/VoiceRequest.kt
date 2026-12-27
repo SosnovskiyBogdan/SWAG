@@ -71,7 +71,8 @@ object VoiceSearch {
         genre: String? = null,
         playlist: String? = null,
     ): VoiceRequest {
-        val heard = clean(query)
+        val heard = clean(query).replace(Regex("""^(?:алиса[, ]+)?(?:включи|поставь|запусти|воспроизведи)\s+""", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("""\s+(?:в|через|on)\s+(?:swag|сваг|свэг)$""", RegexOption.IGNORE_CASE), "").trim()
         // google usually keeps the word "shuffle" in what it heard
         val shuffle = ShuffleWords.containsMatchIn(heard)
         val text = heard.replace(ShuffleWords, "").trim()
@@ -83,6 +84,12 @@ object VoiceSearch {
 
         // "my liked songs" means yours, whatever kind of thing google took it for
         val own = playlistName.ifEmpty { text }
+        when (own.lowercase()) {
+            "мои лайки", "любимые треки", "мои любимые треки", "мне нравится", "любимую музыку" -> return VoiceRequest.Liked(shuffle)
+            "скачанное", "загрузки", "скачанные треки" -> return VoiceRequest.Downloads(shuffle)
+            "продолжи", "продолжить", "музыку" -> return VoiceRequest.Resume
+        }
+        if (own.startsWith("плейлист ", true) && own.length > 9) return VoiceRequest.Playlist(own.substringAfter(" ").trim(), shuffle)
         if (LikedWords.matches(own)) return VoiceRequest.Liked(shuffle)
         if (DownloadWords.matches(own)) return VoiceRequest.Downloads(shuffle)
         if ((focus.isNullOrEmpty() || focus == FocusAny) && ResumeWords.matches(text)) return if (shuffle) VoiceRequest.Liked(shuffle = true) else VoiceRequest.Resume

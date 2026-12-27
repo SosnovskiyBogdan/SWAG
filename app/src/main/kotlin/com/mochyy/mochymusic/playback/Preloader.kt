@@ -262,20 +262,24 @@ class Preloader(
 
         val amount = amountNow()
         // data saver keeps it to one song, mobile data to its own smaller amount
-        val ahead = upcoming.take(if (DataSaver.isActive(context)) 1 else maxOf(amount.songs, blendAhead))
-        val songs = (ahead.take(1) + listOfNotNull(previous) + ahead.drop(1)).distinctBy { it.id }
+        val lean = DataSaver.isActive(context) || NetworkBudget.limited(connectivity)
+        val ahead = upcoming.take(if (lean) 1 else maxOf(amount.songs, blendAhead))
+        val songs = (ahead.take(1) + listOfNotNull(previous.takeUnless { lean || connectivity.isActiveNetworkMetered }) + ahead.drop(1)).distinctBy { it.id }
         val next = ahead.firstOrNull()
         if (next != null) show(NextPreload.Working)
         delay(PreloadTuning.StartDelayMs)
         for (song in songs) {
             // paused halfway, the rest waits for play like the first one did
             host.awaitPlaying()
-            val result = if (host.isOnPhone(song.id)) NextPreload.OnPhone else saveStart(song, amount.seconds, askModules)
+            pausedByBattery()?.let { return show(it) }
+            if (song != next && (NetworkBudget.limited(connectivity) || DataSaver.isActive(context))) break
+            val seconds = if (lean) minOf(6, amount.seconds) else amount.seconds
+            val result = if (host.isOnPhone(song.id)) NextPreload.OnPhone else saveStart(song, seconds, askModules)
             if (song.id == next?.id) show(result)
         }
 
         val ready = _next.value as? NextPreload.Ready ?: return
-        if (next == null) return
+        if (next == null || lean) return
         host.awaitPlaying()
         saveWhole(next, ready)?.let { show(ready.copy(whole = it)) }
     }
@@ -356,10 +360,10 @@ class Preloader(
                 currentCoroutineContext().ensureActive()
                 if (!song.urgent && SystemClock.elapsedRealtime() - checkedAt >= PreloadTuning.PlayerCheckMs) {
                     waitForPlayer()
-                    if (seconds == null && !networkAllowsWhole()) throw IOException("wifi is gone, and whole songs aren't allowed on mobile data")
+                    if (seconds == null && (!networkAllowsWhole() || NetworkBudget.limited(connectivity) || DataSaver.isActive(context) || pausedByBattery() != null)) throw IOException("wifi is gone, and whole songs aren't allowed on mobile data")
                     checkedAt = SystemClock.elapsedRealtime()
                 }
-                val read = source.read(buffer, 0, buffer.size)
+                val read = source.read(buffer, 0, minOf(buffer.size.toLong(), wanted - total).toInt())
                 if (read == C.RESULT_END_OF_INPUT) break
                 total += read
             }

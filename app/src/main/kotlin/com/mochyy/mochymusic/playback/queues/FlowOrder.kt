@@ -4,6 +4,7 @@ package com.mochyy.mochymusic.playback.queues
 internal class FlowOrder(
     private val recent: Set<String> = emptySet(),
     private val preferred: Set<String> = emptySet(),
+    private val taste: (String) -> Int = { 0 },
 ) {
     private val seen = linkedSetOf<String>()
     private val artists = ArrayDeque<String>()
@@ -19,7 +20,7 @@ internal class FlowOrder(
                     val item = input.next()
                     val key = id(item)
                     if (key.isBlank() || key in seen || !page.add(key)) continue
-                    val penalty = (if (key in recent) 10 else 0) - (if (key in preferred) 6 else 0)
+                    val penalty = (if (key in recent) 10 else 0) - (if (key in preferred) 6 else 0) - taste(key).coerceIn(-10, 10)
                     window.add(Candidate(item, key, artist(item).trim().lowercase(), penalty))
                 }
                 if (window.isEmpty()) break
