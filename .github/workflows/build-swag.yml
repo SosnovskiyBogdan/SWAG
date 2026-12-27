@@ -15,11 +15,16 @@ on:
       - 'app/src/main/kotlin/com/mochyy/mochymusic/core/updater/ApkTransfer.kt'
 permissions:
   contents: read
+env:
+  SWAG_CERT: ${{ vars.SWAG_SIGNING_SHA256 }}
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
+      - name: Require a pinned release certificate before publishing
+        if: inputs.publish
+        run: '[[ "$SWAG_CERT" =~ ^[0-9a-f]{64}$ ]] || { echo "Configure SWAG_SIGNING_SHA256 first"; exit 1; }'
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -33,7 +38,7 @@ jobs:
       - name: Assemble universal Android package
         env:
           SWAG_UNSIGNED: "true"
-          OFFICIAL_SIGNING_CERT_SHA256: e150a58e9714899aa9d43eca17328f8f534bcf84086964db139609bdc7dae5c5
+          OFFICIAL_SIGNING_CERT_SHA256: ${{ env.SWAG_CERT }}
         run: |
           ./gradlew :app:assembleUniversalFossRelease --no-configuration-cache --console=plain --max-workers=3 --stacktrace
       - name: Record release metadata
@@ -82,7 +87,7 @@ jobs:
           "$tools/zipalign" -P 16 -f 4 "${files[0]}" aligned.apk
           "$tools/apksigner" sign --ks "$key" --ks-pass env:KEY_PASS --out "$apk" aligned.apk
           "$tools/apksigner" verify --print-certs "$apk" > cert.txt
-          grep -Fx 'Signer #1 certificate SHA-256 digest: e150a58e9714899aa9d43eca17328f8f534bcf84086964db139609bdc7dae5c5' cert.txt
+          grep -Fx "Signer #1 certificate SHA-256 digest: $SWAG_CERT" cert.txt
           "$tools/aapt" dump badging "$apk" > info.txt
           grep -F "package: name='com.bogdash.swag'" info.txt | grep -F "versionName='$version build#"
           echo "VERSION=$version" >> "$GITHUB_ENV"
@@ -93,18 +98,27 @@ jobs:
           set -euo pipefail
           repo="$GITHUB_REPOSITORY"
           file="SWAG-$VERSION.apk"
-          gh repo clone "$repo" checkout -- --depth=1 --branch main
           gh auth setup-git
+          gh repo clone "$repo" checkout -- --depth=1 --branch main
           cd checkout
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test ! -e "apk/$file"
           if gh release view "v$VERSION" >/dev/null 2>&1; then exit 1; fi
           cp "../$file" apk/
           (cd apk && sha256sum SWAG-*.apk > SHA256SUMS)
+          if [[ "$VERSION" == "10.5.6" ]]; then
+            sed -i 's/10\.5\.5/10.5.6/g' README.md
+            sed -i '2a ## 10.5.6\n\n[Скачать APK](SWAG-10.5.6.apk) · [SHA-256](SHA256SUMS)\n\nСмена подписи. До удаления старой версии сохраните резервную копию вне приложения.\n' apk/README.md
+            git add README.md apk/README.md
+          fi
           git add -f "apk/$file" apk/SHA256SUMS
           git -c user.name=SWAG -c user.email=swag@users.noreply.github.com commit -m "Publish SWAG $VERSION APK"
           git push origin HEAD:main
-          gh release create "v$VERSION" "apk/$file" --target "$(git rev-parse HEAD)" --title "SWAG $VERSION" --notes "Обновление SWAG для Android" --draft
+          notes="SWAG $VERSION для Android"
+          if [[ "$VERSION" == "10.5.6" ]]; then
+            notes="Новый ключ подписи. Перед переходом с 10.5.5 сохраните резервную копию библиотеки и настроек вне приложения и проверьте файл. Затем удалите прежнее приложение, установите 10.5.6 и восстановите данные. Загрузки могут потребовать повторного скачивания. Обновлены FLOW, импорт Яндекс Музыки и докачка APK."
+          fi
+          gh release create "v$VERSION" "apk/$file" --target "$(git rev-parse HEAD)" --title "SWAG $VERSION" --notes "$notes" --draft
           hash=$(sha256sum "apk/$file" | cut -d' ' -f1)
           digest=$(gh api "repos/$repo/releases" --jq ".[] | select(.tag_name==\"v$VERSION\") | .assets[0].digest")
           test "$digest" = "sha256:$hash"
