@@ -231,20 +231,12 @@
         <item>Платные модули</item>
         <item>Платные модули продаются их авторами в Discord. Вы сможете скачать такой модуль, как только Discord подтвердит, что у вас есть к нему доступ.</item>
         <item>Только официальные сборки</item>
-        <item>Хранилище работает только в официальных сборках Mochy. Форки и изменённые копии не могут им пользоваться.</item>
+        <item>Доступ к каталогу зависит от поддержки приложения сервером.</item>
         <item>Изменения</item>
         <item>Эти условия могут меняться. Если это произойдёт, мы снова попросим вас принять их перед следующим посещением.</item>
     </string-array>
     <string name="module_store_next">Далее</string>
     <string name="module_store_read_first">Прочитайте до конца, чтобы продолжить</string>
-    <string name="module_store_fork_title">Вы используете форк</string>
-    <string name="module_store_fork_body">Эта копия SWAG не является официальной сборкой, поэтому Хранилище модулей отклонило доступ.</string>
-    <string name="module_store_fork_users_title">Что это значит для вас</string>
-    <string name="module_store_fork_users">Вы не сможете открыть Хранилище модулей в этой копии. Всё остальное работает, включая модули, добавленные вами самостоятельно. Чтобы пользоваться хранилищем, установите SWAG из официальных релизов.</string>
-    <string name="module_store_fork_devs_title">Собираете собственный SWAG?</string>
-    <string name="module_store_fork_devs">Хранилище отвечает только официальным сборкам, содержащим ключ, которого нет в открытом коде. Чтобы убрать его из вашего форка, задайте для FeedUrl пустую строку в modules/browser/ModuleFeed.kt: карточка Хранилища модулей исчезнет из Настроек, а само хранилище отключится.</string>
-    <string name="module_store_fork_get">Скачать официальный SWAG</string>
-    <string name="experimental_simulate_fork_title">Имитировать форк</string>
     <string name="module_store_update_title">Доступно обновление</string>
     <string name="module_store_update_versions">%1$s → %2$s</string>
     <string name="module_store_update_newer">С момента добавления вышла более новая версия.</string>

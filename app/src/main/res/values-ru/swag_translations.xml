@@ -1020,7 +1020,7 @@
     <string name="socials_server_failed">Ошибка сервера SWAG. Попробуйте позже.</string>
     <string name="socials_third_party">через сторонний сервер</string>
     <string name="socials_title">Общение</string>
-    <string name="socials_unofficial">Сервер не поддерживает эту сборку SWAG.</string>
+    <string name="socials_unofficial">Сервис недоступен для этого приложения.</string>
     <string name="song_drop_add">Добавить</string>
     <string name="song_drop_title">Добавить в %1$s</string>
     <string name="song_edit_lyrics_check">Проверьте другие источники</string>
@@ -1159,7 +1159,7 @@
     <string name="together_title">Слушать 2gather</string>
     <string name="together_too_many">Сервер сейчас полон, попробуй еще раз.</string>
     <string name="together_transfer_host">Трансферный хост</string>
-    <string name="together_unofficial_app">SWAG Официальный сервер разрешает только официальные SWAG строит.</string>
+    <string name="together_unofficial_app">Сервис недоступен для этого приложения.</string>
     <string name="together_use_3d">Используйте 3D Sims</string>
     <string name="together_view_profile">Просмотр профиля</string>
     <string name="transition_gapless">Безлимитное воспроизведение без crossfade</string>

@@ -20,9 +20,10 @@ class YouTubeQueue(
     private var endpoint: WatchEndpoint,
     override val preloadItem: MediaMetadata? = null,
     private val flowRecent: Set<String> = emptySet(),
+    private val preferred: Set<String> = emptySet(),
 ) : Queue {
     private val flow = isSongRadioEndpoint(endpoint)
-    private var order = FlowOrder(flowRecent)
+    private var order = FlowOrder(flowRecent, preferred)
 
     private fun arrange(items: List<MediaItem>) =
         order.arrange(items, { it.mediaId }, { it.metadata?.artists?.firstOrNull()?.name.orEmpty() })
@@ -103,8 +104,9 @@ class YouTubeQueue(
                     // the song you started from still plays even if you hid it or it's ai, only what youtube adds around it goes
                     val dropped = droppedFromMix()
                     if (flow && items.isNotEmpty()) {
-                        order = FlowOrder(flowRecent)
-                        val first = items[index.coerceIn(items.indices)]
+                        order = FlowOrder(flowRecent, preferred)
+                        val first = preloadItem?.toMediaItem() ?: items.firstOrNull { it.mediaId == seedId }
+                            ?: items[index.coerceIn(items.indices)]
                         val ranked = arrange(listOf(first)) + arrange(items.filterNot(dropped))
                         return@withContext Queue.Status("FLOW", ranked, 0)
                     }
@@ -113,6 +115,8 @@ class YouTubeQueue(
                         items = items.filterIndexed { i, item -> i == index || !dropped(item) },
                         mediaItemIndex = index - items.take(index).count(dropped),
                     )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     lastException = e
                     // If RDAMVM failed, retry with bare videoId; if bare videoId failed, retry with RDAMVM.
@@ -173,7 +177,7 @@ class YouTubeQueue(
 
     override suspend fun nextPage(): List<MediaItem> {
         return withContext(IO) {
-            val currentContinuation = continuation ?: return@withContext emptyList()
+            var currentContinuation = continuation ?: return@withContext emptyList()
             var lastException: Throwable? = null
 
             for (attempt in 0..MAX_RETRIES) {
@@ -185,9 +189,18 @@ class YouTubeQueue(
                     val items = nextResult.items.map { it.toMediaItem() }
                     if (flow) {
                         val page = arrange(items.filterNot(droppedFromMix()))
+                        val token = continuation
+                        if (token == currentContinuation) continuation = null
+                        // Skip duplicate-only pages without unbounded network requests.
+                        if (page.isEmpty() && token != null && token != currentContinuation && attempt < MAX_RETRIES) {
+                            currentContinuation = token
+                            continue
+                        }
                         return@withContext page
                     }
                     return@withContext if (isMix()) items.filterNot(droppedFromMix()) else items
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     lastException = e
                     if (attempt < MAX_RETRIES) delay(RETRY_DELAY_MS * (attempt + 1))
@@ -244,8 +257,8 @@ class YouTubeQueue(
         fun radio(videoId: String): YouTubeQueue =
             YouTubeQueue(radioWatchEndpoint(videoId))
 
-        fun flow(song: MediaMetadata, recent: Set<String>): YouTubeQueue =
-            YouTubeQueue(radioWatchEndpoint(song.id), song, recent)
+        fun flow(song: MediaMetadata, recent: Set<String>, preferred: Set<String> = emptySet()): YouTubeQueue =
+            YouTubeQueue(radioWatchEndpoint(song.id), song, recent, preferred)
 
         fun radio(song: MediaMetadata): YouTubeQueue {
             return YouTubeQueue(

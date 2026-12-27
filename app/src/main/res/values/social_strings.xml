@@ -11,8 +11,7 @@
     <string name="socials_offline">Couldn\'t reach SWAG\'s server. Check your connection and try again.</string>
     <string name="socials_discord_failed">Discord didn\'t let the sign-in through. Try again.</string>
     <string name="socials_server_failed">SWAG\'s server had a problem. Try again in a bit.</string>
-    <string name="socials_fork_title">Official SWAG only</string>
-    <string name="socials_unofficial">This build isn\'t official SWAG, so SWAG\'s server blocked the connection.</string>
+    <string name="socials_unofficial">Сервис недоступен для этого приложения.</string>
     <string name="socials_open_from_menu">Socials</string>
 
     <!-- profile -->
@@ -161,7 +160,7 @@
     <string name="together_suggested">Suggested to the room</string>
     <string name="together_not_member">Rooms on SWAG\'s server are for members of SWAG\'s Discord server.</string>
     <string name="together_official_only_short">Official SWAG only</string>
-    <string name="together_unofficial_app">SWAG\'s official server only allows official SWAG builds.</string>
+    <string name="together_unofficial_app">Сервис недоступен для этого приложения.</string>
     <string name="together_signed_out">Sign in on the Socials page to use SWAG\'s server.</string>
     <string name="together_no_room">There\'s no room with that code.</string>
     <string name="together_room_full">That room is full.</string>

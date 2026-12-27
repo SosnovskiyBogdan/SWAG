@@ -234,14 +234,6 @@
     </string-array>
     <string name="module_store_next">下一步</string>
     <string name="module_store_read_first">请阅读到最后再继续</string>
-    <string name="module_store_fork_title">你正在使用分叉版本</string>
-    <string name="module_store_fork_body">此 SWAG 副本不是官方版本，因此模块商店拒绝了访问。</string>
-    <string name="module_store_fork_users_title">这对你意味着什么</string>
-    <string name="module_store_fork_users">在此副本中无法打开模块商店。其他功能均可正常使用，包括自行添加的模块。要使用商店，请从 SWAG 的官方发布渠道获取。</string>
-    <string name="module_store_fork_devs_title">正在自行构建 SWAG？</string>
-    <string name="module_store_fork_devs">商店只响应官方版本，官方版本带有未公开在代码中的密钥。要在你的分叉版本中移除商店，请在 modules/browser/ModuleFeed.kt 中将 FeedUrl 设为空字符串：模块商店卡片会从“设置”中消失，商店也会自行关闭。</string>
-    <string name="module_store_fork_get">获取官方 SWAG</string>
-    <string name="experimental_simulate_fork_title">模拟分叉版本</string>
     <string name="module_store_update_title">有更新</string>
     <string name="module_store_update_versions">%1$s → %2$s</string>
     <string name="module_store_update_newer">自你添加以来，已发布了新版本。</string>

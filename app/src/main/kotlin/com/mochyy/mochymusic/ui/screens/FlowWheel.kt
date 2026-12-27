@@ -48,8 +48,11 @@ internal fun FlowWheel(
     val lime = Color(0xFFCEFF49)
     val cloud = Color(0xFFCAA7FF)
     fun start() {
-        val recent = history.take(18).map { it.id }.toSet()
+        val recent = history.take(24).mapTo(hashSetOf()) { it.id }
+        recent.addAll(used)
         val known = (favorites + history).distinctBy { it.id }
+        val preferred = if (mode == 2) known.filter { it.liked }.mapTo(hashSetOf()) { it.id } else emptySet<String>()
+        if (mode == 1) recent.addAll(known.map { it.id })
         val candidates = when (mode) {
             1 -> discovery.shuffled().sortedBy { it.id in recent } + known.shuffled()
             2 -> known.shuffled().sortedByDescending { it.liked } + discovery.shuffled()
@@ -70,9 +73,9 @@ internal fun FlowWheel(
         }
         used = ArrayList((used + seed.id).takeLast(12))
         if (network && seed.localUri == null && !seed.id.startsWith("LOCAL_")) {
-            player.playQueue(YouTubeQueue.flow(seed, recent))
+            player.playQueue(YouTubeQueue.flow(seed, recent, preferred))
         } else {
-            val order = FlowOrder(recent)
+            val order = FlowOrder(recent, preferred)
             val pick = listOf(seed) + playable.filter { it.id != seed.id }
             val items = order.arrange(pick.take(1), { it.id }, { it.artists.firstOrNull()?.name.orEmpty() }) +
                 order.arrange(pick.drop(1), { it.id }, { it.artists.firstOrNull()?.name.orEmpty() })
@@ -91,6 +94,7 @@ internal fun FlowWheel(
             Text("Новый микс  ↻", color = lime, modifier = Modifier.clip(CircleShape)
                 .clickable(role = Role.Button) { start() }.padding(12.dp))
         }
+        val path = remember { Path() }
         val phase = rememberInfiniteTransition(label = "flow").animateFloat(
             initialValue = 0f, targetValue = 6.2831855f,
             animationSpec = infiniteRepeatable(tween(10000, easing = LinearEasing)), label = "orbit")
@@ -102,20 +106,29 @@ internal fun FlowWheel(
                 val r = size.minDimension / 2f
                 val t = phase.value
                 drawCircle(Brush.radialGradient(listOf(lime.copy(alpha = 0.19f),Color.Transparent), center,r))
+                val brush = Brush.sweepGradient(listOf(lime,cloud,Color.White,lime),center)
+                val stroke = Stroke(1.35.dp.toPx())
+                val ct = cos(t)
+                val st = sin(t)
                 repeat(9) { layer ->
-                    val path = Path()
+                    path.reset()
+                    val u = t*2 + layer*0.32f
+                    val v = layer*0.17f - t
+                    val su = sin(u)
+                    val cu = cos(u)
+                    val sv = sin(v)
+                    val cv = cos(v)
                     for (i in 0..120) {
-                        val a = i * 6.2831855f / 120
                         val radius = r * (0.65f + layer * 0.025f +
-                            (if (pause) 0.088f else 0.05f) * sin(4*a+t*2+layer*0.32f) +
-                            0.044f*cos(7*a-t+layer*0.17f))
-                        val x = center.x + radius*cos(a+t)
-                        val y = center.y + radius*sin(a+t)
+                            (if (pause) 0.088f else 0.05f) * (sin4[i]*cu + cos4[i]*su) +
+                            0.044f*(cos7[i]*cv - sin7[i]*sv))
+                        val x = center.x + radius*(cos1[i]*ct - sin1[i]*st)
+                        val y = center.y + radius*(sin1[i]*ct + cos1[i]*st)
                         if (i == 0) path.moveTo(x,y) else path.lineTo(x,y)
                     }
                     path.close()
-                    drawPath(path, Brush.sweepGradient(listOf(lime,cloud,Color.White,lime),center),
-                        alpha = 1f-layer*0.082f, style = Stroke(1.35.dp.toPx()))
+                    drawPath(path, brush,
+                        alpha = 1f-layer*0.082f, style = stroke)
                 }
                 drawCircle(lime, r*0.43f)
                 if (pause) {
@@ -141,3 +154,11 @@ internal fun FlowWheel(
         }
     }
 }
+
+// Fixed angular samples for the three harmonics of the wheel.
+private val sin1 = FloatArray(121) { sin(it * 6.2831855f / 120 * 1) }
+private val cos1 = FloatArray(121) { cos(it * 6.2831855f / 120 * 1) }
+private val sin4 = FloatArray(121) { sin(it * 6.2831855f / 120 * 4) }
+private val cos4 = FloatArray(121) { cos(it * 6.2831855f / 120 * 4) }
+private val sin7 = FloatArray(121) { sin(it * 6.2831855f / 120 * 7) }
+private val cos7 = FloatArray(121) { cos(it * 6.2831855f / 120 * 7) }

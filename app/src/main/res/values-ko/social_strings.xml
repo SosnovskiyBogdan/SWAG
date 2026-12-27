@@ -10,8 +10,7 @@
     <string name="socials_offline">SWAG 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 다시 시도하세요.</string>
     <string name="socials_discord_failed">Discord에서 로그인을 허용하지 않았어요. 다시 시도하세요.</string>
     <string name="socials_server_failed">SWAG 서버에 문제가 생겼어요. 잠시 후 다시 시도하세요.</string>
-    <string name="socials_fork_title">공식 SWAG 전용</string>
-    <string name="socials_unofficial">이 빌드는 공식 Mochy가 아니라서 SWAG 서버가 연결을 막았어요.</string>
+    <string name="socials_unofficial">Сервис недоступен для этого приложения.</string>
     <string name="socials_open_from_menu">소셜</string>
     <plurals name="social_mutuals">
         <item quantity="one">맞팔로우 %d명</item>
@@ -149,7 +148,7 @@
     <string name="together_suggested">방에 추천했어요</string>
     <string name="together_not_member">SWAG 서버의 방은 SWAG Discord 서버 멤버만 쓸 수 있어요.</string>
     <string name="together_official_only_short">공식 SWAG 전용</string>
-    <string name="together_unofficial_app">SWAG 공식 서버는 공식 SWAG 빌드만 허용해요.</string>
+    <string name="together_unofficial_app">Сервис недоступен для этого приложения.</string>
     <string name="together_signed_out">SWAG 서버를 쓰려면 소셜 페이지에서 로그인하세요.</string>
     <string name="together_no_room">그 코드의 방이 없어요.</string>
     <string name="together_room_full">방이 가득 찼어요.</string>

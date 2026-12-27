@@ -228,20 +228,12 @@
         <item>Modules payants</item>
         <item>Les modules payants sont vendus par leurs créateurs sur Discord. Vous pouvez en télécharger un dès que Discord confirme que vous y avez accès.</item>
         <item>Versions officielles uniquement</item>
-        <item>La boutique ne fonctionne que dans les versions officielles de Mochy. Les forks et copies modifiées ne peuvent pas l\'utiliser.</item>
+        <item>Доступ к каталогу зависит от поддержки приложения сервером.</item>
         <item>Modifications</item>
         <item>Ces conditions peuvent changer. Si c\'est le cas, nous vous demanderons à nouveau votre accord avant votre prochaine visite.</item>
     </string-array>
     <string name="module_store_next">Suivant</string>
     <string name="module_store_read_first">Lisez jusqu\'à la fin pour continuer</string>
-    <string name="module_store_fork_title">Vous utilisez un fork</string>
-    <string name="module_store_fork_body">Cette copie de SWAG n\'est pas une version officielle ; la Boutique de modules l\'a donc refusée.</string>
-    <string name="module_store_fork_users_title">Ce que cela implique pour vous</string>
-    <string name="module_store_fork_users">Vous ne pouvez pas ouvrir la Boutique de modules dans cette copie. Tout le reste fonctionne, y compris les modules que vous ajoutez vous-même. Pour utiliser la boutique, téléchargez SWAG depuis ses versions officielles.</string>
-    <string name="module_store_fork_devs_title">Vous compilez votre propre SWAG ?</string>
-    <string name="module_store_fork_devs">La boutique ne répond qu\'aux versions officielles, qui contiennent une clé absente du code public. Pour la retirer de votre fork, définissez FeedUrl sur une chaîne vide dans modules/browser/ModuleFeed.kt : la carte Boutique de modules disparaîtra des Paramètres et la boutique se désactivera.</string>
-    <string name="module_store_fork_get">Obtenir SWAG officiel</string>
-    <string name="experimental_simulate_fork_title">Simuler un fork</string>
     <string name="module_store_update_title">Mise à jour disponible</string>
     <string name="module_store_update_versions">%1$s → %2$s</string>
     <string name="module_store_update_newer">Une version plus récente a été publiée depuis votre ajout.</string>

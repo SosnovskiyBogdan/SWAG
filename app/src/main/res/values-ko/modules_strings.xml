@@ -209,14 +209,6 @@
     <string name="module_store_terms_intro">모듈 스토어를 이용하면 아래 내용에 동의하는 거예요.</string>
     <string name="module_store_next">다음</string>
     <string name="module_store_read_first">끝까지 읽어야 계속할 수 있어요</string>
-    <string name="module_store_fork_title">포크 버전을 쓰고 있어요</string>
-    <string name="module_store_fork_body">이 Mochy는 공식 빌드가 아니라서 모듈 스토어가 접속을 거절했어요.</string>
-    <string name="module_store_fork_users_title">이용자에게 미치는 영향</string>
-    <string name="module_store_fork_users">이 버전에서는 모듈 스토어를 열 수 없어요. 직접 추가하는 모듈을 포함해 나머지는 다 돼요. 스토어를 쓰려면 공식 릴리스에서 Mochy를 받아 주세요.</string>
-    <string name="module_store_fork_devs_title">직접 Mochy를 빌드하나요?</string>
-    <string name="module_store_fork_devs">스토어는 공개 코드에 없는 키를 가진 공식 빌드에만 응답해요. 포크에서 빼려면 modules/browser/ModuleFeed.kt의 FeedUrl을 빈 문자열로 바꾸세요. 그러면 설정에서 모듈 스토어 카드가 사라지고 스토어가 저절로 꺼져요.</string>
-    <string name="module_store_fork_get">공식 SWAG 받기</string>
-    <string name="experimental_simulate_fork_title">포크인 척하기</string>
     <string name="module_store_update_title">업데이트가 있어요</string>
     <string name="module_store_update_versions">%1$s → %2$s</string>
     <string name="module_store_update_newer">추가한 뒤에 새 버전이 올라왔어요.</string>

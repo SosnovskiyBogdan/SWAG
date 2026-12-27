@@ -202,7 +202,7 @@ private val Licenses =
         LicenseEntry(
             tag = "GPL-3.0",
             title = "ViviMusic · GNU General Public License v3.0",
-            subtitle = "by vivizzz007 · base project this app was forked from",
+            subtitle = "Базовый проект · vivizzz007",
             url = "https://github.com/vivizzz007/vivi-music/blob/main/LICENSE",
             assetPath = Gpl3Asset,
         ),

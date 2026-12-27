@@ -25,4 +25,19 @@ class FlowOrderTest {
         val ids = (0..200).map { it.toString() }
         assertEquals(ids, session.arrange(ids + ids, { it }, { "" }))
     }
+
+    @Test fun likesAffectLaterPagesButDoNotOverrideArtistSpacing() {
+        val order = FlowOrder(preferred = setOf("like", "same"))
+        order.arrange(listOf("seed"), { it }, { "A" })
+        val result = order.arrange(listOf("other","same","like"), { it }, { if (it == "same") "a" else it })
+        assertEquals(listOf("like", "other", "same"), result)
+    }
+
+    @Test fun metadataIsReadOncePerUniqueTrack() {
+        var calls = 0
+        val ids = (1..2000).map { it.toString() }
+        val result = session.arrange(ids + ids + "", { it }, { calls++; "Artist" })
+        assertEquals(ids, result)
+        assertEquals(ids.size, calls)
+    }
 }

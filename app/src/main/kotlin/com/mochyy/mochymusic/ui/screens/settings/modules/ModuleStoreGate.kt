@@ -55,7 +55,6 @@ import kotlinx.coroutines.flow.first
 /** bump it when the terms change, and everyone is asked again before their next visit */
 internal const val StoreTermsVersion = 1
 
-private const val ReleasesUrl = "https://github.com/SosnovskiyBogdan/SWAG/releases"
 private val WelcomeSurface = Color(0xFF1E1E1E)
 private val TermsShape by squarable { RoundedCornerShape(28.dp) }
 private val ArtHeight = 210.dp
@@ -170,32 +169,8 @@ private fun StoreTerms() {
     }
 }
 
-/** what a fork sees in place of the store: what it means for someone using it, and for someone building it */
 @Composable
-internal fun ForkNote(modifier: Modifier = Modifier) {
-    val context = LocalContext.current
-    Column(modifier.fillMaxWidth().padding(top = 26.dp).clip(RoundedCornerShape(30.dp)).background(BrowserCard).padding(22.dp)) {
-        Icon(
-            painter = painterResource(R.drawable.warning),
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(48.dp),
-        )
-        Spacer(Modifier.height(14.dp))
-        Text(stringResource(R.string.module_store_fork_title), color = Color.White, fontFamily = InterFontFamily, fontWeight = FontWeight.Bold, fontSize = 22.sp)
-        Spacer(Modifier.height(8.dp))
-        Text(stringResource(R.string.module_store_fork_body), color = BrowserSoft, fontFamily = InterFontFamily, fontSize = 14.sp, lineHeight = 20.sp)
-        ForkPart(stringResource(R.string.module_store_fork_users_title), stringResource(R.string.module_store_fork_users))
-        ForkPart(stringResource(R.string.module_store_fork_devs_title), stringResource(R.string.module_store_fork_devs))
-        Spacer(Modifier.height(18.dp))
-        PillButton(text = stringResource(R.string.module_store_fork_get), filled = true, onClick = { context.openDevUrl(ReleasesUrl) })
-    }
-}
-
-@Composable
-private fun ForkPart(title: String, body: String) {
-    Spacer(Modifier.height(18.dp))
-    Text(title, color = Color.White, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-    Spacer(Modifier.height(4.dp))
-    Text(body, color = BrowserSoft, fontFamily = InterFontFamily, fontSize = 14.sp, lineHeight = 20.sp)
+internal fun StoreUnavailable(modifier: Modifier = Modifier) {
+    Text("Каталог недоступен. Установите модуль из файла в настройках модулей.",
+        modifier = modifier.padding(22.dp), color = BrowserSoft, fontFamily = InterFontFamily)
 }

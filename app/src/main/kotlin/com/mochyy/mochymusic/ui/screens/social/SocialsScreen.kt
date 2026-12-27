@@ -190,8 +190,7 @@ private fun SocialsLanding(
                 }
                 Spacer(Modifier.height(22.dp))
                 if (blocked) {
-                    SocialForkCard(
-                        onGetOfficial = { openLink(context, SocialRoutes.OfficialReleasesUrl) },
+                    SocialUnavailable(
                         modifier = morphState?.let { Modifier.reveal(it, row = 2) } ?: Modifier,
                     )
                 } else {
@@ -254,7 +253,7 @@ private fun DiscordCard(connecting: Boolean, onClick: () -> Unit, modifier: Modi
 }
 
 @Composable
-private fun SocialForkCard(onGetOfficial: () -> Unit, modifier: Modifier = Modifier) {
+private fun SocialUnavailable(modifier: Modifier = Modifier) {
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
@@ -273,16 +272,9 @@ private fun SocialForkCard(onGetOfficial: () -> Unit, modifier: Modifier = Modif
                 tint = TogetherColors.Warning,
                 modifier = Modifier.size(28.dp),
             )
-            SocialText(stringResource(R.string.socials_fork_title), 18.sp, weight = FontWeight.Bold)
+            SocialText("Общение недоступно", 18.sp, weight = FontWeight.Bold)
         }
         SocialText(stringResource(R.string.socials_unofficial), 13.sp, color = Color(0xFFB4B4BA), weight = FontWeight.Medium, maxLines = 3)
-        SocialPill(
-            text = stringResource(R.string.module_store_fork_get),
-            onClick = onGetOfficial,
-            icon = null,
-            color = Color.White,
-            ink = Color.Black,
-        )
     }
 }
 

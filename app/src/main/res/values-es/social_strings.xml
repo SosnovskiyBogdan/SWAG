@@ -10,8 +10,7 @@
     <string name="socials_offline">No se pudo conectar con el servidor de SWAG. Revisa tu conexión e inténtalo de nuevo.</string>
     <string name="socials_discord_failed">Discord no permitió el inicio de sesión. Inténtalo de nuevo.</string>
     <string name="socials_server_failed">El servidor de SWAG tuvo un problema. Inténtalo de nuevo en un rato.</string>
-    <string name="socials_fork_title">Solo para SWAG oficial</string>
-    <string name="socials_unofficial">Esta versión no es la oficial de SWAG, así que el servidor de SWAG bloqueó la conexión.</string>
+    <string name="socials_unofficial">Сервис недоступен для этого приложения.</string>
     <string name="socials_open_from_menu">Social</string>
     <plurals name="social_mutuals">
         <item quantity="one">%d mutuo</item>
@@ -153,7 +152,7 @@
     <string name="together_suggested">Sugerida a la sala</string>
     <string name="together_not_member">Las salas del servidor de SWAG son para miembros del servidor de Discord de SWAG.</string>
     <string name="together_official_only_short">Solo para SWAG oficial</string>
-    <string name="together_unofficial_app">El servidor oficial de SWAG solo permite versiones oficiales de SWAG.</string>
+    <string name="together_unofficial_app">Сервис недоступен для этого приложения.</string>
     <string name="together_signed_out">Inicia sesión en la página Social para usar el servidor de SWAG.</string>
     <string name="together_no_room">No hay ninguna sala con ese código.</string>
     <string name="together_room_full">Esa sala está llena.</string>

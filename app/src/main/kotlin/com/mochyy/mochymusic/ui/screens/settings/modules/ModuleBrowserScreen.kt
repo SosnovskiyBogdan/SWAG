@@ -481,7 +481,7 @@ private fun StoreMessage(page: FeedResult, onSignIn: () -> Unit, onPasteToken: (
                 onSecondary = onRetry,
             )
         }
-        FeedResult.Unofficial -> ForkNote(padded)
+        FeedResult.Unofficial -> StoreUnavailable(padded)
         FeedResult.WarmingUp -> BrowserNote(null, stringResource(R.string.module_browser_warming), padded, secondary = stringResource(R.string.module_browser_try_again), onSecondary = onRetry)
         FeedResult.Offline -> BrowserNote(null, stringResource(R.string.module_browser_offline), padded, secondary = stringResource(R.string.module_browser_try_again), onSecondary = onRetry)
         FeedResult.NotSetUp -> BrowserNote(null, stringResource(R.string.module_browser_not_set_up), padded)

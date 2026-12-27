@@ -177,6 +177,19 @@ private fun listeningItems(): List<SettingsItem> {
             checked = mixWithOtherApps,
             onCheckedChange = onMixWithOtherAppsChange,
         ),
+        linkItem(
+            key = "Яндекс Станция",
+            title = "Яндекс Станция",
+            value = "Скажите «Алиса, включи Bluetooth», затем выберите колонку",
+            icon = painterResource(R.drawable.bluetooth),
+            onClick = {
+                runCatching {
+                    context.startActivity(android.content.Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS))
+                }.onFailure {
+                    android.widget.Toast.makeText(context, "Откройте настройки Bluetooth на телефоне", android.widget.Toast.LENGTH_LONG).show()
+                }
+            },
+        ),
         switchItem(
             key = "Resume on Bluetooth connection",
             title = stringResource(R.string.playback_resume_bluetooth),
