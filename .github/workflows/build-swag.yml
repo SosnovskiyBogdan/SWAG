@@ -35,6 +35,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           cache-read-only: false
+      - name: Test import, archive handling and APK transfers
+        run: |
+          ./gradlew :app:testArm64FossDebugUnitTest --no-configuration-cache --max-workers=3 \
+            --tests '*.importer.Yandex*Test' --tests '*.importer.TrackMatcherTest' \
+            --tests '*.transfer.TransferZipTest' --tests '*.updater.ApkTransferTest'
       - name: Assemble universal Android package
         env:
           SWAG_UNSIGNED: "true"
@@ -45,7 +50,10 @@ jobs:
         run: |
           version=$(sed -n 's/^ *versionName = "\([0-9.]*\) build#.*/\1/p' app/build.gradle.kts)
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          echo "$version" > app/build/outputs/apk/version.txt
+          code=$(awk '/^ *versionCode = / {print $3}' app/build.gradle.kts)
+          name=$(awk -F'"' '/^ *versionName = / {print $2}' app/build.gradle.kts)
+          [[ "$code" =~ ^[1-9][0-9]*$ && "$name" =~ ^[0-9.]+\ build#[0-9]+$ ]]
+          printf '%s\n' "$version" "$code" "$name" > app/build/outputs/apk/version.txt
       - uses: actions/upload-artifact@v4
         with:
           name: SWAG-universal
@@ -81,15 +89,18 @@ jobs:
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           mapfile -t files < <(find unsigned -type f -name '*.apk')
           test "${#files[@]}" = 1
-          version=$(cat unsigned/version.txt)
+          mapfile -t meta < unsigned/version.txt
+          version=${meta[0]}
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           apk="SWAG-$version.apk"
           "$tools/zipalign" -P 16 -f 4 "${files[0]}" aligned.apk
           "$tools/apksigner" sign --ks "$key" --ks-pass env:KEY_PASS --out "$apk" aligned.apk
+          unset KEY_PASS
+          "$tools/zipalign" -c -P 16 4 "$apk"
           "$tools/apksigner" verify --print-certs "$apk" > cert.txt
           grep -Fx "Signer #1 certificate SHA-256 digest: $SWAG_CERT" cert.txt
           "$tools/aapt" dump badging "$apk" > info.txt
-          grep -F "package: name='com.bogdash.swag'" info.txt | grep -F "versionName='$version build#"
+          grep -F "package: name='com.bogdash.swag'" info.txt | grep -F "versionCode='${meta[1]}'" | grep -F "versionName='${meta[2]}'"
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - name: Publish identical files in apk and Releases
         env:
@@ -116,10 +127,15 @@ jobs:
           git push origin HEAD:main
           notes="SWAG $VERSION для Android"
           if [[ "$VERSION" == "10.5.6" ]]; then
-            notes="Новый ключ подписи. Перед переходом с 10.5.5 сохраните резервную копию библиотеки и настроек вне приложения и проверьте файл. Затем удалите прежнее приложение, установите 10.5.6 и восстановите данные. Загрузки могут потребовать повторного скачивания. Обновлены FLOW, импорт Яндекс Музыки и докачка APK."
+            notes="Новый ключ подписи. Перед переходом с 10.5.5 сохраните резервную копию библиотеки и настроек вне приложения и проверьте файл. Проверьте восстановление на другом устройстве по инструкции docs/BUILD.md. Только после этого удалите прежнее приложение, установите 10.5.6 и восстановите данные. Загрузки могут потребовать повторного скачивания. Обновлены FLOW, импорт Яндекс Музыки и докачка APK."
           fi
+          notes="$notes Основано на Mochy Music от realidkroo (https://github.com/realidkroo/mochy-music), GPL-3.0."
           gh release create "v$VERSION" "apk/$file" --target "$(git rev-parse HEAD)" --title "SWAG $VERSION" --notes "$notes" --draft
           hash=$(sha256sum "apk/$file" | cut -d' ' -f1)
           digest=$(gh api "repos/$repo/releases" --jq ".[] | select(.tag_name==\"v$VERSION\") | .assets[0].digest")
           test "$digest" = "sha256:$hash"
           gh release edit "v$VERSION" --draft=false --latest
+          for url in "https://github.com/$repo/releases/download/v$VERSION/$file" "https://raw.githubusercontent.com/$repo/v$VERSION/apk/$file"; do
+            curl -fsSL --retry 4 --retry-all-errors --max-time 120 "$url" -o ../public.apk
+            echo "$hash  ../public.apk" | sha256sum -c -
+          done
