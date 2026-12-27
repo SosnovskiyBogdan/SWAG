@@ -27,8 +27,11 @@ if ($SelfTest) {
     if ($LASTEXITCODE -ne 0) { throw 'Cannot access Actions secrets.' }
     $prior = @($names | Where-Object { $_ -in 'SWAG_KEYSTORE_BASE64','SWAG_KEYSTORE_PASSWORD' })
     $variables = & gh variable list --repo $repo --limit 1000 --json name,value
-    $existing = ($variables | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.name -eq 'SWAG_SIGNING_SHA256' } | Select-Object -ExpandProperty value)
     if ($LASTEXITCODE -ne 0) { throw 'Cannot read signing fingerprint.' }
+    $existing = ''
+    foreach ($entry in ($variables | ConvertFrom-Json)) {
+        if ($entry.name -eq 'SWAG_SIGNING_SHA256') { $existing = $entry.value }
+    }
     if ($prior.Count -and !$existing) { throw 'Existing secrets without a signing fingerprint. Stopping to protect them.' }
     if ($existing -and !(Test-Path (Join-Path $folder 'SWAG.p12'))) { throw 'Restore the existing SWAG.p12 backup before continuing.' }
     Write-Host "Target: $repo. Keep your password in a password manager."
@@ -64,7 +67,7 @@ try {
     Write-Host "Certificate SHA-256: $fingerprint"
     if ($SelfTest) {
         $env:SWAG_TEST_PASS = $password
-        $details = & keytool -J-Duser.language=en -list -v -storetype PKCS12 -keystore $file -storepass:env SWAG_TEST_PASS
+        $details = & keytool '-J-Duser.language=en' -list -v -storetype PKCS12 -keystore $file -storepass:env SWAG_TEST_PASS
         if ($LASTEXITCODE -ne 0 -or !($details -match 'PrivateKeyEntry') -or !(($details -join ' ').Replace(':','').ToLowerInvariant().Contains($fingerprint))) { throw 'Java key check failed.' }
         Write-Host 'Ephemeral key verified by Java.'
         return
