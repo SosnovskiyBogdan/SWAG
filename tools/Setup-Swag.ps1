@@ -6,7 +6,24 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $repo = 'SosnovskiyBogdan/SWAG'
 $folder = Join-Path $env:LOCALAPPDATA 'SWAG-Signing'
+function Get-SwagSigningState([switch]$CheckSyntax) {
+    $checkFlags = @()
+    if ($CheckSyntax) { $checkFlags = @('--help') }
+    $names = @(& gh secret list @checkFlags --repo $repo --json name --jq '.[].name')
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot access Actions secrets.' }
+    $prior = @($names | Where-Object { $_ -in 'SWAG_KEYSTORE_BASE64','SWAG_KEYSTORE_PASSWORD' })
+    $variables = & gh variable list @checkFlags --repo $repo --json name,value
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read signing fingerprint.' }
+    if ($CheckSyntax) { return }
+    $existing = ''
+    foreach ($entry in ($variables | ConvertFrom-Json)) {
+        if ($entry.name -eq 'SWAG_SIGNING_SHA256') { $existing = $entry.value }
+    }
+    return $prior, $existing
+}
+
 if ($SelfTest) {
+    Get-SwagSigningState -CheckSyntax
     $folder = Join-Path $env:TEMP ([guid]::NewGuid().ToString())
     $password = [guid]::NewGuid().ToString('N')
 } else {
@@ -23,15 +40,7 @@ if ($SelfTest) {
     }
     $admin = & gh api "repos/$repo" --jq '.permissions.admin'
     if ($LASTEXITCODE -ne 0 -or $admin -ne 'true') { throw "Admin rights required for $repo." }
-    $names = @(& gh secret list --repo $repo --limit 1000 --json name --jq '.[].name')
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot access Actions secrets.' }
-    $prior = @($names | Where-Object { $_ -in 'SWAG_KEYSTORE_BASE64','SWAG_KEYSTORE_PASSWORD' })
-    $variables = & gh variable list --repo $repo --limit 1000 --json name,value
-    if ($LASTEXITCODE -ne 0) { throw 'Cannot read signing fingerprint.' }
-    $existing = ''
-    foreach ($entry in ($variables | ConvertFrom-Json)) {
-        if ($entry.name -eq 'SWAG_SIGNING_SHA256') { $existing = $entry.value }
-    }
+    $prior, $existing = Get-SwagSigningState
     if ($prior.Count -and !$existing) { throw 'Existing secrets without a signing fingerprint. Stopping to protect them.' }
     if ($existing -and !(Test-Path (Join-Path $folder 'SWAG.p12'))) { throw 'Restore the existing SWAG.p12 backup before continuing.' }
     Write-Host "Target: $repo. Keep your password in a password manager."
