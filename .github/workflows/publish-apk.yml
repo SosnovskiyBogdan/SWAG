@@ -1,0 +1,31 @@
+name: Attach SWAG APK to draft release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Existing draft version, e.g. 10.5.1'
+        required: true
+        type: string
+permissions:
+  contents: write
+jobs:
+  attach:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    steps:
+      - name: Verify the committed APK and upload to the matching draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          file="SWAG-$VERSION.apk"
+          repo="$GITHUB_REPOSITORY"
+          tag="v$VERSION"
+          test "$(gh release view "$tag" -R "$repo" --json isDraft --jq .isDraft)" = true
+          for item in "$file" SHA256SUMS; do
+            gh api "repos/$repo/contents/apk/$item?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > "$item"
+          done
+          awk -v file="$file" '$2 == file { print $1 "  " file }' SHA256SUMS | sha256sum --check
+          gh release upload "$tag" "$file" -R "$repo"
