@@ -1,5 +1,11 @@
 # SWAG для Android
 
+## 10.5.6
+
+[Скачать APK](SWAG-10.5.6.apk) · [SHA-256](SHA256SUMS)
+
+Смена подписи. До удаления старой версии сохраните резервную копию вне приложения.
+
 ## 10.5.5
 
 [Установить SWAG 10.5.5](https://github.com/SosnovskiyBogdan/SWAG/releases/download/v10.5.5/SWAG-10.5.5.apk) · [SHA-256](SHA256SUMS)
