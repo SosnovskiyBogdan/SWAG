@@ -1,5 +1,13 @@
 # SWAG для Android
 
+## 10.5.4
+
+[Установить SWAG 10.5.4](https://github.com/SosnovskiyBogdan/SWAG/releases/download/v10.5.4/SWAG-10.5.4.apk) · [SHA-256](SHA256SUMS)
+
+Собрано из [исходного кода ae7c3089](https://github.com/SosnovskiyBogdan/SWAG/commit/ae7c3089) в [GitHub Actions](https://github.com/SosnovskiyBogdan/SWAG/actions/runs/52136664327). Универсальный APK для Android 7.0 и новее, код версии 91. Подписан локально тем же ключом, что и 10.5.3.
+
+Откройте карточку версии в профиле и нажмите «Проверить обновления». Установите поверх предыдущей версии. Если установщик сообщает о несовместимости, проверьте, откуда был установлен предыдущий APK. Удаление приложения может привести к потере локальных данных.
+
 ## 10.5.3
 
 [Установить SWAG 10.5.3](https://github.com/SosnovskiyBogdan/SWAG/releases/download/v10.5.3/SWAG-10.5.3.apk) · [SHA-256](SHA256SUMS)
