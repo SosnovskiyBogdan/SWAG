@@ -2,7 +2,9 @@
 
 Музыкальный плеер для Android. Контакт в Telegram — [@bogdas_h](https://t.me/bogdas_h).
 
-Пакет Android — `com.bogdash.swag`. Для установки рядом с оригинальным приложением используется отдельный идентификатор. Автоматические обновления отключены.
+Пакет Android — `com.bogdash.swag`. Для установки рядом с оригинальным приложением используется отдельный идентификатор. При запуске SWAG проверяет [GitHub Releases](https://github.com/SosnovskiyBogdan/SWAG/releases), если автопроверка включена. Установку подтверждает пользователь.
+
+[Скачать 10.5.1](https://github.com/SosnovskiyBogdan/SWAG/releases/download/v10.5.1/SWAG-10.5.1.apk) · [Все APK и инструкция](apk/)
 
 ## Сборка
 

@@ -1,5 +1,26 @@
 # SWAG для Android
 
+## 10.5.1
+
+[Скачать универсальный APK](https://github.com/SosnovskiyBogdan/SWAG/raw/refs/heads/main/apk/SWAG-10.5.1.apk) · [SHA-256](SHA256SUMS)
+
+Установите поверх SWAG 10.5.0. В 10.5.0 проверка адреса загрузки могла отклонять ссылки нашего репозитория. С версии 10.5.1 новые версии проверяются при запуске через GitHub Releases. Проверка может использовать кеш до 15 минут. Android запрашивает разрешение на установку приложений из этого источника.
+
+Для следующих выпусков повышайте номер версии и versionCode, подписывайте тем же ключом и прикладывайте APK к опубликованному GitHub Release. Одного файла в этой папке недостаточно.
+
+Тестовая версия 10.5.1 получена из APK 10.5.0. Команды для воспроизведения из корня проекта с Apktool 2.12.1 и Android Build Tools 35 приведены ниже. Для обновления установленного приложения требуется оригинальный приватный ключ, он хранится отдельно.
+
+```sh
+apktool d apk/SWAG-10.5.0.apk -o decoded
+python3 tools/swag/patch_1051.py decoded
+apktool b decoded -o unsigned.apk
+zipalign -P 16 -f 4 unsigned.apk aligned.apk
+apksigner sign --ks "$SWAG_KEYSTORE" --out SWAG-10.5.1.apk aligned.apk
+apksigner verify --verbose SWAG-10.5.1.apk
+```
+
+## 10.5.0
+
 [Скачать SWAG 10.5.0](https://github.com/SosnovskiyBogdan/SWAG/raw/refs/heads/main/apk/SWAG-10.5.0.apk) · Android 7.0+ · [SHA-256](SHA256SUMS)
 
 Тестовая перепаковка [универсального FOSS-релиза Mochy Music 10.5.0](https://github.com/realidkroo/Mochy-Music/releases/tag/mochy-10.5.0) с отдельной подписью. Последующие изменения ветки main в этот APK не входят.
