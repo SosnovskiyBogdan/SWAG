@@ -127,7 +127,7 @@
     <string name="customise_icons_caption">L\'écran d\'accueil peut mettre quelques secondes à afficher la nouvelle icône. Ouvrir SWAG depuis celle-ci utilise aussi cette icône.</string>
     <string name="app_icon_family_mark">SWAG</string>
     <string name="app_icon_family_outline">SWAG contour</string>
-    <string name="app_icon_family_anime">SWAG anime</string>
+    <string name="app_icon_family_anime">SWAG Chrome</string>
     <string name="app_icon_default">Par défaut</string>
     <string name="app_icon_white">Blanc</string>
     <string name="app_icon_black">Noir</string>

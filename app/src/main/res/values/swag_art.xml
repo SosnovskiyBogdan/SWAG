@@ -1,0 +1,10 @@
+<resources>
+    <item type="drawable" name="ic_launcher_anime">@drawable/swag_chrome</item>
+    <item type="drawable" name="mochy_box">@drawable/swag_chrome</item>
+    <item type="drawable" name="mochy_discord">@drawable/swag_chrome</item>
+    <item type="drawable" name="mochy_reading">@drawable/swag_chrome</item>
+    <item type="drawable" name="module_store_welcome">@drawable/swag_chrome</item>
+    <item type="drawable" name="tv_mascot">@drawable/swag_chrome</item>
+    <item type="drawable" name="path_change">@drawable/swag_chrome</item>
+    <item type="drawable" name="donate_character">@drawable/swag_chrome</item>
+</resources>

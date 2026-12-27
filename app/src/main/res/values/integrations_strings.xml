@@ -115,7 +115,7 @@
     <string name="svc_integration_sync_history_now">Sync all-time history</string>
     <string name="svc_integration_archived_count">%1$d archived listens</string>
     <string name="svc_integration_search_empty">Type a song, artist, album, or playlist to search %1$s directly.</string>
-    <string name="svc_integration_smart_radio">Start radio</string>
+    <string name="svc_integration_smart_radio">Start FLOW</string>
     <string name="svc_integration_local_play_tag">Played on SWAG</string>
     <string name="search_service_placeholder">Search %1$s…</string>
     <string name="svc_sync_history_title">All-time listening history</string>

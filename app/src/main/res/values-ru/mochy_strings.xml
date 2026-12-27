@@ -82,7 +82,7 @@
     <string name="dislike_all">Не нравится всё</string>
     <string name="sort_by_last_updated">Дата обновления</string>
     <string name="link_copied">Ссылка скопирована в буфер обмена</string>
-    <string name="starting_radio">Запуск радио</string>
+    <string name="starting_radio">Запуск FLOW</string>
     <string name="now_playing">Сейчас играет</string>
     <string name="lyrics">Текст</string>
     <string name="close">Закрыть</string>
@@ -375,7 +375,7 @@
     <string name="hide_youtube_shorts">Скрыть YouTube Shorts</string>
     <string name="details_desc">Просмотреть информацию о треке</string>
     <string name="edit_desc">Изменить название или исполнителя</string>
-    <string name="start_radio_desc">Создать радиостанцию на основе этого элемента</string>
+    <string name="start_radio_desc">Подобрать треки в похожем стиле</string>
     <string name="play_next_desc">Добавить в начало очереди</string>
     <string name="add_to_queue_desc">Добавить в конец очереди</string>
     <string name="add_to_library_desc">Сохранить в библиотеку</string>
@@ -1154,9 +1154,9 @@
     <string name="search_in_album">Поиск в этом альбоме…</string>
     <string name="close_search">Закрыть поиск</string>
     <string name="search_this_list">Поиск</string>
-    <string name="radio_queue_title">Радио: %1$s</string>
-    <string name="radio_started">Радио запущено. Дальше заиграют треки, похожие на %1$s.</string>
-    <string name="radio_failed">Не удалось запустить радио для этого трека. Проверьте подключение и попробуйте снова.</string>
+    <string name="radio_queue_title">FLOW: %1$s</string>
+    <string name="radio_started">FLOW запущен. Дальше заиграют треки, похожие на %1$s.</string>
+    <string name="radio_failed">Не удалось запустить FLOW для этого трека. Проверьте подключение и попробуйте снова.</string>
     <string name="settings_studio_for_videos">Студийная версия для клипов</string>
     <string name="playing_studio_version">Воспроизводится студийная версия</string>
     <string name="recent_searches">Недавние запросы</string>

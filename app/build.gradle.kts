@@ -34,8 +34,8 @@ extensions.configure<ApplicationExtension> {
         applicationId = "com.bogdash.swag"
         minSdk = 24
         targetSdk = 37
-        versionCode = 88
-        versionName = "10.5.1 build#1328"
+        versionCode = 89
+        versionName = "10.5.2 build#1329"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
@@ -249,6 +249,8 @@ extensions.configure<ApplicationExtension> {
             // a fork or a ci run without the key still gets a release build, signed with the debug key
             signingConfig = if (hasReleaseSigning) {
                 signingConfigs.getByName("release")
+            } else if (System.getenv("SWAG_UNSIGNED") == "true") {
+                null
             } else {
                 signingConfigs.getByName("debug")
             }

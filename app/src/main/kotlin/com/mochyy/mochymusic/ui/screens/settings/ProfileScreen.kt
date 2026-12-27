@@ -944,30 +944,6 @@ fun ProfileScreen(navController: NavController) {
                             onCardClick = { zoomOutState.showUpdateSheet(updateState, onOpenDevSpace = openDevSpace) },
                         )
                         Spacer(Modifier.height(12.dp))
-                        DeveloperCard(onClick = { zoomOutState.showAboutSheet(onOpenDevSpace = openDevSpace) })
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            SupportTile(
-                                onClick = { zoomOutState.showSupportSheet() },
-                                modifier = Modifier.weight(1f),
-                            )
-                            PlaygroundTile(
-                                onClick = { navController.navigate(DevPlaygroundRoute) },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        MascotBannerCard(
-                            mascotRes = R.drawable.mochy_discord,
-                            eyebrow = stringResource(R.string.profile_join_bar_eyebrow),
-                            title = stringResource(R.string.profile_join_bar_title),
-                            contentDescription = stringResource(R.string.profile_discord_cd),
-                            onClick = { context.openDevUrl(DiscordUrl) },
-                        )
-                        Spacer(Modifier.height(12.dp))
                         SocialsTile(onClick = { navController.navigate(SocialRoutes.Socials) })
                         Spacer(Modifier.height(180.dp))
                     }

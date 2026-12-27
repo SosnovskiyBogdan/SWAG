@@ -96,7 +96,7 @@
     <string name="dislike_all">Dislike all</string>
     <string name="sort_by_last_updated">Date updated</string>
     <string name="link_copied">Link copied to clipboard</string>
-    <string name="starting_radio">Starting radio</string>
+    <string name="starting_radio">Starting FLOW</string>
     <string name="now_playing">Now Playing</string>
 
     <string name="lyrics">Lyrics</string>
@@ -1283,9 +1283,9 @@
     <string name="search_in_album">Search in this album…</string>
     <string name="close_search">Close search</string>
     <string name="search_this_list">Search</string>
-    <string name="radio_queue_title">%1$s Radio</string>
-    <string name="radio_started">Radio on. Songs like %1$s play next, and it keeps going.</string>
-    <string name="radio_failed">Couldn\'t start a radio for this song. Check your connection and try again.</string>
+    <string name="radio_queue_title">%1$s FLOW</string>
+    <string name="radio_started">FLOW on. Songs like %1$s play next, and it keeps going.</string>
+    <string name="radio_failed">Couldn\'t start a FLOW for this song. Check your connection and try again.</string>
     <string name="settings_studio_for_videos">Studio version for music videos</string>
     <string name="playing_studio_version">Playing the studio version</string>
     <string name="recent_searches">Recent searches</string>

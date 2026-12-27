@@ -168,7 +168,7 @@
     <string name="final_safe_desc_audionormalization">Balance loudness across songs</string>
     <string name="final_safe_desc_persistentqueue">Restore queue and track on relaunch</string>
     <string name="final_safe_desc_persistentshuffle">Keep shuffle enabled across new queues</string>
-    <string name="final_safe_desc_autoloadmore">Continue radio when the queue ends</string>
+    <string name="final_safe_desc_autoloadmore">Continue FLOW when the queue ends</string>
     <string name="final_safe_desc_mixwithotherapps">Don\'t pause when other apps play sound</string>
     <string name="final_safe_desc_resumeonbluetooth">Auto-play when headphones connect</string>
     <string name="final_safe_desc_pauseonmute">Pause music when media volume hits zero</string>

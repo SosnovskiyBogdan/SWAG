@@ -8,6 +8,7 @@ import com.mochyy.mochymusic.module.catalog.SongItem
 import com.mochyy.mochymusic.module.catalog.WatchEndpoint
 import com.mochyy.mochymusic.module.catalog.NextResult
 import com.mochyy.mochymusic.extensions.toMediaItem
+import com.mochyy.mochymusic.extensions.metadata
 import com.mochyy.mochymusic.models.MediaMetadata
 import com.mochyy.mochymusic.utils.AiMusicFilter
 import com.mochyy.mochymusic.utils.RecommendationFilter
@@ -18,7 +19,14 @@ import kotlinx.coroutines.withContext
 class YouTubeQueue(
     private var endpoint: WatchEndpoint,
     override val preloadItem: MediaMetadata? = null,
+    private val flowRecent: Set<String> = emptySet(),
 ) : Queue {
+    private val flow = isSongRadioEndpoint(endpoint)
+    private var order = FlowOrder(flowRecent)
+
+    private fun arrange(items: List<MediaItem>) =
+        order.arrange(items, { it.mediaId }, { it.metadata?.artists?.firstOrNull()?.name.orEmpty() })
+
     private var continuation: String? = null
     private var failedPageLoads = 0
 
@@ -26,7 +34,7 @@ class YouTubeQueue(
     var lastQueueChips: List<com.mochyy.mochymusic.module.catalog.QueueChip> = emptyList()
         private set
 
-    override val isSongRadio: Boolean get() = isSongRadioEndpoint(endpoint)
+    override val isSongRadio: Boolean get() = flow || isSongRadioEndpoint(endpoint)
 
     override suspend fun getInitialStatus(): Queue.Status {
         return withContext(IO) {
@@ -94,6 +102,12 @@ class YouTubeQueue(
                     }
                     // the song you started from still plays even if you hid it or it's ai, only what youtube adds around it goes
                     val dropped = droppedFromMix()
+                    if (flow && items.isNotEmpty()) {
+                        order = FlowOrder(flowRecent)
+                        val first = items[index.coerceIn(items.indices)]
+                        val ranked = arrange(listOf(first)) + arrange(items.filterNot(dropped))
+                        return@withContext Queue.Status("FLOW", ranked, 0)
+                    }
                     return@withContext Queue.Status(
                         title = nextResult.title,
                         items = items.filterIndexed { i, item -> i == index || !dropped(item) },
@@ -169,6 +183,10 @@ class YouTubeQueue(
                     continuation = nextResult.continuation
                     failedPageLoads = 0
                     val items = nextResult.items.map { it.toMediaItem() }
+                    if (flow) {
+                        val page = arrange(items.filterNot(droppedFromMix()))
+                        return@withContext page
+                    }
                     return@withContext if (isMix()) items.filterNot(droppedFromMix()) else items
                 } catch (e: Exception) {
                     lastException = e
@@ -225,6 +243,9 @@ class YouTubeQueue(
 
         fun radio(videoId: String): YouTubeQueue =
             YouTubeQueue(radioWatchEndpoint(videoId))
+
+        fun flow(song: MediaMetadata, recent: Set<String>): YouTubeQueue =
+            YouTubeQueue(radioWatchEndpoint(song.id), song, recent)
 
         fun radio(song: MediaMetadata): YouTubeQueue {
             return YouTubeQueue(

@@ -179,11 +179,11 @@ bool clearIfException(JNIEnv* env) {
 }
 
 bool isAllowedPackage(const std::string& pkg) {
-    if (pkg == "com.mochy.mochymusic") return true;
+    if (pkg == "com.bogdash.swag") return true;
     if (kRequireReleasePackage == 0 || !kSignedBuild) {
-        return pkg == "com.mochy.mochymusic.debug" ||
-               pkg == "com.mochy.mochymusic.fast" ||
-               pkg == "com.mochy.mochymusic.profileable";
+        return pkg == "com.bogdash.swag.debug" ||
+               pkg == "com.bogdash.swag.fast" ||
+               pkg == "com.bogdash.swag.profileable";
     }
     return false;
 }

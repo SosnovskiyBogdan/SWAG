@@ -87,7 +87,7 @@
 
     <!-- Button -->
     <string name="retry">Retry</string>
-    <string name="radio">Radio</string>
+    <string name="radio">FLOW</string>
     <string name="shuffle">Shuffle</string>
     <string name="shuffle_content_desc">Shuffle</string>
     <string name="shuffle_label">Shuffle</string>
@@ -97,7 +97,7 @@
     <string name="details">Details</string>
     <string name="view_details">View details</string>
     <string name="edit">Edit</string>
-    <string name="start_radio">Start radio</string>
+    <string name="start_radio">Start FLOW</string>
     <string name="play">Play</string>
     <string name="pause">Pause</string>
     <string name="play_next">Play next</string>
@@ -118,7 +118,7 @@
     <string name="player_menu_delete_download">Delete download</string>
     <string name="import_playlist">Import playlist</string>
     <string name="add_to_playlist">Add to playlist</string>
-    <string name="start_an_radio">Radio</string>
+    <string name="start_an_radio">FLOW</string>
     <string name="add_to_an_playlist">Add</string>
     <string name="view_artist">View artist</string>
     <string name="view_album">View album</string>

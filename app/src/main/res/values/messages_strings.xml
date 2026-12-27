@@ -39,7 +39,7 @@
         <item quantity="one">Started %1$s Radio (%2$d track)</item>
         <item quantity="other">Started %1$s Radio (%2$d tracks)</item>
     </plurals>
-    <string name="msg_radio_started_artist">Started %1$s Radio (%2$s)</string>
+    <string name="msg_radio_started_artist">Started %1$s FLOW (%2$s)</string>
     <plurals name="msg_radio_started_songs">
         <item quantity="one">Started %1$s Radio (%2$d song)</item>
         <item quantity="other">Started %1$s Radio (%2$d songs)</item>

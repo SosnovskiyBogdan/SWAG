@@ -1486,6 +1486,17 @@ fun HomeScreen(
                     }
                 }
 
+                if (!launchHold) item(key = "swag_flow", contentType = "flow") {
+                    FlowWheel(
+                        history = recentHistorySongs.orEmpty().map { it.toMediaMetadata() },
+                        favorites = (mostPlayedSongsForHome.orEmpty() + forgottenFavorites.orEmpty() +
+                            keepListening.orEmpty().filterIsInstance<Song>()).map { it.toMediaMetadata() },
+                        discovery = (userRecommendedSongs + starterSongs.orEmpty().map { it.song } +
+                            dailyDiscover.orEmpty().mapNotNull { it.recommendation as? SongItem }).map { it.toMediaMetadata() },
+                        online = catalogAvailable,
+                    )
+                }
+
                 if (!launchHold && !catalogAvailable && activeHomeServiceName == null) {
                     item(key = "byos_offline_banner", contentType = "byos_banner") {
                         ByosOfflineBanner(

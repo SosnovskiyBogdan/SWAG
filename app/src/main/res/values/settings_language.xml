@@ -125,7 +125,7 @@
     <string name="customise_icons_caption">Your home screen can take a few seconds to show the new icon. Opening SWAG from it starts from that icon too.</string>
     <string name="app_icon_family_mark">SWAG</string>
     <string name="app_icon_family_outline">SWAG outline</string>
-    <string name="app_icon_family_anime">Anime SWAG</string>
+    <string name="app_icon_family_anime">SWAG Chrome</string>
     <string name="app_icon_default">Default</string>
     <string name="app_icon_white">White</string>
     <string name="app_icon_black">Black</string>
@@ -234,7 +234,7 @@
     <string name="island_lyrics_song">%1$s · %2$s</string>
     <string name="settings_section_recommendations">Recommendations</string>
     <string name="settings_hide_ai_music">Hide AI music</string>
-    <string name="settings_hide_ai_music_desc">Keeps AI covers and AI-made songs out of Home, radio and autoplay</string>
+    <string name="settings_hide_ai_music_desc">Keeps AI covers and AI-made songs out of Home, FLOW and autoplay</string>
     <string name="settings_ai_artists">Artists you marked as AI</string>
     <string name="settings_ai_artists_none">None yet</string>
     <plurals name="settings_ai_artists_count">
@@ -242,7 +242,7 @@
         <item quantity="other">%d artists</item>
     </plurals>
     <string name="ai_artists_title">Artists you marked as AI</string>
-    <string name="ai_artists_hint">They stay out of Home, radio and autoplay. Tap one to let it back in.</string>
+    <string name="ai_artists_hint">They stay out of Home, FLOW and autoplay. Tap one to let it back in.</string>
     <string name="ai_artists_empty">Nothing here yet. When an AI song slips through, open the player\'s menu and tap This is AI music.</string>
     <string name="ai_artists_show_again">Show again</string>
     <string name="settings_grid_section_recommendations">Recommendations</string>

@@ -1,0 +1,143 @@
+package com.mochyy.mochymusic.ui.screens
+
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mochyy.mochymusic.LocalPlayerConnection
+import com.mochyy.mochymusic.extensions.toMediaItem
+import com.mochyy.mochymusic.models.MediaMetadata
+import com.mochyy.mochymusic.playback.queues.*
+import com.mochyy.mochymusic.utils.AiMusicFilter
+import com.mochyy.mochymusic.utils.OfflineMode
+import com.mochyy.mochymusic.utils.RecommendationFilter
+import kotlin.math.*
+
+@Composable
+internal fun FlowWheel(
+    history: List<MediaMetadata>,
+    favorites: List<MediaMetadata>,
+    discovery: List<MediaMetadata>,
+    online: Boolean,
+) {
+    val player = LocalPlayerConnection.current ?: return
+    val playing by player.isEffectivelyPlaying.collectAsState()
+    val title by player.queueTitle.collectAsState()
+    val current by player.mediaMetadata.collectAsState()
+    val active = title == "FLOW"
+    val context = LocalContext.current
+    var mode by rememberSaveable { mutableIntStateOf(0) }
+    var used by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    val lime = Color(0xFFCEFF49)
+    val cloud = Color(0xFFCAA7FF)
+    fun start() {
+        val recent = history.take(18).map { it.id }.toSet()
+        val known = (favorites + history).distinctBy { it.id }
+        val candidates = when (mode) {
+            1 -> discovery.shuffled().sortedBy { it.id in recent } + known.shuffled()
+            2 -> known.shuffled().sortedByDescending { it.liked } + discovery.shuffled()
+            else -> (known + discovery).shuffled().sortedBy { it.id in recent }
+        }
+        val hideAi = AiMusicFilter.isOn
+        val pool = (candidates + listOfNotNull(current)).distinctBy { it.id }.filter {
+            it.id.isNotBlank() && !RecommendationFilter.unwanted(it.toMediaItem()) &&
+                (!hideAi || !AiMusicFilter.looksAi(it))
+        }
+        val network = online && !OfflineMode.isOn
+        val playable = if (network) pool else pool.filter { it.localUri != null || it.id.startsWith("LOCAL_") }
+        val seed = playable.firstOrNull { it.id !in used && it.id != current?.id }
+            ?: playable.firstOrNull { it.id != current?.id } ?: playable.firstOrNull()
+        if (seed == null) {
+            android.widget.Toast.makeText(context, "Для FLOW включите трек или добавьте музыку в библиотеку", android.widget.Toast.LENGTH_LONG).show()
+            return
+        }
+        used = ArrayList((used + seed.id).takeLast(12))
+        if (network && seed.localUri == null && !seed.id.startsWith("LOCAL_")) {
+            player.playQueue(YouTubeQueue.flow(seed, recent))
+        } else {
+            val order = FlowOrder(recent)
+            val pick = listOf(seed) + playable.filter { it.id != seed.id }
+            val items = order.arrange(pick.take(1), { it.id }, { it.artists.firstOrNull()?.name.orEmpty() }) +
+                order.arrange(pick.drop(1), { it.id }, { it.artists.firstOrNull()?.name.orEmpty() })
+            player.playQueue(ListQueue(title = "FLOW", items = items.map { it.toMediaItem() }))
+        }
+    }
+
+    Column(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
+            .clip(RoundedCornerShape(32.dp)).background(Color(0xFF101114)).padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("FLOW", color = Color.White, fontWeight = FontWeight.Black, fontSize = 25.sp)
+            Spacer(Modifier.weight(1f))
+            Text("Новый микс  ↻", color = lime, modifier = Modifier.clip(CircleShape)
+                .clickable(role = Role.Button) { start() }.padding(12.dp))
+        }
+        val phase = rememberInfiniteTransition(label = "flow").animateFloat(
+            initialValue = 0f, targetValue = 6.2831855f,
+            animationSpec = infiniteRepeatable(tween(10000, easing = LinearEasing)), label = "orbit")
+        val pause = active && playing
+        Box(Modifier.size(196.dp).clip(CircleShape).clickable(
+            role = Role.Button, onClickLabel = if (pause) "Пауза" else "Запустить FLOW",
+        ) { if (active) player.togglePlayPause() else start() }, contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val r = size.minDimension / 2f
+                val t = phase.value
+                drawCircle(Brush.radialGradient(listOf(lime.copy(alpha = 0.19f),Color.Transparent), center,r))
+                repeat(9) { layer ->
+                    val path = Path()
+                    for (i in 0..120) {
+                        val a = i * 6.2831855f / 120
+                        val radius = r * (0.65f + layer * 0.025f +
+                            (if (pause) 0.088f else 0.05f) * sin(4*a+t*2+layer*0.32f) +
+                            0.044f*cos(7*a-t+layer*0.17f))
+                        val x = center.x + radius*cos(a+t)
+                        val y = center.y + radius*sin(a+t)
+                        if (i == 0) path.moveTo(x,y) else path.lineTo(x,y)
+                    }
+                    path.close()
+                    drawPath(path, Brush.sweepGradient(listOf(lime,cloud,Color.White,lime),center),
+                        alpha = 1f-layer*0.082f, style = Stroke(1.35.dp.toPx()))
+                }
+                drawCircle(lime, r*0.43f)
+                if (pause) {
+                    for (sign in listOf(-1,1)) drawLine(Color.Black,center+Offset(sign*r*0.07f,-r*0.12f),
+                        center+Offset(sign*r*0.07f,r*0.12f),r*0.064f,StrokeCap.Round)
+                } else drawPath(Path().apply {
+                    moveTo(center.x-r*0.09f,center.y-r*0.16f)
+                    lineTo(center.x+r*0.17f,center.y)
+                    lineTo(center.x-r*0.09f,center.y+r*0.16f)
+                    close()
+                }, Color.Black)
+            }
+        }
+        Text(if (active) current?.title ?: "Мой поток" else "Музыка по вашему вкусу",
+            color = Color.White, maxLines = 1, modifier = Modifier.padding(vertical = 12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Баланс","Новое","Любимое").forEachIndexed { index, text ->
+                Text(text, fontSize = 13.sp, maxLines = 1, color = if (mode == index) Color.Black else Color.White,
+                    modifier = Modifier.clip(CircleShape).background(if (mode == index) lime else Color(0xFF28292F))
+                        .clickable(role = Role.Button) { if (mode != index) { mode = index; if (active && playing) start() } }
+                        .padding(horizontal = 12.dp, vertical = 11.dp))
+            }
+        }
+    }
+}

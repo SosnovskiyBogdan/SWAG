@@ -109,7 +109,7 @@
     <string name="svc_integration_sync_history_now">Синхронизировать всю историю</string>
     <string name="svc_integration_archived_count">архивных прослушиваний: %1$d</string>
     <string name="svc_integration_search_empty">Введите название трека, исполнителя, альбома или плейлиста для прямого поиска в %1$s.</string>
-    <string name="svc_integration_smart_radio">Запустить радио</string>
+    <string name="svc_integration_smart_radio">Запустить FLOW</string>
     <string name="svc_integration_local_play_tag">Прослушано в SWAG</string>
     <string name="search_service_placeholder">Поиск в %1$s…</string>
     <string name="svc_sync_history_title">История прослушивания за всё время</string>

@@ -61,7 +61,7 @@
     <string name="delete_playlist_confirm">Вы уверены, что хотите удалить плейлист «%s»?</string>
     <string name="you_might_also_like">Похожий плейлист</string>
     <string name="retry">Повторить</string>
-    <string name="radio">Радио</string>
+    <string name="radio">FLOW</string>
     <string name="shuffle">Перемешать</string>
     <string name="shuffle_content_desc">Перемешать</string>
     <string name="shuffle_label">Перемешать</string>
@@ -69,7 +69,7 @@
     <string name="details">Подробнее</string>
     <string name="view_details">Подробнее</string>
     <string name="edit">Редактировать</string>
-    <string name="start_radio">Запустить радио</string>
+    <string name="start_radio">Запустить FLOW</string>
     <string name="play">Играть</string>
     <string name="pause">Пауза</string>
     <string name="play_next">Играть следующим</string>
@@ -90,7 +90,7 @@
     <string name="player_menu_delete_download">Удалить загрузку</string>
     <string name="import_playlist">Импортировать плейлист</string>
     <string name="add_to_playlist">Добавить в плейлист</string>
-    <string name="start_an_radio">Радио</string>
+    <string name="start_an_radio">FLOW</string>
     <string name="add_to_an_playlist">Добавить</string>
     <string name="view_artist">Перейти к исполнителю</string>
     <string name="view_album">Перейти к альбому</string>

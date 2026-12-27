@@ -48,7 +48,7 @@
 
     <!-- Artist Screen -->
     <string name="artist_menu_shuffle">Перемешать</string>
-    <string name="artist_menu_start_radio">Запустить радио</string>
+    <string name="artist_menu_start_radio">Запустить FLOW</string>
     <string name="artist_menu_copy_link">Скопировать ссылку</string>
     <string name="artist_link_label">Ссылка на исполнителя</string>
     <string name="artist_top_songs">Популярные треки</string>

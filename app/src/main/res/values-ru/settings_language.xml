@@ -123,7 +123,7 @@
     <string name="customise_icons_caption">Обновление значка на главном экране может занять пару секунд. Запуск SWAG с него также будет использовать этот значок.</string>
     <string name="app_icon_family_mark">SWAG</string>
     <string name="app_icon_family_outline">Контурный SWAG</string>
-    <string name="app_icon_family_anime">Аниме SWAG</string>
+    <string name="app_icon_family_anime">SWAG Chrome</string>
     <string name="app_icon_default">Стандартный</string>
     <string name="app_icon_white">Белый</string>
     <string name="app_icon_black">Чёрный</string>
@@ -204,7 +204,7 @@
     <string name="island_lyrics_song">%1$s · %2$s</string>
     <string name="settings_section_recommendations">Рекомендации</string>
     <string name="settings_hide_ai_music">Скрывать ИИ-музыку</string>
-    <string name="settings_hide_ai_music_desc">Убирает ИИ-каверы и треки, созданные ИИ, с главной, из радио и автовоспроизведения</string>
+    <string name="settings_hide_ai_music_desc">Убирает ИИ-каверы и треки, созданные ИИ, с главной, из FLOW и автовоспроизведения</string>
     <string name="settings_ai_artists">Исполнители, отмеченные как ИИ</string>
     <string name="settings_ai_artists_none">Пока никого</string>
     <plurals name="settings_ai_artists_count">
@@ -214,7 +214,7 @@
         <item quantity="other">%d исполнителей</item>
     </plurals>
     <string name="ai_artists_title">Исполнители, отмеченные как ИИ</string>
-    <string name="ai_artists_hint">Они не попадают на главную, в радио и автовоспроизведение. Нажмите, чтобы вернуть исполнителя.</string>
+    <string name="ai_artists_hint">Они не попадают на главную, в FLOW и автовоспроизведение. Нажмите, чтобы вернуть исполнителя.</string>
     <string name="ai_artists_empty">Пока пусто. Если попадётся ИИ-трек, откройте меню плеера и нажмите «Это ИИ-музыка».</string>
     <string name="ai_artists_show_again">Показывать снова</string>
 </resources>

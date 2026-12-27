@@ -19,6 +19,7 @@ jobs:
           cache-read-only: false
       - name: Assemble universal Android package
         env:
+          SWAG_UNSIGNED: "true"
           OFFICIAL_SIGNING_CERT_SHA256: e150a58e9714899aa9d43eca17328f8f534bcf84086964db139609bdc7dae5c5
         run: |
           ./gradlew :app:assembleUniversalFossRelease --no-configuration-cache --console=plain --max-workers=3 --stacktrace

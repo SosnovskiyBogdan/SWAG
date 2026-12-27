@@ -48,7 +48,7 @@
 
     <!-- Artist Screen -->
     <string name="artist_menu_shuffle">Shuffle</string>
-    <string name="artist_menu_start_radio">Start radio</string>
+    <string name="artist_menu_start_radio">Start FLOW</string>
     <string name="artist_menu_copy_link">Copy link</string>
     <string name="artist_link_label">Artist Link</string>
     <string name="artist_top_songs">Top songs</string>
