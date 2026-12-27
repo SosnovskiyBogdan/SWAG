@@ -1,0 +1,23 @@
+name: Check SWAG signing setup
+on:
+  push:
+    branches: [main]
+    paths: ['tools/Setup-Swag.ps1', '.github/workflows/check-swag-setup.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools
+      - name: Test Windows PowerShell with a disposable key
+        shell: powershell
+        run: ./tools/Setup-Swag.ps1 -SelfTest
+      - name: Test PowerShell 7 with a disposable key
+        shell: pwsh
+        run: ./tools/Setup-Swag.ps1 -SelfTest
