@@ -86,7 +86,7 @@ jobs:
           trap 'rm -f "$key"' EXIT
           printf '%s' "$KEY_B64" | base64 --decode > "$key"
           unset KEY_B64
-          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          tools="$ANDROID_HOME/build-tools/35.0.0"
           mapfile -t files < <(find unsigned -type f -name '*.apk')
           test "${#files[@]}" = 1
           mapfile -t meta < unsigned/version.txt
