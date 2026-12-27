@@ -685,6 +685,13 @@ class PlayerConnection(
         }
     }
 
+    fun startTrackFlow(seed: com.mochyy.mochymusic.models.MediaMetadata) {
+        if (seed.id == mediaMetadata.value?.id) return startRadioSeamlessly()
+        val end = player.currentMediaItemIndex
+        val recent = ((end - 23).coerceAtLeast(0)..end).mapTo(hashSetOf()) { player.getMediaItemAt(it).mediaId }
+        playQueue(com.mochyy.mochymusic.playback.queues.YouTubeQueue.flow(seed, recent))
+    }
+
     fun startRadioSeamlessly() {
         steering()?.let { it.startRadio(); return }
         if (!playerReadinessFlow.value) {

@@ -296,7 +296,7 @@ fun PlayerActionMenu(
 
                     MenuRow(
                         icon = R.drawable.radio,
-                        title = stringResource(R.string.start_radio),
+                        title = stringResource(R.string.track_flow),
                         enabled = currentMetadata != null && currentMetadata?.localUri == null,
                         onClick = {
                             playerConnection.startRadioSeamlessly()
@@ -396,7 +396,7 @@ fun PlayerActionMenu(
                     // the song keeps playing and everything after it becomes songs like it, as spotify and apple music do; a file on the phone has no station
                     SheetActionCard(
                         icon = R.drawable.radio,
-                        title = androidx.compose.ui.res.stringResource(R.string.start_radio),
+                        title = androidx.compose.ui.res.stringResource(R.string.track_flow),
                         enabled = currentMetadata != null && currentMetadata?.localUri == null,
                         onClick = {
                             playerConnection.startRadioSeamlessly()

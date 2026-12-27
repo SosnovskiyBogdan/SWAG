@@ -82,13 +82,11 @@ import com.mochyy.mochymusic.core.updater.canLeaveNightly
 import com.mochyy.mochymusic.core.updater.installedIsNightly
 import com.mochyy.mochymusic.core.updater.saveUpdateChannel
 import com.mochyy.mochymusic.core.updater.updateChannel
-import com.mochyy.mochymusic.core.updater.apkFileFor
 import com.mochyy.mochymusic.core.updater.downloadApk
 import com.mochyy.mochymusic.core.updater.formatBytes
 import com.mochyy.mochymusic.core.updater.getLatestRelease
 import com.mochyy.mochymusic.core.updater.getPreviousRelease
 import com.mochyy.mochymusic.core.updater.installApk
-import com.mochyy.mochymusic.core.updater.isDownloaded
 import com.mochyy.mochymusic.core.updater.isNewerThanInstalled
 import com.mochyy.mochymusic.core.updater.parseFullVersion
 import com.mochyy.mochymusic.ui.component.BetaBadge
@@ -666,21 +664,17 @@ private fun ColumnScope.UpdateDetailContent(
                 onClick = {
                     if (downloading) return@clickable
                     error = null
-                    if (isDownloaded(context, release)) {
-                        startInstall(apkFileFor(context, release))
-                    } else {
-                        downloading = true
-                        onLocked(true)
-                        progress.floatValue = 0f
-                        scope.launch {
-                            val result = downloadApk(context, release) { progress.floatValue = it }
-                            downloading = false
-                            onLocked(false)
-                            result.fold(
-                                onSuccess = { startInstall(it) },
-                                onFailure = { error = it.message ?: context.getString(R.string.update_download_failed) },
-                            )
-                        }
+                    downloading = true
+                    onLocked(true)
+                    progress.floatValue = 0f
+                    scope.launch {
+                        val result = downloadApk(context, release) { progress.floatValue = it }
+                        downloading = false
+                        onLocked(false)
+                        result.fold(
+                            onSuccess = { startInstall(it) },
+                            onFailure = { error = it.message ?: context.getString(R.string.update_download_failed) },
+                        )
                     }
                 },
             )

@@ -21,6 +21,13 @@ class YandexRankingTest {
         }
     }
 
+    @Test fun crossScriptNeedsDurationAndKeepsVersionChecks() {
+        val track = ImportedTrack("Музыка", "Группа", null, 182000L)
+        assertTrue(matcher.yandexScore(track, song("Gruppa - Muzyka (Official Audio)", "Gruppa - Topic")) >= 0.78)
+        assertEquals(0.0, matcher.yandexScore(track, song("Muzyka (Cover)", "Gruppa")), 0.0)
+        assertEquals(0.0, matcher.yandexScore(track.copy(durationMs = null), song("Muzyka", "Gruppa")), 0.0)
+    }
+
     @Test fun accentsAndTopicSuffix() {
         val track = ImportedTrack("Ёлка", "Группа", null, 182000L)
         assertTrue(matcher.yandexScore(track, song("Елка", "Группа - Topic")) >= 0.78)

@@ -3146,7 +3146,10 @@ class MusicService :
             player.currentMetadata?.artists?.firstNotNullOfOrNull { it.id }
         }
         // the song's own station, the same one youtube music's "start radio" plays, not whatever "up next" happened to be
-        val radioQueue = YouTubeQueue(WatchEndpoint(videoId = currentMediaId, playlistId = "RDAMVM$currentMediaId"))
+        val seed = player.currentMetadata?.takeIf { it.id == currentMediaId } ?: return
+        val recent = ((player.currentMediaItemIndex - 24).coerceAtLeast(0) until player.currentMediaItemIndex)
+            .mapTo(hashSetOf()) { player.getMediaItemAt(it).mediaId }
+        val radioQueue = YouTubeQueue.flow(seed, recent)
         val hideExplicit = dataStore.get(HideExplicitKey, false)
         val hideVideoSongs = dataStore.get(HideVideoSongsKey, false)
         var moreFrom: Queue = radioQueue
@@ -3197,7 +3200,7 @@ class MusicService :
         }
         currentQueue = moreFrom
         radioByChoice = true
-        queueTitle = getString(R.string.radio_queue_title, title)
+        queueTitle = "FLOW"
         showBanner(getString(R.string.radio_started, title))
         if (CatalogBackend.queueMoodsEnabled.value && radioQueue.lastQueueChips.isNotEmpty()) {
             queueMoodSeedId = currentMediaId

@@ -137,10 +137,10 @@ class MusicImportService @Inject constructor(
                 steps.sessionId = owner.takeIf { database.importSessionExists(it) }
                     ?: database.insert(ImportSession(source = steps.source.key, startedAt = LocalDateTime.now())).also { ownSession = it }
             }
-            val fresh = steps.record.newTracks(playlist.id, read.tracks)
+            val fresh = steps.pendingTracks(playlist.id, read.tracks)
             _progress.update { it.copy(totalTracks = it.totalTracks + fresh.size) }
             val added = steps.topUp(steps.newMatcher(), playlist, fresh, context.isUserLoggedIn(), intoLibrary = owner != null)
-            steps.record.remember(steps.source, playlist.id, read.tracks, read.origin)
+            steps.record.remember(steps.source, playlist.id, steps.confirmedTracks(read.tracks), read.origin)
             _progress.update { progress ->
                 progress.copy(resync = progress.resync?.let {
                     it.copy(

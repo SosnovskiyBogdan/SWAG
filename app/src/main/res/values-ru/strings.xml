@@ -69,6 +69,7 @@
     <string name="details">Подробнее</string>
     <string name="view_details">Подробнее</string>
     <string name="edit">Редактировать</string>
+    <string name="track_flow">FLOW по треку</string>
     <string name="start_radio">Запустить FLOW</string>
     <string name="play">Играть</string>
     <string name="pause">Пауза</string>

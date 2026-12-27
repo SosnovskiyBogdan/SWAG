@@ -9,6 +9,11 @@ class FlowOrderTest {
     private fun rank(vararg raw: String) =
         session.arrange(raw.toList(), { it.substringBefore(':') }, { it.substringAfter(':') })
 
+    @Test fun topicAndOfficialAreTheSameArtist() {
+        rank("seed:A")
+        assertEquals("b:B", rank("other:A - Topic", "b:B").first())
+    }
+
     @Test fun sessionRemembersSeedAndPreviousPages() {
         assertEquals(listOf("seed:A"), rank("seed:A"))
         val page = rank("seed:A", "a:a", "old:B", "c:C", "d:D", "c:X")

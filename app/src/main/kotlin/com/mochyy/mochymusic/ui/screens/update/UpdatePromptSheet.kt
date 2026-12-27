@@ -72,10 +72,6 @@ fun UpdatePromptSheet(
     var error by remember { mutableStateOf<String?>(null) }
     val progress = remember { mutableFloatStateOf(0f) }
 
-    var readyToInstall by remember(release.apkName) {
-        mutableStateOf(com.mochyy.mochymusic.core.updater.isDownloaded(context, release))
-    }
-
     var needsPermission by remember { mutableStateOf(false) }
     val installPermissionMessage = stringResource(R.string.supplemental_install_permission)
     val downloadFailedMessage = stringResource(R.string.download_failed)
@@ -85,7 +81,7 @@ fun UpdatePromptSheet(
             needsPermission = false
         } else {
             needsPermission = true
-            readyToInstall = true
+
             error = installPermissionMessage
         }
     }
@@ -218,27 +214,20 @@ fun UpdatePromptSheet(
                     downloading -> stringResource(R.string.supplemental_update_downloading, (animatedProgress * 100).toInt())
                     release.apkUrl == null -> stringResource(R.string.supplemental_update_no_apk)
                     needsPermission -> stringResource(R.string.supplemental_install_here)
-                    readyToInstall -> stringResource(R.string.supplemental_install_here)
-                    else -> stringResource(R.string.supplemental_install_here)
+                    else -> stringResource(R.string.action_download)
                 },
                 dimmed = release.apkUrl == null,
                 onClick = {
                     error = null
-                    val existing = com.mochyy.mochymusic.core.updater.apkFileFor(context, release)
-                    if (com.mochyy.mochymusic.core.updater.isDownloaded(context, release)) {
-
-                        startInstall(existing)
-                    } else {
-                        downloading = true
-                        progress.floatValue = 0f
-                        scope.launch {
-                            val result = downloadApk(context, release) { progress.floatValue = it }
-                            downloading = false
-                            result.fold(
-                                onSuccess = { startInstall(it) },
-                                onFailure = { error = it.message ?: downloadFailedMessage },
-                            )
-                        }
+                    downloading = true
+                    progress.floatValue = 0f
+                    scope.launch {
+                        val result = downloadApk(context, release) { progress.floatValue = it }
+                        downloading = false
+                        result.fold(
+                            onSuccess = { startInstall(it) },
+                            onFailure = { error = it.message ?: downloadFailedMessage },
+                        )
                     }
                 },
             )

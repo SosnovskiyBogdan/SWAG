@@ -50,7 +50,15 @@ internal class ImportSteps(
     val record = PlaylistSourceRecord(database)
 
     /** a matcher for one run: it uses the versions the user picked and notes what it finds */
-    fun newMatcher() = TrackMatcher(ImportMatches.get(context), source)
+    fun newMatcher() = TrackMatcher(ImportMatches.get(context), source) { track ->
+        // Reuse online IDs already in the library. Local-only IDs cannot be mirrored to YouTube.
+        database.searchSongs(track.title.substringBefore(" (").trim(), 20).first()
+            .filterNot { it.song.isLocal }.map { row ->
+                SongItem(id = row.song.id, title = row.song.title,
+                    artists = row.artists.map { com.mochyy.mochymusic.module.catalog.CatalogArtistRef(it.name, it.id) },
+                    duration = row.song.duration.takeIf { it > 0 }, thumbnail = row.song.thumbnailUrl.orEmpty())
+            }
+    }
 
     suspend fun runImport(parsed: ParsedImport, options: ImportOptions) {
         val matcher = newMatcher()
@@ -154,10 +162,10 @@ internal class ImportSteps(
         record.existingCopy(source, name, origin)?.let { existing ->
             // topping up one that has no picture of its own: it gets the source's
             if (existing.thumbnailUrl == null && cover != null) database.update(existing.copy(thumbnailUrl = cover))
-            val fresh = record.newTracks(existing.id, tracks)
+            val fresh = pendingTracks(existing.id, tracks)
             countAsDone(tracks.size - fresh.size)
             val added = topUp(matcher, existing, fresh, signedIn, intoLibrary = true)
-            record.remember(source, existing.id, tracks, origin)
+            record.remember(source, existing.id, confirmedTracks(tracks), origin)
             if (existing.browseId == null && mirror && added.isNotEmpty()) mirrorPlaylist(existing.id, name)
             return
         }
@@ -193,13 +201,31 @@ internal class ImportSteps(
                 insert(PlaylistSongMap(songId = songId, playlistId = playlist.id, position = index))
             }
         }
-        record.remember(source, playlist.id, tracks, origin)
+        record.remember(source, playlist.id, confirmedTracks(tracks), origin)
         fileIntoLibrary(songIds)
         progress.update { it.copy(playlistsCreated = it.playlistsCreated + 1) }
         if (mirror) mirrorPlaylist(playlist.id, name)
     }
 
+    suspend fun pendingTracks(playlistId: String, tracks: List<ImportedTrack>): List<ImportedTrack> {
+        // Old versions recorded misses too. Recheck Yandex rows lacking a verified match.
+        return if (source == ImportSource.YANDEX_MUSIC) {
+            val present = database.playlistSongs(playlistId).first().mapTo(hashSetOf()) { it.map.songId }
+            val memory = ImportMatches.get(context)
+            tracks.distinctBy { it.matchKey() }.filter { track ->
+                val id = memory.pinned(track)?.songId ?: memory.cachedYandex(track)?.id
+                id == null || id !in present
+            }
+        } else record.newTracks(playlistId, tracks)
+    }
+
     /** tracks a playlist already had count as found, so the progress still reaches the end */
+    fun confirmedTracks(tracks: List<ImportedTrack>): List<ImportedTrack> {
+        if (source != ImportSource.YANDEX_MUSIC) return tracks
+        val memory = ImportMatches.get(context)
+        return tracks.filter { memory.pinned(it) != null || memory.cachedYandex(it) != null }
+    }
+
     private fun countAsDone(tracks: Int) {
         if (tracks <= 0) return
         progress.update { it.copy(processedTracks = it.processedTracks + tracks, matchedTracks = it.matchedTracks + tracks) }
@@ -296,39 +322,43 @@ internal class ImportSteps(
         if (yandex && !com.mochyy.mochymusic.backend.CatalogBackend.isAvailable.value) {
             kotlinx.coroutines.withTimeoutOrNull(10000L) {
                 while (!com.mochyy.mochymusic.backend.CatalogBackend.isAvailable.value) kotlinx.coroutines.delay(250)
-            } ?: error("Каталог музыки не подключён. Проверьте модуль поиска в SWAG.")
+            }
         }
         val failures = java.util.concurrent.atomic.AtomicInteger()
         val semaphore = Semaphore(MATCH_PARALLELISM)
-        tracks.map { track ->
-            async {
-                semaphore.withPermit {
-                    val item = try {
-                        matcher.match(track)
-                    } catch (e: CatalogSearchUnavailable) {
-                        failures.incrementAndGet()
-                        null
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Timber.w(e, "Match failed for ${track.title}")
-                        null
+        tracks.chunked(64).flatMap { batch ->
+            batch.map { track ->
+                async(kotlinx.coroutines.Dispatchers.IO) {
+                    semaphore.withPermit {
+                        val item = try {
+                            matcher.match(track)
+                        } catch (e: CatalogSearchUnavailable) {
+                            failures.incrementAndGet()
+                            null
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Timber.w(e, "Match failed for ${track.title}")
+                            null
+                        }
+                        progress.update { p ->
+                            p.copy(
+                                processedTracks = p.processedTracks + 1,
+                                matchedTracks = p.matchedTracks + if (item != null) 1 else 0,
+                                currentLabel = "$label - ${track.title}",
+                                unmatched = if (item == null) p.unmatched + UnmatchedTrack(track, playlistName) else p.unmatched,
+                            )
+                        }
+                        item?.let { Matched(track, it) }
                     }
-                    progress.update { p ->
-                        p.copy(
-                            processedTracks = p.processedTracks + 1,
-                            matchedTracks = p.matchedTracks + if (item != null) 1 else 0,
-                            currentLabel = "$label - ${track.title}",
-                            unmatched = if (item == null) p.unmatched + UnmatchedTrack(track, playlistName) else p.unmatched,
-                        )
-                    }
-                    item?.let { Matched(track, it) }
                 }
-            }
-        }.awaitAll().filterNotNull().also {
+            }.awaitAll().filterNotNull()
+        }.also {
             matcher.flush()
             if (failures.get() > 0) progress.update { state ->
-                state.copy(error = "Каталог не ответил для ${failures.get()} треков. Проверьте сеть и повторите импорт.")
+                state.copy(error = if (!CatalogBackend.isAvailable.value)
+                    "Модуль поиска отключён. Проверена только библиотека. Подключите каталог и повторите импорт."
+                else "Каталог не вернул результатов для ${failures.get()} треков. Проверьте поиск в SWAG и повторите импорт.")
             }
         }
     }

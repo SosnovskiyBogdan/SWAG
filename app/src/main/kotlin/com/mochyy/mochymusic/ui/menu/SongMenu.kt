@@ -453,7 +453,7 @@ fun SongMenu(
 
                     if (true) {
                         Material3MenuItemData(
-                            title = { Text(text = stringResource(R.string.start_radio)) },
+                            title = { Text(text = stringResource(R.string.track_flow)) },
                             description = { Text(text = stringResource(R.string.start_radio_desc)) },
                             icon = {
                                 Icon(
@@ -463,11 +463,7 @@ fun SongMenu(
                             },
                             onClick = {
                                 onDismiss()
-                                if (song.id == playerConnection.mediaMetadata.value?.id) {
-                                    playerConnection.startRadioSeamlessly()
-                                } else {
-                                    playerConnection.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
-                                }
+                                playerConnection.startTrackFlow(song.toMediaMetadata())
                             }
                         )
                     } else null,

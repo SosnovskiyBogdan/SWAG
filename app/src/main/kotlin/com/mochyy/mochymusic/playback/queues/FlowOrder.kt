@@ -20,8 +20,11 @@ internal class FlowOrder(
                     val item = input.next()
                     val key = id(item)
                     if (key.isBlank() || key in seen || !page.add(key)) continue
-                    val penalty = (if (key in recent) 10 else 0) - (if (key in preferred) 6 else 0) - taste(key).coerceIn(-10, 10)
-                    window.add(Candidate(item, key, artist(item).trim().lowercase(), penalty))
+                    val affinity = taste(key).coerceIn(-10, 10)
+                    // Strong skips and recent replays wait behind a full window of alternatives.
+                    val penalty = (if (key in recent) 22 else 0) + (if (affinity <= -8) 12 else 0) -
+                        (if (key in preferred) 6 else 0) - affinity
+                    window.add(Candidate(item, key, artist(item).trim().lowercase().removeSuffix(" - topic").removeSuffix(" official"), penalty))
                 }
                 if (window.isEmpty()) break
                 val best = window.indices.minBy { index ->

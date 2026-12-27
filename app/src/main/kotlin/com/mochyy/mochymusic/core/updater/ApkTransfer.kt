@@ -25,17 +25,21 @@ internal suspend fun transferApk(
     for ((attempt, route) in routes.withIndex()) {
         currentCoroutineContext().ensureActive()
         if (size > 0 && file.length() == size) return
-        val offset = file.length().takeIf { it in 1 until size } ?: 0L
+        // A server can reject all range requests. The final attempt must be a clean GET.
+        val offset = if (attempt == routes.lastIndex && attempt > 1) 0L else file.length().takeIf { it in 1 until size } ?: 0L
         try {
             val conn = open(route, offset)
             try {
-                val resume = conn.responseCode == 206
+                val code = conn.responseCode
+                if (code != 200 && code != 206) throw IOException("HTTP $code")
+                val resume = code == 206
                 if (resume && (offset == 0L || conn.getHeaderField("Content-Range") != "bytes $offset-${size-1}/$size")) {
                     throw IOException("Некорректный диапазон APK")
                 }
                 val start = if (resume) offset else 0L
                 val total = if (size > 0) size else conn.contentLengthLong
                 if (total > limit) throw IOException("Слишком большой APK")
+                if (start > 0 && total > 0) progress((start.toFloat() / total).coerceAtMost(0.99f))
                 var sampleStart = System.nanoTime()
                 var sampleBytes = start
                 var reported = 0L

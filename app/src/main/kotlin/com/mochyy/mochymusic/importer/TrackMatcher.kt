@@ -23,6 +23,7 @@ import kotlin.math.min
 class TrackMatcher(
     private val matches: ImportMatches? = null,
     private val source: ImportSource = ImportSource.OTHER,
+    private val library: (suspend (ImportedTrack) -> List<SongItem>)? = null,
 ) {
     // Keep speculative searches bounded even when several tracks need them.
     private val fallbackSlots = Semaphore(4)
@@ -52,7 +53,7 @@ class TrackMatcher(
         val lock = lookups.getOrPut(key) { Mutex() }
         val result = lock.withLock {
             synchronized(cache) { if (cache.containsKey(key)) return@withLock cache[key] }
-            findBest(track).also { synchronized(cache) { cache[key] = it } }
+            findBest(track)?.also { synchronized(cache) { cache[key] = it } }
         }
         if (result != null) matches?.remember(track, source, result)
         return result
@@ -106,6 +107,7 @@ class TrackMatcher(
     private suspend fun findYandex(track: ImportedTrack, query: String): SongItem? {
         val primary = splitArtists(track.artist).firstOrNull() ?: return null
         val alternate = "$primary ${track.title}".trim()
+        val isrc = track.isrc?.trim()?.takeIf { it.matches(Regex("[A-Za-z]{2}[A-Za-z0-9]{3}[0-9]{7}")) }
         val candidates = linkedMapOf<String, Pair<SongItem, Double>>()
         var answered = false
         suspend fun lookup(request: suspend () -> List<SongItem>): List<SongItem>? = try {
@@ -125,6 +127,10 @@ class TrackMatcher(
         val filter = com.mochyy.mochymusic.module.catalog.SearchFilter.FILTER_SONG
         suspend fun filtered(text: String) = lookup {
             CatalogBackend.search(text, filter).getOrThrow().items.filterIsInstance<SongItem>()
+        }
+        if (library != null && !CatalogBackend.isAvailable.value) {
+            collectSongs(library.invoke(track))
+            return best(0.84) ?: throw CatalogSearchUnavailable()
         }
         collectSongs(filtered(query))
         best(0.92)?.let { return it }
@@ -152,22 +158,42 @@ class TrackMatcher(
                 return@coroutineScope confident
             }
             collectSongs(other?.await())
-            if (!answered) throw CatalogSearchUnavailable()
+            best(0.78)?.let { return@coroutineScope it }
+            if (library != null) {
+                val fromLibrary = library.invoke(track).map { it to yandexScore(track, it) }.maxByOrNull { it.second }
+                if (fromLibrary != null && fromLibrary.second >= 0.84) return@coroutineScope fromLibrary.first
+            }
+            // Only spend extra requests on misses. Never accept a result on ISRC alone.
+            fallbackSlots.withPermit {
+                if (isrc != null) collectSongs(filtered(isrc))
+                if (best(0.78) == null) {
+                    collectSongs(lookup {
+                        CatalogBackend.search(alternate, com.mochyy.mochymusic.module.catalog.SearchFilter.FILTER_VIDEO)
+                            .getOrThrow().items.filterIsInstance<SongItem>()
+                    })
+                }
+                if (best(0.78) == null && !answered) {
+                    kotlinx.coroutines.delay(750)
+                    collectSongs(filtered(query))
+                }
+            }
+            if (!answered || candidates.isEmpty()) throw CatalogSearchUnavailable()
             best(0.78)
         }
     }
 
     internal fun yandexScore(track: ImportedTrack, song: SongItem): Double {
         val artist = normalizeText(splitArtists(track.artist).firstOrNull().orEmpty())
-        fun cleanArtist(name: String) = normalizeText(name).removeSuffix(" topic").removeSuffix(" official")
-        if (artist.isBlank() || song.artists.none { ref ->
-                (listOf(ref.name) + splitArtists(ref.name)).any { cleanArtist(it).replace(" ", "") == artist.replace(" ", "") }
-            }) return 0.0
+        if (artist.isBlank()) return 0.0
+        val names = song.artists.flatMap { listOf(it.name) + splitArtists(it.name) }
+            .map { normalizeText(it).removeSuffix(" topic").removeSuffix(" official") }
+        val credited = names.firstOrNull { sameWriting(artist, it) } ?: return 0.0
         val expected = normalizeTitle(track.title)
-        val actual = normalizeTitle(song.title).removePrefix("$artist ").trim()
+        val full = normalizeTitle(song.title)
+        val actual = if (sameWriting(expected, full)) full else full.removePrefix("$credited ").trim()
         if (expected.filter { it.isDigit() } != actual.filter { it.isDigit() }) return 0.0
-        if (expected.isBlank() || (expected != normalizeTitle(song.title) &&
-                (similarity(expected, actual) < 0.86 || expected.length < 5 && expected != actual))) return 0.0
+        val exact = sameWriting(expected, actual)
+        if (expected.isBlank() || (!exact && (expected.length < 5 || similarity(expected, actual) < 0.86))) return 0.0
         val words = VERSION_WORDS + listOf("кавер", "ремикс", "минус", "караоке", "концерт", "замедленная", "ускоренная", "лайв", "nightcore", "slowed", "sped")
         val src = " ${normalizeText(track.title)} "
         val dst = " ${normalizeText(song.title)} "
@@ -175,7 +201,24 @@ class TrackMatcher(
         val seconds = track.durationMs?.takeIf { it > 0 }?.div(1000.0)
         val length = song.duration?.takeIf { it > 0 }
         if (seconds != null && length != null && abs(seconds - length) > max(7.0, seconds * 0.04)) return 0.0
-        return score(track, song)
+        val transliterated = artist.replace(" ", "") != credited.replace(" ", "") ||
+            (exact && expected.replace(" ", "") != actual.replace(" ", ""))
+        if (transliterated && (seconds == null || length == null || abs(seconds - length) > 4)) return 0.0
+        // Score the verified artist/title pair, not a second comparison against an uploader suffix.
+        val normalized = song.copy(title = if (exact) track.title else actual,
+            artists = listOf(com.mochyy.mochymusic.module.catalog.CatalogArtistRef(artist, null)))
+        return score(track, normalized) - if (transliterated) 0.06 else 0.0
+    }
+
+    private fun sameWriting(a: String, b: String): Boolean {
+        val x = a.replace(" ", "")
+        val y = b.replace(" ", "")
+        if (x == y) return true
+        if (min(x.length, y.length) < 3 || x.any { it in 'а'..'я' } == y.any { it in 'а'..'я' }) return false
+        fun latin(value: String) = buildString {
+            for (c in value) if (c in 'а'..'я') append(CYRILLIC[c - 'а']) else append(c)
+        }
+        return latin(x) == latin(y)
     }
 
     private fun fallbackSearchQuery(track: ImportedTrack, primary: String): String? {
@@ -282,6 +325,8 @@ class TrackMatcher(
     }
 
     companion object {
+        private val CYRILLIC = listOf("a","b","v","g","d","e","zh","z","i","i","k","l","m","n","o","p",
+            "r","s","t","u","f","kh","ts","ch","sh","shch","","y","","e","yu","ya")
         private const val SONG_ACCEPT = 0.62
         private const val VIDEO_ACCEPT = 0.7
         private const val SONG_FALLBACK_ACCEPT = 0.5
@@ -361,4 +406,4 @@ class TrackMatcher(
     }
 }
 
-internal class CatalogSearchUnavailable : Exception("Каталог не ответил. Проверьте сеть и поиск треков в SWAG, затем повторите импорт.")
+internal class CatalogSearchUnavailable : Exception("Каталог не вернул треки. Проверьте сеть и поиск треков в SWAG, затем повторите импорт.")

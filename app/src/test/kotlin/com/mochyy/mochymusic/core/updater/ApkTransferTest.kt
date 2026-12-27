@@ -47,6 +47,21 @@ class ApkTransferTest {
         } finally { file.delete() }
     }
 
+    @Test fun rangeRejectedByBothHostsRestartsCleanly() = runBlocking {
+        val file = File.createTempFile("apk", ".part")
+        try {
+            file.writeBytes(ByteArray(80))
+            val offsets = mutableListOf<Long>()
+            transferApk(url, file, 4096L, 5000L, {}) { _, start ->
+                offsets.add(start)
+                if (start != 0L) throw java.io.IOException("416")
+                response(bytes)
+            }
+            assertEquals(listOf(80L, 80L, 0L), offsets)
+            assertArrayEquals(bytes, file.readBytes())
+        } finally { file.delete() }
+    }
+
     @Test fun restrictMirrorToRelease() {
         assertNull(mirrorFor("$url?x"))
         assertNull(mirrorFor(url.replace("SWAG/", "other/")))

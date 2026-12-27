@@ -39,7 +39,7 @@ jobs:
         run: |
           ./gradlew :app:testArm64FossDebugUnitTest --no-configuration-cache --max-workers=3 \
             --tests '*.importer.Yandex*Test' --tests '*.importer.TrackMatcherTest' \
-            --tests '*.transfer.TransferZipTest' --tests '*.updater.ApkTransferTest'
+            --tests '*.transfer.TransferZipTest' --tests '*.updater.ApkTransferTest' --tests '*.queues.FlowOrderTest'
       - name: Assemble universal Android package
         env:
           SWAG_UNSIGNED: "true"
@@ -117,17 +117,17 @@ jobs:
           if gh release view "v$VERSION" >/dev/null 2>&1; then exit 1; fi
           cp "../$file" apk/
           (cd apk && sha256sum SWAG-*.apk > SHA256SUMS)
-          if [[ "$VERSION" == "10.5.6" ]]; then
-            sed -i 's/10\.5\.5/10.5.6/g' README.md
-            sed -i '2a ## 10.5.6\n\n[Скачать APK](SWAG-10.5.6.apk) · [SHA-256](SHA256SUMS)\n\nСмена подписи. До удаления старой версии сохраните резервную копию вне приложения.\n' apk/README.md
+          if [[ "$VERSION" == "10.5.7" ]]; then
+            sed -i '7s/10\.5\.6/10.5.7/g' README.md
+            sed -i '2a ## 10.5.7\n\n[Скачать APK](SWAG-10.5.7.apk) · [SHA-256](SHA256SUMS)\n\nУстанавливается поверх 10.5.6. Для 10.5.5 см. [перенос данных](../docs/BUILD.md).\n' apk/README.md
             git add README.md apk/README.md
           fi
           git add -f "apk/$file" apk/SHA256SUMS
           git -c user.name=SWAG -c user.email=swag@users.noreply.github.com commit -m "Publish SWAG $VERSION APK"
           git push origin HEAD:main
           notes="SWAG $VERSION для Android"
-          if [[ "$VERSION" == "10.5.6" ]]; then
-            notes="Новый ключ подписи. Перед переходом с 10.5.5 сохраните резервную копию библиотеки и настроек вне приложения и проверьте файл. Проверьте восстановление на другом устройстве по инструкции docs/BUILD.md. Только после этого удалите прежнее приложение, установите 10.5.6 и восстановите данные. Загрузки могут потребовать повторного скачивания. Обновлены FLOW, импорт Яндекс Музыки и докачка APK."
+          if [[ "$VERSION" == "10.5.7" ]]; then
+            notes="FLOW по треку учитывает последние прослушивания. Повторный импорт Яндекс Музыки ищет пропущенные песни. Добавлены поиск по ISRC, видео и библиотеке, сопоставление транслитерации и повтор загрузки при отказе в докачке. Устанавливайте поверх 10.5.6. Для перехода с 10.5.5 сначала сохраните данные по инструкции https://github.com/SosnovskiyBogdan/SWAG/blob/main/docs/BUILD.md"
           fi
           notes="$notes Основано на Mochy Music от realidkroo (https://github.com/realidkroo/mochy-music), GPL-3.0."
           gh release create "v$VERSION" "apk/$file" --target "$(git rev-parse HEAD)" --title "SWAG $VERSION" --notes "$notes" --draft
