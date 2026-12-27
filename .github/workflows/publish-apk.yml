@@ -25,7 +25,7 @@ jobs:
           tag="v$VERSION"
           test "$(gh release view "$tag" -R "$repo" --json isDraft --jq .isDraft)" = true
           for item in "$file" SHA256SUMS; do
-            gh api "repos/$repo/contents/apk/$item?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw+json' > "$item"
+            curl -fsSL --retry 3 "https://raw.githubusercontent.com/$repo/$GITHUB_SHA/apk/$item" -o "$item"
           done
           awk -v file="$file" '$2 == file { print $1 "  " file }' SHA256SUMS | sha256sum --check
           gh release upload "$tag" "$file" -R "$repo"
