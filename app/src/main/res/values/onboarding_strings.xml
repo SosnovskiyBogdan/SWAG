@@ -59,9 +59,9 @@
     <string name="onb_provider_tidal_desc">My Tracks and your playlists</string>
     <string name="onb_or">or</string>
     <string name="onb_import_from_link">Import from a playlist link</string>
-    <string name="onb_import_from_link_desc">Spotify, Apple Music, YouTube, Deezer or SoundCloud. No sign-in needed.</string>
+    <string name="onb_import_from_link_desc">Yandex Music, Spotify, Apple Music, YouTube, Tidal, Deezer or SoundCloud.</string>
     <string name="onb_link_title">Paste a link</string>
-    <string name="onb_link_subtitle">Any public playlist or album from Spotify, Apple Music, YouTube Music, Deezer or SoundCloud.</string>
+    <string name="onb_link_subtitle">Public playlists, albums and tracks from Yandex Music, Spotify, Apple Music, YouTube Music, Tidal, Deezer or SoundCloud.</string>
     <string name="onb_link_hint">Playlist or album link</string>
     <string name="onb_link_paste">Paste</string>
     <string name="onb_link_clear">Clear</string>

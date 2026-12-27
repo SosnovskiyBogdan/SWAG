@@ -114,7 +114,9 @@ fun LinkInputDialog(
         },
     ) {
         Text(
-            text = stringResource(R.string.import_component_link_prompt, source.label),
+            text = if (source == LinkSource.YANDEX_MUSIC)
+                "В Яндекс Музыке выберите «Поделиться» → «Скопировать ссылку». Подойдут публичный плейлист, альбом или трек. Для закрытых списков используйте CSV с колонками «Название» и «Исполнитель»."
+            else stringResource(R.string.import_component_link_prompt, source.label),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

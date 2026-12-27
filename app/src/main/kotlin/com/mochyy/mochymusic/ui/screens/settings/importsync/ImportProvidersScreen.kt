@@ -35,6 +35,9 @@ fun ImportProvidersScreen(
     val mochyBackupLabel = stringResource(R.string.import_mochy_backup_title)
 
     // some file managers label .csv as text/plain or octet-stream, so don't filter too hard
+    val yandexPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.loadFile(uri, LinkSource.YANDEX_MUSIC.label, yandex = true)
+    }
     val backupPicker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) viewModel.loadFile(uri, sourceLabel = mochyBackupLabel)
@@ -88,6 +91,15 @@ fun ImportProvidersScreen(
             style = SettingsGroupStyle.Grouped,
             items =
                 listOf(
+                    SettingsItem(
+                        title = { Text("Яндекс Музыка · CSV") },
+                        highlightKey = "Яндекс Музыка CSV",
+                        icon = painterResource(R.drawable.library_music),
+                        iconShape = CircleShape,
+                        onClick = {
+                            yandexPicker.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream"))
+                        },
+                    ),
                     SettingsItem(
                         title = { Text(stringResource(R.string.import_mochy_backup_title)) },
                         highlightKey = "Mochy backup",

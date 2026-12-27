@@ -26,6 +26,7 @@ import kotlinx.serialization.json.contentOrNull
 import java.util.Base64
 
 enum class LinkSource(val label: String, val example: String) {
+    YANDEX_MUSIC("Яндекс Музыка", "https://music.yandex.ru/playlists/…"),
     SPOTIFY("Spotify", "https://open.spotify.com/playlist/…"),
     APPLE_MUSIC("Apple Music", "https://music.apple.com/playlist/…"),
     TIDAL("Tidal", "https://tidal.com/browse/playlist/…"),
@@ -94,6 +95,8 @@ object LinkImporter {
 
     /** works out which service a pasted link belongs to, or null if it isn't one we read */
     fun detect(link: String): LinkSource? {
+        val url = extractUrl(link.trim())
+        if (url != null && YandexMusicLink.source(url) != null) return LinkSource.YANDEX_MUSIC
         val text = link.trim().lowercase()
         return when {
             "spotify" in text || "spoti.fi" in text -> LinkSource.SPOTIFY
@@ -108,8 +111,11 @@ object LinkImporter {
 
     suspend fun fetch(link: String): ParsedImport {
         val text = extractUrl(link.trim()) ?: throw LinkImportException(App.string(R.string.s3_link_not_a_link))
+        YandexMusicLink.source(text)?.let { return fetchYandex(it) }
         val resolved = if (SHORT_LINK_HOSTS.any { text.contains(it, ignoreCase = true) }) resolveShortLink(text) else text
         return when (detect(resolved) ?: detect(text)) {
+            LinkSource.YANDEX_MUSIC -> fetchYandex(YandexMusicLink.source(resolved)
+                ?: throw LinkImportException("Нужна публичная ссылка Яндекс Музыки."))
             LinkSource.SPOTIFY -> fetchSpotify(resolved)
             LinkSource.APPLE_MUSIC -> fetchApple(resolved)
             LinkSource.TIDAL -> fetchTidal(resolved)
@@ -117,6 +123,21 @@ object LinkImporter {
             LinkSource.YOUTUBE -> fetchYouTube(resolved)
             LinkSource.SOUNDCLOUD -> SoundCloudLink.fetch(resolved)
             null -> throw LinkImportException(App.string(R.string.s3_link_paste_supported))
+        }
+    }
+
+    private suspend fun fetchYandex(source: YandexMusicLink.Source): ParsedImport {
+        val response = get("https://api.music.yandex.net/" + source.path)
+        when (response.status.value) {
+            401, 403, 404 -> throw LinkImportException("Нет доступа к музыке. Проверьте ссылку и откройте доступ к плейлисту или импортируйте CSV.")
+            451 -> throw LinkImportException("Яндекс Музыка недоступна в вашем регионе. Используйте «Яндекс Музыка · CSV».")
+            429 -> throw LinkImportException("Слишком много запросов к Яндекс Музыке. Попробуйте позже.")
+            !in 200..299 -> throw LinkImportException("Яндекс Музыка не ответила. Код: ${response.status.value}.")
+        }
+        return try {
+            YandexMusicLink.parse(source, response.bodyAsText())
+        } catch (e: IllegalArgumentException) {
+            throw LinkImportException("Не удалось прочитать данные Яндекс Музыки. Попробуйте импорт CSV.")
         }
     }
 

@@ -33,6 +33,7 @@ enum class ImportSource(val key: String, private val defaultLabel: String) {
     DEEZER("deezer", "Deezer"),
     SOUNDCLOUD("soundcloud", "SoundCloud"),
     NAVIDROME("navidrome", "Navidrome"),
+    YANDEX_MUSIC("yandex_music", "Яндекс Музыка"),
 
     /** a file or a service with no name of its own (a tunemymusic csv, a mochy backup) */
     OTHER("other", "other sources");

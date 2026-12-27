@@ -21,13 +21,13 @@ fun parseImportCsv(
         header.indexOf(normalizeHeader(name)).takeIf { it >= 0 }
     } ?: -1
 
-    val titleIdx = column("Track name", "Track", "Title", "Song", "Song name", "Name")
-    val artistIdx = column("Artist name", "Artist name(s)", "Artist", "Artists", "Artist names")
-    val albumIdx = column("Album", "Album name", "Album title")
-    val playlistIdx = column("Playlist name", "Playlist")
-    val typeIdx = column("Type")
-    val durationMsIdx = column("Duration (ms)", "Duration ms", "Track duration (ms)")
-    val durationIdx = column("Duration", "Length", "Time")
+    val titleIdx = column("Название трека", "Название", "Трек", "Песня", "Track name", "Track", "Title", "Song", "Song name", "Name")
+    val artistIdx = column("Исполнитель", "Исполнители", "Артист", "Автор", "Artist name", "Artist name(s)", "Artist", "Artists", "Artist names")
+    val albumIdx = column("Альбом", "Название альбома", "Album", "Album name", "Album title")
+    val playlistIdx = column("Плейлист", "Название плейлиста", "Playlist name", "Playlist")
+    val typeIdx = column("Type", "Тип")
+    val durationMsIdx = column("Длительность (мс)", "Duration (ms)", "Duration ms", "Track duration (ms)")
+    val durationIdx = column("Длительность", "Продолжительность", "Duration", "Length", "Time")
     val videoIdIdx = column("Video ID", "YouTube ID", "VideoId")
     val thumbnailIdx = column("Thumbnail", "Thumbnail URL")
     if (titleIdx < 0) return ParsedImport(emptyList(), emptyMap())
@@ -39,9 +39,9 @@ fun parseImportCsv(
         fun cell(idx: Int): String? = idx.takeIf { it >= 0 }?.let { row.getOrNull(it)?.trim() }?.takeIf { it.isNotEmpty() }
 
         val type = cell(typeIdx)?.lowercase()
-        val isLiked = type == "favorite" || type == "favorites" || type == "liked" || type == "liked songs"
+        val isLiked = type == "мне нравится" || type == "избранное" || type == "favorite" || type == "favorites" || type == "liked" || type == "liked songs"
         // tunemymusic also lists albums/artists the user follows; only songs are importable
-        if (type != null && !isLiked && type != "playlist" && type != "track" && type != "song") continue
+        if (type != null && !isLiked && type != "плейлист" && type != "трек" && type != "песня" && type != "playlist" && type != "track" && type != "song") continue
 
         val playlistName = cell(playlistIdx) ?: fallbackName
         val title = cell(titleIdx)

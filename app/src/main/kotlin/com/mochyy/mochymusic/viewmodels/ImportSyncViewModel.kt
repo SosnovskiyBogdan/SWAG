@@ -91,7 +91,7 @@ class ImportSyncViewModel @Inject constructor(
     }
 
     /** [sourceLabel] is only for the review dialog ("Mochy backup", "TuneMyMusic"). */
-    fun loadFile(uri: Uri, sourceLabel: String) {
+    fun loadFile(uri: Uri, sourceLabel: String, yandex: Boolean = false) {
         loadJob?.cancel()
         _pending.value = PendingImport.Loading(context.getString(R.string.sweep_ui1_reading_file))
         loadJob = viewModelScope.launch(Dispatchers.IO) {
@@ -104,7 +104,8 @@ class ImportSyncViewModel @Inject constructor(
                         ?: throw IllegalStateException(context.getString(R.string.sweep_ui1_couldnt_open_file))
                     val fileName = queryColumn(uri, OpenableColumns.DISPLAY_NAME)
                         ?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: context.getString(R.string.imported_playlist)
-                    val parsed = parseImportCsv(text, fallbackPlaylistName = fileName)
+                    val csv = parseImportCsv(text, fallbackPlaylistName = fileName)
+                    val parsed = if (yandex) csv.copy(provider = com.mochyy.mochymusic.importer.ImportSource.YANDEX_MUSIC) else csv
                     if (parsed.totalSongs == 0 && parsed.totalPlaylists == 0) {
                         PendingImport.Failed(context.getString(R.string.sweep_ui1_no_songs_in_file))
                     } else {

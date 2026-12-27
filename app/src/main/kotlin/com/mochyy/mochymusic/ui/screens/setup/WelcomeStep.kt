@@ -89,7 +89,7 @@ fun WelcomeStep(isHiding: Boolean, onNext: () -> Unit) {
         WelcomeWords(clock.seconds, layout.wordsSize, layout.wordsTop)
 
         androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(R.drawable.swag_chrome),
+            painter = androidx.compose.ui.res.painterResource(R.drawable.swag_red),
             contentDescription = "SWAG",
             modifier = Modifier.align(Alignment.Center)
                 .size(minOf(maxWidth * 0.84f, maxHeight * 0.46f))

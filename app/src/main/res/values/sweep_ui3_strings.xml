@@ -94,7 +94,7 @@
 
     <!-- Link import -->
     <string name="s3_link_not_a_link">That doesn\'t look like a link.</string>
-    <string name="s3_link_paste_supported">Paste a Spotify, Apple Music, Tidal, Deezer, YouTube Music or SoundCloud link.</string>
+    <string name="s3_link_paste_supported">Paste a Yandex Music, Spotify, Apple Music, Tidal, Deezer, YouTube Music or SoundCloud link.</string>
     <string name="s3_link_couldnt_reach_server">Couldn\'t reach the server - check your connection.</string>
     <string name="s3_link_not_found_public">%1$s wasn\'t found. Is it public?</string>
     <string name="s3_link_answered_error">%1$s answered with an error (%2$d).</string>

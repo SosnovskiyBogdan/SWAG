@@ -727,7 +727,7 @@
     <string name="s3_link_paste_deezer">Паста а. Deezer плейлист, альбом или трек-ссылка.</string>
     <string name="s3_link_paste_soundcloud">Паста а. SoundCloud Плейлист или ссылка на альбом.</string>
     <string name="s3_link_paste_spotify">Паста а. Spotify плейлист, альбом или трек-ссылка.</string>
-    <string name="s3_link_paste_supported">Паста а. Spotify, Apple MusicТидал, Deezer, YouTube Music или SoundCloud Ссылка.</string>
+    <string name="s3_link_paste_supported">Вставьте публичную ссылку из Яндекс Музыки, Spotify, Apple Music, Tidal, Deezer, YouTube Music или SoundCloud.</string>
     <string name="s3_link_paste_tidal">Вставьте плейлист Tidal, альбом или трек-ссылку.</string>
     <string name="s3_link_paste_youtube">Паста а. YouTube или YouTube Music плейлист, альбом или трек-ссылка.</string>
     <string name="s3_link_rate_limiting">%1$s Это ограничивает скорость. Попробуй еще раз через минуту.</string>

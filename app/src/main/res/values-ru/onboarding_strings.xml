@@ -65,9 +65,9 @@
     <string name="onb_provider_tidal_desc">«Мои треки» и ваши плейлисты</string>
     <string name="onb_or">или</string>
     <string name="onb_import_from_link">Импорт по ссылке на плейлист</string>
-    <string name="onb_import_from_link_desc">Spotify, Apple Music, YouTube, Deezer или SoundCloud. Вход не требуется.</string>
+    <string name="onb_import_from_link_desc">Яндекс Музыка, Spotify, Apple Music, YouTube, Tidal, Deezer и SoundCloud. Без входа в аккаунт.</string>
     <string name="onb_link_title">Вставьте ссылку</string>
-    <string name="onb_link_subtitle">Любой общедоступный плейлист или альбом из Spotify, Apple Music, YouTube Music, Deezer или SoundCloud.</string>
+    <string name="onb_link_subtitle">Публичные плейлисты, альбомы и треки из Яндекс Музыки, Spotify, Apple Music, YouTube Music, Tidal, Deezer и SoundCloud.</string>
     <string name="onb_link_hint">Ссылка на плейлист или альбом</string>
     <string name="onb_link_paste">Вставить</string>
     <string name="onb_link_clear">Очистить</string>

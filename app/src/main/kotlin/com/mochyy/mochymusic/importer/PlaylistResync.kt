@@ -190,6 +190,7 @@ class PlaylistResync @Inject constructor(
     }
 
     private fun LinkSource.importSource(): ImportSource = when (this) {
+        LinkSource.YANDEX_MUSIC -> ImportSource.YANDEX_MUSIC
         LinkSource.SPOTIFY -> ImportSource.SPOTIFY
         LinkSource.APPLE_MUSIC -> ImportSource.APPLE_MUSIC
         LinkSource.TIDAL -> ImportSource.TIDAL
