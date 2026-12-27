@@ -9,6 +9,8 @@ import com.mochyy.mochymusic.module.catalog.WatchEndpoint.Companion.MUSIC_VIDEO_
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
@@ -24,6 +26,7 @@ class TrackMatcher(
 ) {
     // Keep speculative searches bounded even when several tracks need them.
     private val fallbackSlots = Semaphore(4)
+    private val lookups = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
     private val cache = HashMap<String, SongItem?>()
 
     /** a search result offered by "choose different version", with how well it fits the track */
@@ -44,9 +47,13 @@ class TrackMatcher(
         matches?.pinned(track)?.let { return it.pinnedSong() }
 
         if (source == ImportSource.YANDEX_MUSIC) matches?.cachedYandex(track)?.let { return it }
-        val key = "${normalizeText(track.title)}|${track.album}|${track.isrc}|${normalizeText(track.artist)}|${track.durationMs?.div(5000)}"
-        val (searched, cached) = synchronized(cache) { cache.containsKey(key) to cache[key] }
-        val result = if (searched) cached else findBest(track).also { synchronized(cache) { cache[key] = it } }
+        val key = "${normalizeText(track.title)}|${track.album}|${track.isrc}|${normalizeText(track.artist)}|${track.durationMs}"
+        // One lookup per recording per import, including concurrent duplicates.
+        val lock = lookups.getOrPut(key) { Mutex() }
+        val result = lock.withLock {
+            synchronized(cache) { if (cache.containsKey(key)) return@withLock cache[key] }
+            findBest(track).also { synchronized(cache) { cache[key] = it } }
+        }
         if (result != null) matches?.remember(track, source, result)
         return result
     }
