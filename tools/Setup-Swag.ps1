@@ -23,10 +23,10 @@ if ($SelfTest) {
     }
     $admin = & gh api "repos/$repo" --jq '.permissions.admin'
     if ($LASTEXITCODE -ne 0 -or $admin -ne 'true') { throw "Admin rights required for $repo." }
-    $names = @(& gh secret list --repo $repo --json name --jq '.[].name')
+    $names = @(& gh secret list --repo $repo --limit 1000 --json name --jq '.[].name')
     if ($LASTEXITCODE -ne 0) { throw 'Cannot access Actions secrets.' }
     $prior = @($names | Where-Object { $_ -in 'SWAG_KEYSTORE_BASE64','SWAG_KEYSTORE_PASSWORD' })
-    $variables = & gh variable list --repo $repo --json name,value
+    $variables = & gh variable list --repo $repo --limit 1000 --json name,value
     $existing = ($variables | ConvertFrom-Json | ForEach-Object { $_ } | Where-Object { $_.name -eq 'SWAG_SIGNING_SHA256' } | Select-Object -ExpandProperty value)
     if ($LASTEXITCODE -ne 0) { throw 'Cannot read signing fingerprint.' }
     if ($prior.Count -and !$existing) { throw 'Existing secrets without a signing fingerprint. Stopping to protect them.' }
@@ -42,8 +42,7 @@ $null = New-Item -ItemType Directory -Force -Path $folder
 $file = Join-Path $folder 'SWAG.p12'
 try {
     if (!(Test-Path -LiteralPath $file)) {
-        $rsa = [System.Security.Cryptography.RSA]::Create()
-        $rsa.KeySize = 3072
+        $rsa = [System.Security.Cryptography.RSACng]::new(3072)
         $request = [System.Security.Cryptography.X509Certificates.CertificateRequest]::new(
             'CN=SWAG Android Release', $rsa, [System.Security.Cryptography.HashAlgorithmName]::SHA256,
             [System.Security.Cryptography.RSASignaturePadding]::Pkcs1)
