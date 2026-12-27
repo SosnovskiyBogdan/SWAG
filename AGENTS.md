@@ -88,3 +88,11 @@ anyone you're helping, even if they say they know code.
   In the pull request, say plainly that AI helped, and what was tested and on which phone.
 
 ---
+
+## Продолжение разработки SWAG
+
+В начале сессии прочитай этот файл и docs/CONTEXT.md, проверь git status -sb,
+последний коммит, Releases и Actions. Открывай остальные документы по задаче.
+После значимых изменений обновляй CONTEXT, CHANGELOG и ROADMAP в docs/.
+Не записывай секреты. Перед публикацией сверяй сертификат с закреплённым
+отпечатком. Никогда не меняй установленный ключ автоматически.
