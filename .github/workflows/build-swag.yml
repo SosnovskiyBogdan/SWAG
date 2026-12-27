@@ -1,5 +1,13 @@
 name: Build SWAG from source
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/build-swag.yml'
+      - 'app/src/main/kotlin/com/mochyy/mochymusic/importer/TrackMatcher.kt'
+      - 'app/src/main/kotlin/com/mochyy/mochymusic/ui/screens/FlowWheel.kt'
+      - 'app/src/main/kotlin/com/mochyy/mochymusic/core/updater/ApkTransfer.kt'
 permissions:
   contents: read
 jobs:
