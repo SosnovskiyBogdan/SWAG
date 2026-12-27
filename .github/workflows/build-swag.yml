@@ -1,6 +1,11 @@
 name: Build SWAG from source
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Sign and publish this version for SWAG OTA
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -31,9 +36,76 @@ jobs:
           OFFICIAL_SIGNING_CERT_SHA256: e150a58e9714899aa9d43eca17328f8f534bcf84086964db139609bdc7dae5c5
         run: |
           ./gradlew :app:assembleUniversalFossRelease --no-configuration-cache --console=plain --max-workers=3 --stacktrace
+      - name: Record release metadata
+        run: |
+          version=$(sed -n 's/^ *versionName = "\([0-9.]*\) build#.*/\1/p' app/build.gradle.kts)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "$version" > app/build/outputs/apk/version.txt
       - uses: actions/upload-artifact@v4
         with:
           name: SWAG-universal
-          path: app/build/outputs/apk/**/*.apk
+          path: |
+            app/build/outputs/apk/**/*.apk
+            app/build/outputs/apk/version.txt
           if-no-files-found: error
           retention-days: 3
+
+  publish:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SWAG-universal
+          path: unsigned
+      - name: Sign on a clean runner and verify production certificate
+        env:
+          KEY_B64: ${{ secrets.SWAG_KEYSTORE_BASE64 }}
+          KEY_PASS: ${{ secrets.SWAG_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEY_B64" && test -n "$KEY_PASS" || { echo "SWAG signing secrets are missing"; exit 1; }
+          umask 077
+          key="$RUNNER_TEMP/swag.p12"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEY_B64" | base64 --decode > "$key"
+          unset KEY_B64
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          mapfile -t files < <(find unsigned -type f -name '*.apk')
+          test "${#files[@]}" = 1
+          version=$(cat unsigned/version.txt)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          apk="SWAG-$version.apk"
+          "$tools/zipalign" -P 16 -f 4 "${files[0]}" aligned.apk
+          "$tools/apksigner" sign --ks "$key" --ks-pass env:KEY_PASS --out "$apk" aligned.apk
+          "$tools/apksigner" verify --print-certs "$apk" > cert.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: e150a58e9714899aa9d43eca17328f8f534bcf84086964db139609bdc7dae5c5' cert.txt
+          "$tools/aapt" dump badging "$apk" > info.txt
+          grep -F "package: name='com.bogdash.swag'" info.txt | grep -F "versionName='$version build#"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Publish identical files in apk and Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          file="SWAG-$VERSION.apk"
+          gh repo clone "$repo" checkout -- --depth=1 --branch main
+          gh auth setup-git
+          cd checkout
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test ! -e "apk/$file"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then exit 1; fi
+          cp "../$file" apk/
+          (cd apk && sha256sum SWAG-*.apk > SHA256SUMS)
+          git add -f "apk/$file" apk/SHA256SUMS
+          git -c user.name=SWAG -c user.email=swag@users.noreply.github.com commit -m "Publish SWAG $VERSION APK"
+          git push origin HEAD:main
+          gh release create "v$VERSION" "apk/$file" --target "$(git rev-parse HEAD)" --title "SWAG $VERSION" --notes "Обновление SWAG для Android" --draft
+          hash=$(sha256sum "apk/$file" | cut -d' ' -f1)
+          digest=$(gh api "repos/$repo/releases" --jq ".[] | select(.tag_name==\"v$VERSION\") | .assets[0].digest")
+          test "$digest" = "sha256:$hash"
+          gh release edit "v$VERSION" --draft=false --latest
