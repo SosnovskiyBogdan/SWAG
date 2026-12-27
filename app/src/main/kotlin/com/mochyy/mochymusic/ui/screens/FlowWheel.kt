@@ -65,11 +65,23 @@ internal fun FlowWheel(
         }
         val network = online && !OfflineMode.isOn
         val playable = if (network) pool else pool.filter { it.localUri != null || it.id.startsWith("LOCAL_") }
-        val seed = playable.asSequence().filter { it.id !in used && it.id != current?.id }
+        val choices = playable.filter { it.id !in used && it.id != current?.id }
+        val candidatesForMode = when (mode) {
+            1 -> choices.filterNot { it.id in recent }
+            2 -> choices.filter { it.liked }
+            else -> choices.filterNot { it.id in recent }
+        }.ifEmpty { choices }
+        val currentArtist = current?.artists?.firstOrNull()?.name?.trim()?.lowercase()
+        val varied = candidatesForMode.filter { item ->
+            val artist = item.artists.firstOrNull()?.name?.trim()?.lowercase()
+            (artist.isNullOrEmpty() || artist != currentArtist) && FlowTaste.weight(item.id) > -8
+        }.ifEmpty { candidatesForMode }
+        val seed = varied.asSequence()
             .take(10).withIndex().maxByOrNull { (index, item) ->
                 FlowTaste.weight(item.id) + (if (item.id in preferred) 4 else 0) - index
             }?.value
-            ?: playable.firstOrNull { it.id != current?.id } ?: playable.firstOrNull()
+            ?: playable.filter { it.id != current?.id }.minByOrNull { used.lastIndexOf(it.id) }
+            ?: playable.firstOrNull()
         if (seed == null) {
             android.widget.Toast.makeText(context, "Для FLOW включите трек или добавьте музыку в библиотеку", android.widget.Toast.LENGTH_LONG).show()
             return
