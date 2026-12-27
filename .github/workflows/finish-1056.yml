@@ -5,67 +5,6 @@ env:
   SWAG_CERT: ${{ vars.SWAG_SIGNING_SHA256 }}
 jobs:
   publish:
-        description: Sign and publish this version for SWAG OTA
-        type: boolean
-        default: false
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/build-swag.yml'
-      - 'app/src/main/kotlin/com/mochyy/mochymusic/importer/TrackMatcher.kt'
-      - 'app/src/main/kotlin/com/mochyy/mochymusic/ui/screens/FlowWheel.kt'
-      - 'app/src/main/kotlin/com/mochyy/mochymusic/core/updater/ApkTransfer.kt'
-permissions:
-  contents: read
-env:
-  SWAG_CERT: ${{ vars.SWAG_SIGNING_SHA256 }}
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 55
-    steps:
-      - name: Require a pinned release certificate before publishing
-        if: inputs.publish
-        run: '[[ "$SWAG_CERT" =~ ^[0-9a-f]{64}$ ]] || { echo "Configure SWAG_SIGNING_SHA256 first"; exit 1; }'
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          cache-read-only: false
-      - name: Test import, archive handling and APK transfers
-        run: |
-          ./gradlew :app:testArm64FossDebugUnitTest --no-configuration-cache --max-workers=3 \
-            --tests '*.importer.Yandex*Test' --tests '*.importer.TrackMatcherTest' \
-            --tests '*.transfer.TransferZipTest' --tests '*.updater.ApkTransferTest'
-      - name: Assemble universal Android package
-        env:
-          SWAG_UNSIGNED: "true"
-          OFFICIAL_SIGNING_CERT_SHA256: ${{ env.SWAG_CERT }}
-        run: |
-          ./gradlew :app:assembleUniversalFossRelease --no-configuration-cache --console=plain --max-workers=3 --stacktrace
-      - name: Record release metadata
-        run: |
-          version=$(sed -n 's/^ *versionName = "\([0-9.]*\) build#.*/\1/p' app/build.gradle.kts)
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          code=$(awk '/^ *versionCode = / {print $3}' app/build.gradle.kts)
-          name=$(awk -F'"' '/^ *versionName = / {print $2}' app/build.gradle.kts)
-          [[ "$code" =~ ^[1-9][0-9]*$ && "$name" =~ ^[0-9.]+\ build#[0-9]+$ ]]
-          printf '%s\n' "$version" "$code" "$name" > app/build/outputs/apk/version.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SWAG-universal
-          path: |
-            app/build/outputs/apk/**/*.apk
-            app/build/outputs/apk/version.txt
-          if-no-files-found: error
-          retention-days: 3
-
-  publish:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
