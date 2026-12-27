@@ -8,7 +8,7 @@ internal object YandexMusicLink {
     private val hosts = setOf("ru", "com", "by", "kz", "uz", "am", "az", "ge", "kg", "md", "tj", "tm")
         .map { "music.yandex.$it" }.toSet()
     private val userPlaylist = Regex("""users/([a-zA-Z0-9_@.-]{1,128})/playlists/(\d{1,20})""")
-    private val playlist = Regex("""playlists?/([a-zA-Z0-9_-]{1,100})""")
+    private val playlist = Regex("""playlists?/(?:lk\.)?([a-zA-Z0-9_-]{1,100})""")
     private val album = Regex("""album/(\d{1,20})""")
     private val track = Regex("""(?:album/\d{1,20}/)?track/(\d{1,20})""")
 
