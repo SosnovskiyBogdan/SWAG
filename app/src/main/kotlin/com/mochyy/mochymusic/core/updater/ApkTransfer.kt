@@ -36,7 +36,8 @@ internal suspend fun transferApk(
                 val start = if (resume) offset else 0L
                 val total = if (size > 0) size else conn.contentLengthLong
                 if (total > limit) throw IOException("Слишком большой APK")
-                val started = System.nanoTime()
+                var sampleStart = System.nanoTime()
+                var sampleBytes = start
                 var reported = 0L
                 var written = start
                 conn.inputStream.use { input ->
@@ -54,9 +55,13 @@ internal suspend fun transferApk(
                                 progress((written.toFloat() / total).coerceAtMost(0.99f))
                                 reported = now
                             }
-                            if (attempt == 0 && routes.size == 3 && now - started >= 8_000_000_000L &&
-                                (written - start) * 1e9 / (now - started) < 150_000 &&
-                                total - written > 1024 * 1024) throw IOException("Медленный источник APK")
+                            // Check recent throughput so a fast first burst cannot hide a stalled route.
+                            if (attempt == 0 && routes.size == 3 && now - sampleStart >= 4_000_000_000L) {
+                                if ((written - sampleBytes) * 1e9 / (now - sampleStart) < 150_000 &&
+                                    total - written > 1024 * 1024) throw IOException("Медленный источник APK")
+                                sampleStart = now
+                                sampleBytes = written
+                            }
                         }
                     }
                 }
