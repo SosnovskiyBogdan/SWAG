@@ -7,6 +7,11 @@ import com.mochyy.mochymusic.module.catalog.SongItem
 import com.mochyy.mochymusic.module.catalog.WatchEndpoint.Companion.MUSIC_VIDEO_TYPE_ATV
 import com.mochyy.mochymusic.module.catalog.WatchEndpoint.Companion.MUSIC_VIDEO_TYPE_UGC
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import java.text.Normalizer
 import kotlin.math.abs
 import kotlin.math.max
@@ -17,6 +22,8 @@ class TrackMatcher(
     private val matches: ImportMatches? = null,
     private val source: ImportSource = ImportSource.OTHER,
 ) {
+    // Keep speculative searches bounded even when several tracks need them.
+    private val fallbackSlots = Semaphore(4)
     private val cache = HashMap<String, SongItem?>()
 
     /** a search result offered by "choose different version", with how well it fits the track */
@@ -94,36 +101,53 @@ class TrackMatcher(
         val alternate = "$primary ${track.title}".trim()
         val candidates = linkedMapOf<String, Pair<SongItem, Double>>()
         var answered = false
-        suspend fun collectSongs(request: suspend () -> List<SongItem>) {
-            try {
-                val songs = request()
-                answered = true
-                songs.forEach { if (it.id.isNotBlank()) candidates.getOrPut(it.id) { it to yandexScore(track, it) } }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // A failed filtered request can still be recovered by general search.
-            }
+        suspend fun lookup(request: suspend () -> List<SongItem>): List<SongItem>? = try {
+            withTimeoutOrNull(6000L) { request() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        fun collectSongs(songs: List<SongItem>?) {
+            if (songs == null) return
+            answered = true
+            songs.forEach { if (it.id.isNotBlank()) candidates.getOrPut(it.id) { it to yandexScore(track, it) } }
         }
         fun best(threshold: Double) = candidates.values
             .maxByOrNull { it.second }?.takeIf { it.second >= threshold }?.first
-        collectSongs {
-            CatalogBackend.search(query, com.mochyy.mochymusic.module.catalog.SearchFilter.FILTER_SONG)
-                .getOrThrow().items.filterIsInstance<SongItem>()
+        val filter = com.mochyy.mochymusic.module.catalog.SearchFilter.FILTER_SONG
+        suspend fun filtered(text: String) = lookup {
+            CatalogBackend.search(text, filter).getOrThrow().items.filterIsInstance<SongItem>()
         }
+        collectSongs(filtered(query))
         best(0.92)?.let { return it }
         best(0.84)?.takeIf { normalizeTitle(track.title) == normalizeTitle(it.title) &&
             (track.durationMs == null || it.duration == null) }?.let { return it }
-        collectSongs {
-            CatalogBackend.searchSummary(alternate).getOrThrow().summaries.flatMap { it.items }.filterIsInstance<SongItem>()
+
+        // Only the caller merges candidates, preserving the original tie-breaking order.
+        return coroutineScope {
+            val retry = !answered || !alternate.equals(query, ignoreCase = true)
+            val summary = async {
+                fallbackSlots.withPermit {
+                    lookup {
+                        CatalogBackend.searchSummary(alternate).getOrThrow().summaries
+                            .flatMap { it.items }.filterIsInstance<SongItem>()
+                    }
+                }
+            }
+            val other = if (retry) async {
+                fallbackSlots.withPermit { filtered(alternate) }
+            } else null
+            collectSongs(summary.await())
+            val confident = best(0.84)
+            if (confident != null) {
+                other?.cancel()
+                return@coroutineScope confident
+            }
+            collectSongs(other?.await())
+            if (!answered) throw CatalogSearchUnavailable()
+            best(0.78)
         }
-        best(0.84)?.let { return it }
-        collectSongs {
-            CatalogBackend.search(alternate, com.mochyy.mochymusic.module.catalog.SearchFilter.FILTER_SONG)
-                .getOrThrow().items.filterIsInstance<SongItem>()
-        }
-        if (!answered) throw CatalogSearchUnavailable()
-        return best(0.78)
     }
 
     internal fun yandexScore(track: ImportedTrack, song: SongItem): Double {
