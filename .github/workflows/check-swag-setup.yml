@@ -21,3 +21,19 @@ jobs:
       - name: Test PowerShell 7 with a disposable key
         shell: pwsh
         run: ./tools/Setup-Swag.ps1 -SelfTest
+  readiness:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check release configuration without exporting credentials
+        env:
+          HAS_STORE: ${{ secrets.SWAG_KEYSTORE_BASE64 != '' }}
+          HAS_PASSWORD: ${{ secrets.SWAG_KEYSTORE_PASSWORD != '' }}
+          HAS_PIN: ${{ vars.SWAG_SIGNING_SHA256 != '' }}
+        run: |
+          case "$HAS_STORE/$HAS_PASSWORD/$HAS_PIN" in
+            true/true/true) echo "Configuration present. Verify the certificate during signing." ;;
+            false/false/false) echo "::notice::Signing is not configured. Run Setup-Swag.ps1 on the owner's PC." ;;
+            *) echo "::error::Incomplete signing configuration. Recover the owner's backup before making changes."; exit 1 ;;
+          esac
