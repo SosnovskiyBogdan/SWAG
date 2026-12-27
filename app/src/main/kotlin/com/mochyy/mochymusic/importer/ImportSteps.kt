@@ -299,7 +299,7 @@ internal class ImportSteps(
             } ?: error("Каталог музыки не подключён. Проверьте модуль поиска в SWAG.")
         }
         val failures = java.util.concurrent.atomic.AtomicInteger()
-        val semaphore = Semaphore(if (yandex) 2 else MATCH_PARALLELISM)
+        val semaphore = Semaphore(MATCH_PARALLELISM)
         tracks.map { track ->
             async {
                 semaphore.withPermit {

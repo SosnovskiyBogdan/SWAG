@@ -31,6 +31,8 @@ data class TrackMatch(
     val songArtists: List<String> = emptyList(),
     val songDuration: Int? = null,
     val songThumbnail: String? = null,
+    val verifiedSong: SongItem? = null,
+    val verifiedAt: Long = 0L,
 ) {
     val track: ImportedTrack
         get() = ImportedTrack(title = title, artist = artist, album = album, durationMs = durationMs)
@@ -59,12 +61,21 @@ class ImportMatches private constructor(private val file: File) {
             ?: all()[track.trackKey()]?.takeIf { it.pinned }
     }
 
+    fun cachedYandex(track: ImportedTrack): SongItem? = synchronized(lock) {
+        val row = all()[track.matchKey()] ?: return@synchronized null
+        row.verifiedSong?.takeIf {
+            it.id == row.songId && row.source == ImportSource.YANDEX_MUSIC.key &&
+                row.artist == track.artist && row.title == track.title && row.durationMs == track.durationMs &&
+                row.album == track.album && System.currentTimeMillis() - row.verifiedAt in 0L..604800000L
+        }
+    }
+
     /** notes the song an import found for track. a hand-picked song is never replaced here */
     fun remember(track: ImportedTrack, source: ImportSource, song: SongItem) = synchronized(lock) {
         val key = track.matchKey()
         if (key.startsWith("yt:")) return@synchronized
         val existing = all()[key]
-        if (existing?.pinned == true || existing?.songId == song.id) return@synchronized
+        if (existing?.pinned == true || (existing?.songId == song.id && source != ImportSource.YANDEX_MUSIC)) return@synchronized
         all()[key] = TrackMatch(
             key = key,
             title = track.title,
@@ -72,6 +83,8 @@ class ImportMatches private constructor(private val file: File) {
             album = track.album,
             durationMs = track.durationMs,
             source = source.key,
+            verifiedSong = song.takeIf { source == ImportSource.YANDEX_MUSIC },
+            verifiedAt = System.currentTimeMillis(),
             songId = song.id,
         )
         dirty = true
@@ -88,6 +101,7 @@ class ImportMatches private constructor(private val file: File) {
         all()[match.key] = match.copy(
             songId = song.id,
             pinned = true,
+            verifiedSong = null,
             songTitle = song.title,
             songArtists = song.artists.map { it.name },
             songDuration = song.duration,
@@ -99,7 +113,7 @@ class ImportMatches private constructor(private val file: File) {
 
     /** match's track became song by a fresh search (refetch), not by hand */
     fun moveTo(match: TrackMatch, song: SongItem) = synchronized(lock) {
-        all()[match.key] = match.copy(songId = song.id, pinned = false)
+        all()[match.key] = match.copy(songId = song.id, pinned = false, verifiedSong = null)
         dirty = true
         flushLocked()
     }

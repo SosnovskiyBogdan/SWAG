@@ -65,6 +65,10 @@ object ApkVerifier {
         if (host == "github.com") {
             return parsed.encodedPath.lowercase().startsWith("${repoPrefix}releases/")
         }
+        if (host == "raw.githubusercontent.com") {
+            val version = parsed.pathSegments.getOrNull(2)?.removePrefix("v") ?: return false
+            return mirrorFor("https://github.com/$GithubOwner/$GithubRepo/releases/download/v$version/SWAG-$version.apk") == url
+        }
         if (host in GithubReleaseHosts) return true
         if (allowNightlyLink) {
             if (host == "nightly.link") {
@@ -88,6 +92,7 @@ object ApkVerifier {
         allowNightlyLink: Boolean = false,
         connectTimeoutMs: Int = 15_000,
         readTimeoutMs: Int = 30_000,
+        offset: Long = 0L,
     ): HttpURLConnection {
         var current = startUrl.trim()
         for (hop in 0..MaxRedirects) {
@@ -99,9 +104,11 @@ object ApkVerifier {
                 connectTimeout = connectTimeoutMs
                 readTimeout = readTimeoutMs
                 instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "mochy-android")
+                setRequestProperty("User-Agent", "SWAG-android")
+                setRequestProperty("Accept-Encoding", "identity")
+                if (offset > 0) setRequestProperty("Range", "bytes=$offset-")
             }
-            val code = conn.responseCode
+            val code = try { conn.responseCode } catch (e: IOException) { conn.disconnect(); throw e }
             if (code in listOf(301, 302, 303, 307, 308)) {
                 val location = conn.getHeaderField("Location")
                 conn.disconnect()
@@ -109,7 +116,7 @@ object ApkVerifier {
                 current = URL(URL(current), location).toString()
                 continue
             }
-            if (code != HttpURLConnection.HTTP_OK) {
+            if (code != HttpURLConnection.HTTP_OK && !(offset > 0 && code == 206)) {
                 conn.disconnect()
                 throw IOException("Update server returned HTTP $code")
             }

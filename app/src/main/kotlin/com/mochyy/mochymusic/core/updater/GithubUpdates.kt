@@ -6,6 +6,7 @@ import androidx.core.content.FileProvider
 import com.mochyy.mochymusic.BuildConfig
 import com.mochyy.mochymusic.R
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -244,64 +245,39 @@ fun isNewerThanInstalled(candidateVersionText: String): Boolean {
     return candidate > installed
 }
 
+private val transferLock = kotlinx.coroutines.sync.Mutex()
+
 suspend fun downloadApk(
     context: Context,
     release: GithubRelease,
     onProgress: (Float) -> Unit,
 ): Result<File> = withContext(Dispatchers.IO) {
-    runCatching {
+    transferLock.withLock { runCatching {
         val url = release.apkUrl ?: error(context.getString(R.string.s3_update_no_apk_attached))
         val target = apkFileFor(context, release)
 
-        if (isDownloaded(context, release) && ApkVerifier.verifyUpdateApk(context, target)) {
+        if (isDownloaded(context, release)) {
             onProgress(1f)
             return@runCatching target
         }
         if (target.exists()) target.delete()
 
         val temp = File(target.parentFile, "${target.name}.part")
-        if (temp.exists()) temp.delete()
-
-        val connection = ApkVerifier.openVerifiedConnection(url, allowNightlyLink = false)
-        try {
-            val declaredTotal = release.apkSizeBytes.takeIf { it > 0 }
-                ?: connection.contentLengthLong.takeIf { it > 0 }
-                ?: -1L
-            if (declaredTotal > ApkVerifier.MaxApkBytes) {
-                error(context.getString(R.string.s3_update_apk_too_big))
-            }
-
-            connection.inputStream.use { input ->
-                temp.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var written = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read == -1) break
-                        written += read
-                        if (written > ApkVerifier.MaxApkBytes) {
-                            error(context.getString(R.string.s3_update_apk_exceeded_max))
-                        }
-                        output.write(buffer, 0, read)
-                        if (declaredTotal > 0) onProgress((written.toFloat() / declaredTotal).coerceIn(0f, 1f))
-                    }
-                }
-            }
-        } finally {
-            connection.disconnect()
+        transferApk(url, temp, release.apkSizeBytes, ApkVerifier.MaxApkBytes, onProgress) { route, offset ->
+            ApkVerifier.openVerifiedConnection(route, connectTimeoutMs = 8000, readTimeoutMs = 12000, offset = offset)
         }
 
         if (!temp.renameTo(target)) {
             temp.copyTo(target, overwrite = true)
             temp.delete()
         }
-        if (!ApkVerifier.verifyUpdateApk(context, target)) {
+        if (!isDownloaded(context, release)) {
             target.delete()
             error(context.getString(R.string.s3_update_apk_signature_failed))
         }
         onProgress(1f)
         target
-    }
+    } }
 }
 
 // every release names its apk the same, so the tag goes in front or an older download passes for the new one

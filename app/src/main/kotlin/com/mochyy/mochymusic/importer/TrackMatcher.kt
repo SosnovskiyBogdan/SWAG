@@ -36,6 +36,7 @@ class TrackMatcher(
         }
         matches?.pinned(track)?.let { return it.pinnedSong() }
 
+        if (source == ImportSource.YANDEX_MUSIC) matches?.cachedYandex(track)?.let { return it }
         val key = "${normalizeText(track.title)}|${track.album}|${track.isrc}|${normalizeText(track.artist)}|${track.durationMs?.div(5000)}"
         val (searched, cached) = synchronized(cache) { cache.containsKey(key) to cache[key] }
         val result = if (searched) cached else findBest(track).also { synchronized(cache) { cache[key] = it } }
@@ -91,26 +92,28 @@ class TrackMatcher(
     private suspend fun findYandex(track: ImportedTrack, query: String): SongItem? {
         val primary = splitArtists(track.artist).firstOrNull() ?: return null
         val alternate = "$primary ${track.title}".trim()
-        val candidates = linkedMapOf<String, SongItem>()
+        val candidates = linkedMapOf<String, Pair<SongItem, Double>>()
         var answered = false
         suspend fun collectSongs(request: suspend () -> List<SongItem>) {
             try {
                 val songs = request()
                 answered = true
-                songs.forEach { if (it.id.isNotBlank()) candidates.putIfAbsent(it.id, it) }
+                songs.forEach { if (it.id.isNotBlank()) candidates.getOrPut(it.id) { it to yandexScore(track, it) } }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
                 // A failed filtered request can still be recovered by general search.
             }
         }
-        fun best(threshold: Double) = candidates.values.map { it to yandexScore(track, it) }
+        fun best(threshold: Double) = candidates.values
             .maxByOrNull { it.second }?.takeIf { it.second >= threshold }?.first
         collectSongs {
             CatalogBackend.search(query, com.mochyy.mochymusic.module.catalog.SearchFilter.FILTER_SONG)
                 .getOrThrow().items.filterIsInstance<SongItem>()
         }
         best(0.92)?.let { return it }
+        best(0.84)?.takeIf { normalizeTitle(track.title) == normalizeTitle(it.title) &&
+            (track.durationMs == null || it.duration == null) }?.let { return it }
         collectSongs {
             CatalogBackend.searchSummary(alternate).getOrThrow().summaries.flatMap { it.items }.filterIsInstance<SongItem>()
         }

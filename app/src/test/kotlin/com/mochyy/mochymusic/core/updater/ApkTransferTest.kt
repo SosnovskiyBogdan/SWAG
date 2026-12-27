@@ -1,0 +1,55 @@
+package com.mochyy.mochymusic.core.updater
+
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+class ApkTransferTest {
+    private val url = "https://github.com/SosnovskiyBogdan/SWAG/releases/download/v10.5.5/SWAG-10.5.5.apk"
+    private val bytes = ByteArray(4096) { it.toByte() }
+    private fun response(payload: ByteArray, range: String? = null) = object : HttpURLConnection(URL(this@ApkTransferTest.url)) {
+        override fun connect() {}
+        override fun usingProxy() = false
+        override fun disconnect() {}
+        override fun getResponseCode() = if (range == null) 200 else 206
+        override fun getHeaderField(name: String?) = range
+        override fun getInputStream() = payload.inputStream()
+    }
+
+    @Test fun switchAfterTruncation() = runBlocking {
+        val file = File.createTempFile("apk", ".part")
+        try {
+            val offsets = mutableListOf<Long>()
+            transferApk(url, file, 4096L, 5000L, {}) { link, start ->
+                offsets.add(start)
+                if (link == url) response(bytes.copyOf(100))
+                else response(bytes.copyOfRange(100,4096), "bytes 100-4095/4096")
+            }
+            assertEquals(listOf(0L, 100L), offsets)
+            assertArrayEquals(bytes, file.readBytes())
+        } finally { file.delete() }
+    }
+
+    @Test fun badRangeIsRejectedAndFullResponseReplacesPartial() = runBlocking {
+        val file = File.createTempFile("apk", ".part")
+        try {
+            file.writeBytes(ByteArray(80))
+            var calls = 0
+            transferApk(url, file, 4096L, 5000L, {}) { _, start ->
+                assertEquals(80L, start)
+                if (++calls == 1) response(bytes, "bytes 0-4095/4096") else response(bytes)
+            }
+            assertEquals(2, calls)
+            assertArrayEquals(bytes, file.readBytes())
+        } finally { file.delete() }
+    }
+
+    @Test fun restrictMirrorToRelease() {
+        assertNull(mirrorFor("$url?x"))
+        assertNull(mirrorFor(url.replace("SWAG/", "other/")))
+        assertEquals("https://raw.githubusercontent.com/SosnovskiyBogdan/SWAG/v10.5.5/apk/SWAG-10.5.5.apk",mirrorFor(url))
+    }
+}
