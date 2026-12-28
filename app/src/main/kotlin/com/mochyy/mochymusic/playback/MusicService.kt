@@ -601,6 +601,8 @@ class MusicService :
     @Inject
     @DownloadCache
     lateinit var downloadCache: SimpleCache
+
+    @Inject lateinit var playedDownloads: dagger.Lazy<DownloadUtil>
     private val resolvedStreamSources = java.util.concurrent.ConcurrentHashMap<String, String>()
     // Force playback: for each song, the providers that already failed on it, passed over next time
     private val failedSources = java.util.concurrent.ConcurrentHashMap<String, MutableSet<String>>()
@@ -3147,9 +3149,7 @@ class MusicService :
         }
         // the song's own station, the same one youtube music's "start radio" plays, not whatever "up next" happened to be
         val seed = player.currentMetadata?.takeIf { it.id == currentMediaId } ?: return
-        val recent = ((player.currentMediaItemIndex - 24).coerceAtLeast(0) until player.currentMediaItemIndex)
-            .mapTo(hashSetOf()) { player.getMediaItemAt(it).mediaId }
-        val radioQueue = YouTubeQueue.flow(seed, recent)
+        val radioQueue = YouTubeQueue.radio(seed)
         val hideExplicit = dataStore.get(HideExplicitKey, false)
         val hideVideoSongs = dataStore.get(HideVideoSongsKey, false)
         var moreFrom: Queue = radioQueue
@@ -5256,6 +5256,20 @@ class MusicService :
         // what the song played on its first copy before a quality swap took over
         val playTimeMs = playbackStats.totalPlayTimeMs + (carriedPlayTimeMs.remove(mediaItem.mediaId) ?: 0L)
         val trackLength = (mediaItem.metadata?.duration ?: 0) * 1000L
+        if (trackLength in 30000L..1200000L && playTimeMs >= trackLength * 9 / 10 &&
+            dataStore.get(com.mochyy.mochymusic.constants.SavePlayedKey, false) &&
+            !dataStore.get(PauseListenHistoryKey, false) && mediaItem.metadata?.localUri == null &&
+            mediaItem.metadata?.isVideoSong != true) {
+            scope.launch(Dispatchers.IO) {
+                try {
+                    if (!onThePhone(mediaItem.mediaId)) playedDownloads.get().savePlayed(mediaItem.mediaId)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.tag(TAG).w(e, "Could not save played song")
+                }
+            }
+        }
         if (trackLength >= 30000 && !dataStore.get(PauseListenHistoryKey, false) &&
             playTimeMs >= trackLength * 9 / 10) {
             learnFlow(mediaItem.mediaId, if (playTimeMs >= trackLength * 18 / 10) 5 else 2)

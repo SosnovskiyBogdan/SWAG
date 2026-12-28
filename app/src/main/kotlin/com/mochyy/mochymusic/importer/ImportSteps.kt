@@ -104,28 +104,27 @@ internal class ImportSteps(
     }
 
     private suspend fun importLiked(matcher: TrackMatcher, tracks: List<ImportedTrack>, mirror: Boolean) {
-        val matched = matchAll(matcher, tracks, playlistName = null, label = context.getString(R.string.import_progress_liked_songs_fallback))
-            .distinctBy { it.item.id }
-        if (matched.isEmpty()) return
-
-        database.withTransaction {
-            matched.forEach { insert(it.item.toMediaMetadata()) }
-        }
-        val dates = sourceDates(matched)
-        fileIntoLibrary(matched.map { it.item.id }, dates)
-
-        // liked when they were liked on the source, so they sit among the existing likes in that order
         val newlyLiked = mutableListOf<String>()
-        matched.forEach { (_, item) ->
-            val song = database.getSongById(item.id)?.song ?: return@forEach
-            if (!song.liked) {
-                database.update(song.copy(liked = true, likedDate = dates.getValue(item.id)))
-                sessionId?.let { database.markLikedByImport(it, item.id) }
-                newlyLiked += item.id
+        var previous: LocalDateTime? = null
+        matchAll(matcher, tracks, null, context.getString(R.string.import_progress_liked_songs_fallback)) { batch ->
+            val dates = sourceDates(batch, previous)
+            previous = dates[batch.last().item.id]
+            database.withTransaction {
+                batch.forEach { insert(it.item.toMediaMetadata()) }
+                val ids = batch.map { it.item.id }
+                fileIntoLibrary(ids, dates)
+                getSongsByIds(ids).forEach { row ->
+                    val song = row.song
+                    if (!song.liked) {
+                        update(song.copy(liked = true, likedDate = dates.getValue(song.id)))
+                        sessionId?.let { database.markLikedByImport(it, song.id) }
+                        newlyLiked += song.id
+                    }
+                }
             }
+            progress.update { it.copy(likedAdded = newlyLiked.size) }
         }
-        progress.update { it.copy(likedAdded = it.likedAdded + newlyLiked.size) }
-
+        if (newlyLiked.isEmpty()) return
         // remembered either way: a like that fails now (or before signing in) goes up on the next sync
         val youtubeLikes = newlyLiked.filterNot { ':' in it }
         PendingYouTubeLikes.add(context, youtubeLikes)
@@ -153,20 +152,22 @@ internal class ImportSteps(
 
     /** an account's whole song library: into the library's songs, and nowhere else */
     private suspend fun importLibrarySongs(matcher: TrackMatcher, tracks: List<ImportedTrack>) {
-        val matched = matchAll(matcher, tracks, playlistName = null, label = context.getString(R.string.msg_library_songs))
-            .distinctBy { it.item.id }
-        if (matched.isEmpty()) return
-        database.withTransaction {
-            matched.forEach { insert(it.item.toMediaMetadata()) }
+        var previous: LocalDateTime? = null
+        matchAll(matcher, tracks, null, context.getString(R.string.msg_library_songs)) { batch ->
+            val dates = sourceDates(batch, previous)
+            previous = dates[batch.last().item.id]
+            database.withTransaction {
+                batch.forEach { insert(it.item.toMediaMetadata()) }
+                fileIntoLibrary(batch.map { it.item.id }, dates)
+            }
         }
-        fileIntoLibrary(matched.map { it.item.id }, sourceDates(matched))
     }
 
     /** when each song was added on the source so lists keep its order, a song with no date gets one just before the song above it since dateless sources list newest first */
-    private fun sourceDates(matched: List<Matched>): Map<String, LocalDateTime> {
+    private fun sourceDates(matched: List<Matched>, preceding: LocalDateTime?): Map<String, LocalDateTime> {
         val now = LocalDateTime.now()
         val dates = HashMap<String, LocalDateTime>()
-        var previous: LocalDateTime? = null
+        var previous = preceding
         matched.forEach { (track, item) ->
             val date = track.addedAtMs?.let { LocalDateTime.ofInstant(Instant.ofEpochMilli(it), ZoneId.systemDefault()) }
                 ?: previous?.minusSeconds(1)
@@ -199,40 +200,36 @@ internal class ImportSteps(
             return
         }
 
-        val matched = matchAll(matcher, tracks, playlistName = name, label = name).map { it.item }
-        val songIds = matched.map { it.id }.distinct()
-        // nothing found: don't leave an empty playlist behind (an intentionally empty one has no tracks at all)
-        if (songIds.isEmpty() && tracks.isNotEmpty()) return
-
         val playlist = PlaylistEntity(
             name = name,
             bookmarkedAt = LocalDateTime.now(),
             isEditable = true,
             thumbnailUrl = cover,
         )
-        database.withTransaction {
-            insert(playlist)
-            insert(
-                ImportedPlaylist(
-                    playlistId = playlist.id,
-                    source = source.key,
-                    sessionId = sessionId,
-                    importedAt = LocalDateTime.now(),
-                    remoteId = origin?.remoteId,
-                    remoteUrl = origin?.remoteUrl,
-                    authorName = origin?.author?.name,
-                    authorAvatarUrl = origin?.author?.avatarUrl,
-                    authorUrl = origin?.author?.profileUrl,
-                ),
-            )
-            matched.distinctBy { it.id }.forEach { insert(it.toMediaMetadata()) }
-            songIds.forEachIndexed { index, songId ->
-                insert(PlaylistSongMap(songId = songId, playlistId = playlist.id, position = index))
+        var position = 0
+        suspend fun append(batch: List<Matched>) {
+            database.withTransaction {
+                if (position == 0) {
+                    insert(playlist)
+                    insert(ImportedPlaylist(
+                        playlistId = playlist.id, source = source.key, sessionId = sessionId,
+                        importedAt = LocalDateTime.now(), remoteId = origin?.remoteId,
+                        remoteUrl = origin?.remoteUrl, authorName = origin?.author?.name,
+                        authorAvatarUrl = origin?.author?.avatarUrl, authorUrl = origin?.author?.profileUrl,
+                    ))
+                }
+                batch.forEach { (_, item) ->
+                    insert(item.toMediaMetadata())
+                    insert(PlaylistSongMap(songId = item.id, playlistId = playlist.id, position = position++))
+                }
+                fileIntoLibrary(batch.map { it.item.id })
             }
+            if (position == batch.size) progress.update { it.copy(playlistsCreated = it.playlistsCreated + 1) }
         }
+        if (tracks.isEmpty()) append(emptyList())
+        else matchAll(matcher, tracks, name, name, ::append)
+        if (position == 0 && tracks.isNotEmpty()) return
         record.remember(source, playlist.id, confirmedTracks(tracks), origin)
-        fileIntoLibrary(songIds)
-        progress.update { it.copy(playlistsCreated = it.playlistsCreated + 1) }
         if (mirror) mirrorPlaylist(playlist.id, name)
     }
 
@@ -269,22 +266,22 @@ internal class ImportSteps(
         intoLibrary: Boolean,
     ): List<String> {
         if (tracks.isEmpty()) return emptyList()
-        val matched = matchAll(matcher, tracks, playlistName = playlist.name, label = playlist.name).map { it.item }
-        val songIds = matched.map { it.id }.distinct()
-        if (songIds.isEmpty()) return emptyList()
-
-        // after the last position rather than the count: removing songs leaves gaps
-        val start = (database.playlistSongs(playlist.id).first().maxOfOrNull { it.map.position } ?: -1) + 1
-        var added: List<String> = emptyList()
-        database.withTransaction {
-            matched.distinctBy { it.id }.forEach { insert(it.toMediaMetadata()) }
-            val already = playlistDuplicates(playlist.id, songIds).toSet()
-            added = songIds.filterNot { it in already }
-            added.forEachIndexed { index, songId ->
-                insert(PlaylistSongMap(songId = songId, playlistId = playlist.id, position = start + index))
+        var position = (database.playlistSongs(playlist.id).first().maxOfOrNull { it.map.position } ?: -1) + 1
+        val added = mutableListOf<String>()
+        matchAll(matcher, tracks, playlist.name, playlist.name) { batch ->
+            val ids = batch.map { it.item.id }
+            database.withTransaction {
+                val already = playlistDuplicates(playlist.id, ids).toSet()
+                batch.forEach { (_, item) ->
+                    insert(item.toMediaMetadata())
+                    if (item.id !in already) {
+                        insert(PlaylistSongMap(songId = item.id, playlistId = playlist.id, position = position++))
+                        added += item.id
+                    }
+                }
+                if (intoLibrary) fileIntoLibrary(ids)
             }
         }
-        if (intoLibrary) fileIntoLibrary(songIds)
 
         // already linked to youtube: keep both sides in step and record setVideoIds for later deletes/reorders
         val browseId = playlist.browseId
@@ -319,14 +316,17 @@ internal class ImportSteps(
         val from = source.key
         val session = sessionId
         database.withTransaction {
-            songIds.distinct().forEach { id ->
-                val song = getSongById(id)?.song ?: return@forEach
+            songIds.distinct().chunked(400).forEach { ids ->
+                getSongsByIds(ids).forEach { row ->
+                val song = row.song
+                val id = song.id
                 val adding = song.inLibrary == null
                 // imported on purpose, so its album shows in Albums even when a like put it in first
                 if (adding || song.addedByLike) update(song.copy(inLibrary = song.inLibrary ?: addedAt[id] ?: now, addedByLike = false))
                 insert(ImportedSong(songId = id, source = from, importedAt = now))
                 // the first step to touch a song records it; a later one finds it already in
                 if (session != null) insert(ImportSessionSong(session, id, addedToLibrary = adding, liked = false))
+                }
             }
         }
     }
@@ -347,7 +347,8 @@ internal class ImportSteps(
         tracks: List<ImportedTrack>,
         playlistName: String?,
         label: String,
-    ): List<Matched> = coroutineScope {
+        save: suspend (List<Matched>) -> Unit,
+    ) = coroutineScope {
         val yandex = source == ImportSource.YANDEX_MUSIC
         if (yandex && tracks.isNotEmpty() && !CatalogBackend.isAvailable.value && sources.searchable().isEmpty()) {
             kotlinx.coroutines.withTimeoutOrNull(3000L) {
@@ -357,8 +358,10 @@ internal class ImportSteps(
         val failures = java.util.concurrent.atomic.AtomicInteger()
         val rejected = java.util.concurrent.atomic.AtomicInteger()
         val errors = java.util.concurrent.atomic.AtomicInteger()
-        val semaphore = Semaphore(MATCH_PARALLELISM)
-        tracks.chunked(64).flatMap { batch ->
+        val semaphore = Semaphore(if (yandex) 6 else 4)
+        val saved = hashSetOf<String>()
+        // Keep searches in flight while earlier rows commit in source order.
+        tracks.chunked(120).forEach { batch ->
             batch.map { track ->
                 async(kotlinx.coroutines.Dispatchers.IO) {
                     semaphore.withPermit {
@@ -377,7 +380,7 @@ internal class ImportSteps(
                         progress.update { p ->
                             p.copy(
                                 processedTracks = p.processedTracks + 1,
-                                matchedTracks = p.matchedTracks + if (item != null) 1 else 0,
+
                                 currentLabel = "$label - ${track.title}",
                                 unmatched = if (item == null) p.unmatched + UnmatchedTrack(track, playlistName) else p.unmatched,
                             )
@@ -385,21 +388,24 @@ internal class ImportSteps(
                         item?.let { Matched(track, it) }
                     }
                 }
-            }.awaitAll().filterNotNull()
-        }.also {
+            }.chunked(24).forEach { pending ->
+                val rows = pending.awaitAll().filterNotNull()
+                val unique = rows.filter { saved.add(it.item.id) }
+                if (unique.isNotEmpty()) save(unique)
+                progress.update { it.copy(matchedTracks = it.matchedTracks + rows.size) }
+            }
             matcher.flush()
-            if (yandex && (failures.get() + errors.get() > 0 || (it.isEmpty() && rejected.get() > 0))) {
+        }
+        if (yandex && (failures.get() + errors.get() > 0 || (saved.isEmpty() && rejected.get() > 0))) {
                 val hint = if (!CatalogBackend.isAvailable.value && sources.searchable().isEmpty())
                     "Включите модуль поиска и воспроизведения." else "Проверьте обычный поиск в SWAG и повторите импорт."
                 progress.update { state ->
                     state.copy(error = "Без результатов: ${failures.get()}. Не совпали: ${rejected.get()}. Ошибки: ${errors.get()}. $hint")
                 }
-            }
         }
     }
 
     private companion object {
-        const val MATCH_PARALLELISM = 4
         const val LIKE_DELAY_MS = 120L
     }
 }

@@ -22,6 +22,7 @@ import androidx.media3.datasource.cache.ContentMetadata
 import androidx.media3.exoplayer.ExoPlayer
 import com.mochyy.mochymusic.constants.MaxSongCacheSizeKey
 import com.mochyy.mochymusic.constants.PreloadAheadKey
+import com.mochyy.mochymusic.constants.PreloadAheadDefault
 import com.mochyy.mochymusic.constants.PreloadAheadMax
 import com.mochyy.mochymusic.constants.PreloadModulesKey
 import com.mochyy.mochymusic.constants.PreloadSecondsDefault
@@ -87,7 +88,7 @@ internal object PreloadTuning {
 data class PreloadSettings(
     val modules: Boolean = true,
     val wholeSong: PreloadWholeSong = PreloadWholeSong.OFF,
-    val wifi: Amount = Amount(1, PreloadSecondsDefault),
+    val wifi: Amount = Amount(PreloadAheadDefault, PreloadSecondsDefault),
     /** the song cache is off in storage, so nothing that's downloaded ahead would be kept */
     val cacheOff: Boolean = false,
 ) {
@@ -102,7 +103,7 @@ data class PreloadSettings(
             modules = prefs[PreloadModulesKey] ?: true,
             wholeSong = prefs[PreloadWholeSongKey].toEnum(PreloadWholeSong.OFF),
             wifi = Amount(
-                (prefs[PreloadAheadKey] ?: 1).coerceIn(1, PreloadAheadMax),
+                (prefs[PreloadAheadKey] ?: PreloadAheadDefault).coerceIn(1, PreloadAheadMax),
                 (prefs[PreloadSecondsKey] ?: PreloadSecondsDefault).coerceIn(PreloadSecondsMin, PreloadSecondsMax),
             ),
             cacheOff = prefs[MaxSongCacheSizeKey] == 0,
@@ -264,16 +265,20 @@ class Preloader(
         // data saver keeps it to one song, mobile data to its own smaller amount
         val lean = DataSaver.isActive(context) || NetworkBudget.limited(connectivity)
         val ahead = upcoming.take(if (lean) 1 else maxOf(amount.songs, blendAhead))
-        val songs = (ahead.take(1) + listOfNotNull(previous.takeUnless { lean || connectivity.isActiveNetworkMetered }) + ahead.drop(1)).distinctBy { it.id }
+        val songs = (ahead + listOfNotNull(previous.takeUnless { lean || connectivity.isActiveNetworkMetered })).distinctBy { it.id }
         val next = ahead.firstOrNull()
         if (next != null) show(NextPreload.Working)
-        delay(PreloadTuning.StartDelayMs)
+        delay(if (lean || connectivity.isActiveNetworkMetered) PreloadTuning.StartDelayMs else 1800L)
         for (song in songs) {
             // paused halfway, the rest waits for play like the first one did
             host.awaitPlaying()
             pausedByBattery()?.let { return show(it) }
-            if (song != next && (NetworkBudget.limited(connectivity) || DataSaver.isActive(context))) break
-            val seconds = if (lean) minOf(6, amount.seconds) else amount.seconds
+            if (song != next && (connectivity.isActiveNetworkMetered || NetworkBudget.limited(connectivity) || DataSaver.isActive(context))) break
+            val seconds = when {
+                lean || NetworkBudget.limited(connectivity) || DataSaver.isActive(context) -> minOf(6, amount.seconds)
+                song != next -> minOf(10, amount.seconds)
+                else -> amountNow().seconds
+            }
             val result = if (host.isOnPhone(song.id)) NextPreload.OnPhone else saveStart(song, seconds, askModules)
             if (song.id == next?.id) show(result)
         }

@@ -54,9 +54,9 @@ internal fun FlowWheel(
         val preferred = if (mode != 1) known.filter { it.liked }.mapTo(hashSetOf()) { it.id } else emptySet<String>()
         if (mode == 1) recent.addAll(known.map { it.id })
         val candidates = when (mode) {
-            1 -> discovery.shuffled().sortedBy { it.id in recent } + known.shuffled()
-            2 -> known.shuffled().sortedByDescending { it.liked } + discovery.shuffled()
-            else -> (known + discovery).shuffled().sortedBy { it.id in recent }
+            1 -> discovery.shuffled() + known.shuffled()
+            2 -> known.shuffled() + discovery.shuffled()
+            else -> (known + discovery).shuffled()
         }
         val hideAi = AiMusicFilter.isOn
         val pool = (candidates + listOfNotNull(current)).distinctBy { it.id }.filter {
@@ -67,8 +67,7 @@ internal fun FlowWheel(
         val playable = if (network) pool else pool.filter { it.localUri != null || it.id.startsWith("LOCAL_") }
         val choices = playable.filter { it.id !in used && it.id != current?.id }
         val candidatesForMode = when (mode) {
-            1 -> choices.filterNot { it.id in recent }
-            2 -> choices.filter { it.liked }
+            2 -> choices.filter { it.liked && it.id !in recent }.ifEmpty { choices.filter { it.liked } }
             else -> choices.filterNot { it.id in recent }
         }.ifEmpty { choices }
         val currentArtist = current?.artists?.firstOrNull()?.name?.trim()?.lowercase()
@@ -78,7 +77,7 @@ internal fun FlowWheel(
         }.ifEmpty { candidatesForMode }
         val seed = varied.asSequence()
             .take(10).withIndex().maxByOrNull { (index, item) ->
-                FlowTaste.weight(item.id) + (if (item.id in preferred) 4 else 0) - index
+                (if (mode == 1) 0 else FlowTaste.weight(item.id)) + (if (item.id in preferred) 4 else 0) - index
             }?.value
             ?: playable.filter { it.id != current?.id }.minByOrNull { used.lastIndexOf(it.id) }
             ?: playable.firstOrNull()

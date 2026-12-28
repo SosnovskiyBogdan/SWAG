@@ -50,4 +50,17 @@ class FlowOrderTest {
         val mix = FlowOrder(taste = { when (it) { "skip" -> -8; "repeat" -> 6; else -> 0 } })
         assertEquals(listOf("repeat","new","skip"), mix.arrange(listOf("skip","new","repeat"), { it }, { it }))
     }
+
+    @Test fun trackStationNeverLooksAtTasteOrHistory() {
+        val station = FlowOrder(setOf("first"), setOf("last")) { error("personal signal read") }
+        val ids = listOf("first", "second", "last", "", "first")
+        assertEquals(ids.take(3), station.related(ids) { it })
+        assertEquals(listOf("new"), station.related(listOf("second","new","first")) { it })
+    }
+
+    @Test fun balanceDoesNotLetAnOldLikeOverrideFrequentSkips() {
+        val mix = FlowOrder(preferred = setOf("skip")) { if (it == "skip") -10 else 0 }
+        val ids = listOf("skip", "a", "b")
+        assertEquals(listOf("a","b","skip"), mix.arrange(ids, { it }, { it }))
+    }
 }

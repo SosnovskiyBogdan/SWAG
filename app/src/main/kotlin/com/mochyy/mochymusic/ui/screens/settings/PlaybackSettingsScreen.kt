@@ -275,9 +275,18 @@ private fun askToRunInBackground(context: Context) {
 private fun preloadItems(): List<SettingsItem> {
     val (modules, onModulesChange) = rememberPreference(PreloadModulesKey, defaultValue = true)
     val (wholeSong, onWholeSongChange) = rememberEnumPreference(PreloadWholeSongKey, defaultValue = PreloadWholeSong.OFF)
-    val (songs, onSongsChange) = rememberPreference(PreloadAheadKey, defaultValue = 1)
+    val (songs, onSongsChange) = rememberPreference(PreloadAheadKey, defaultValue = com.mochyy.mochymusic.constants.PreloadAheadDefault)
     val (seconds, onSecondsChange) = rememberPreference(PreloadSecondsKey, defaultValue = PreloadSecondsDefault)
+    val (savePlayed, setSavePlayed) = rememberPreference(com.mochyy.mochymusic.constants.SavePlayedKey, defaultValue = false)
     return listOf(
+        switchItem(
+            key = "Save played offline",
+            title = "Сохранять прослушанное офлайн",
+            description = "После 90% прослушивания сохранять песни от 30 секунд до 20 минут в «Загрузки». Только в безлимитной сети при включённой истории и свободном месте от 1 ГБ. Отключение сохранит уже загруженные файлы.",
+            icon = painterResource(R.drawable.download),
+            checked = savePlayed,
+            onCheckedChange = setSavePlayed,
+        ),
         switchItem(
             key = "Preload from modules",
             title = stringResource(R.string.settings_preload_modules),

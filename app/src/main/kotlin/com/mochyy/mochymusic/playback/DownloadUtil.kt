@@ -641,6 +641,17 @@ constructor(
             }
     }
 
+    internal suspend fun savePlayed(songId: String) {
+        val network = connectivityManager.activeNetwork ?: return
+        val caps = connectivityManager.getNetworkCapabilities(network) ?: return
+        if (!caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
+            !caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) ||
+            NetworkBudget.limited(connectivityManager) ||
+            com.mochyy.mochymusic.utils.DataSaver.isActive(appContext) ||
+            appContext.filesDir.usableSpace < 1024L * 1024 * 1024) return
+        startAutoDownload(appContext, songId)
+    }
+
     private suspend fun startAutoDownload(context: Context, songId: String) {
         if (OfflineMode.isOn) return
         // already saved, on its way, or stopped by hand: asking again would start a finished one over

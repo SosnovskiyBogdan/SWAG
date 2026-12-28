@@ -6,6 +6,13 @@ internal class FlowOrder(
     private val preferred: Set<String> = emptySet(),
     private val taste: (String) -> Int = { 0 },
 ) {
+    // A track station keeps the catalog's similarity ranking, even across pages.
+    fun <T> related(items: List<T>, id: (T) -> String): List<T> =
+        items.filter { item ->
+            val key = id(item)
+            key.isNotBlank() && seen.add(key)
+        }
+
     private val seen = linkedSetOf<String>()
     private val artists = ArrayDeque<String>()
     private data class Candidate<T>(val item: T, val id: String, val artist: String, val penalty: Int)
@@ -22,8 +29,8 @@ internal class FlowOrder(
                     if (key.isBlank() || key in seen || !page.add(key)) continue
                     val affinity = taste(key).coerceIn(-10, 10)
                     // Strong skips and recent replays wait behind a full window of alternatives.
-                    val penalty = (if (key in recent) 22 else 0) + (if (affinity <= -8) 12 else 0) -
-                        (if (key in preferred) 6 else 0) - affinity
+                    val penalty = (if (key in recent) 32 else 0) + (if (affinity <= -8) 23 else 0) -
+                        (if (key in preferred && affinity >= 0) 5 else 0) - affinity
                     window.add(Candidate(item, key, artist(item).trim().lowercase().removeSuffix(" - topic").removeSuffix(" official"), penalty))
                 }
                 if (window.isEmpty()) break

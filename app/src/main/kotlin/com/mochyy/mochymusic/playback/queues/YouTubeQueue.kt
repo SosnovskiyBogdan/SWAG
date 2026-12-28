@@ -19,14 +19,18 @@ import kotlinx.coroutines.withContext
 class YouTubeQueue(
     private var endpoint: WatchEndpoint,
     override val preloadItem: MediaMetadata? = null,
-    private val flowRecent: Set<String> = emptySet(),
+    private val flowRecent: Set<String>? = null,
     private val preferred: Set<String> = emptySet(),
 ) : Queue {
     private val flow = isSongRadioEndpoint(endpoint)
-    private var order = FlowOrder(flowRecent, preferred, FlowTaste::weight)
+    private var order = newOrder()
+
+    private fun newOrder() = if (flowRecent == null) FlowOrder()
+        else FlowOrder(flowRecent, preferred, FlowTaste::weight)
 
     private fun arrange(items: List<MediaItem>) =
-        order.arrange(items, { it.mediaId }, { it.metadata?.artists?.firstOrNull()?.name.orEmpty() })
+        if (flowRecent == null) order.related(items) { it.mediaId }
+        else order.arrange(items, { it.mediaId }, { it.metadata?.artists?.firstOrNull()?.name.orEmpty() })
 
     private var continuation: String? = null
     private var failedPageLoads = 0
@@ -71,7 +75,7 @@ class YouTubeQueue(
                             ?.let { nextResult = it }
                     }
 
-                    val mix = isMix()
+                    val mix = flow || isMix()
                     endpoint = nextResult.endpoint
                     continuation = nextResult.continuation
                     if (nextResult.chips.isNotEmpty()) {
@@ -104,7 +108,7 @@ class YouTubeQueue(
                     // the song you started from still plays even if you hid it or it's ai, only what youtube adds around it goes
                     val dropped = droppedFromMix()
                     if (flow && items.isNotEmpty()) {
-                        order = FlowOrder(flowRecent, preferred, FlowTaste::weight)
+                        order = newOrder()
                         val first = preloadItem?.toMediaItem() ?: items.firstOrNull { it.mediaId == seedId }
                             ?: items[index.coerceIn(items.indices)]
                         val ranked = arrange(listOf(first)) + arrange(items.filterNot(dropped))
@@ -130,7 +134,7 @@ class YouTubeQueue(
             }
 
             // final fallback, even if the backend failed on all retries try related or artist tracks so start radio still queues similar songs around the selected track
-            if (seedId != null && isMix()) {
+            if (seedId != null && (flow || isMix())) {
                 val extra = fallbackSimilarItems(seedId, relatedEndpoint = null)
                 val seed = preloadItem?.toMediaItem()
                 if (extra.isNotEmpty() || seed != null) {
@@ -142,6 +146,10 @@ class YouTubeQueue(
                         }
                     }.distinctBy { it.mediaId }
                     if (combined.isNotEmpty()) {
+                        if (flow) {
+                            order = newOrder()
+                            return@withContext Queue.Status("FLOW", arrange(combined.take(1)) + arrange(combined.drop(1)), 0)
+                        }
                         return@withContext Queue.Status(title = preloadItem?.title, items = combined, mediaItemIndex = 0)
                     }
                 }
