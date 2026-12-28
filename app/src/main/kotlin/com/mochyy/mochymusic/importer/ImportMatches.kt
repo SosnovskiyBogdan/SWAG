@@ -61,6 +61,11 @@ class ImportMatches private constructor(private val file: File) {
             ?: all()[track.trackKey()]?.takeIf { it.pinned }
     }
 
+    fun orderedIds(keys: List<String>): List<String> = synchronized(lock) {
+        val records = all()
+        keys.mapNotNull { key -> records[key]?.takeIf { it.pinned || it.source == ImportSource.YANDEX_MUSIC.key }?.songId }.distinct()
+    }
+
     fun cachedYandex(track: ImportedTrack): SongItem? = synchronized(lock) {
         val row = all()[track.matchKey()] ?: return@synchronized null
         row.verifiedSong?.takeIf {

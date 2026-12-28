@@ -5,8 +5,36 @@ import android.content.Context
 /** Bounded, local-only history. Read and update on IO. */
 internal object FlowTaste {
     @Volatile private var weights = emptyMap<String, Int>()
+    @Volatile private var artists = emptyMap<String, Long>()
+    @Volatile private var session = emptyMap<String, Pair<Long, Int>>()
     fun weight(id: String) = weights[id] ?: 0
+    fun artistWeight(name: String): Int {
+        val key = name.trim().lowercase().removeSuffix(" - topic").removeSuffix(" official")
+        if (key.isEmpty()) return 0
+        val now = System.currentTimeMillis()
+        val record = artists[key] ?: 10L
+        val days = (now - record / 32).coerceAtLeast(0) / 86400000L
+        val longTerm = ((record % 32).toInt() - 10) / (if (days < 7) 2 else if (days < 60) 4 else 10)
+        val current = session[key]?.takeIf { now - it.first in 0L..1800000L }?.second ?: 0
+        return (longTerm + current).coerceIn(-4, 4)
+    }
+    @Synchronized fun noteArtist(context: Context, name: String, delta: Int) {
+        val key = name.trim().lowercase().removeSuffix(" - topic").removeSuffix(" official")
+        if (key.isBlank()) return
+        val now = System.currentTimeMillis()
+        val signals = session.filterValues { now - it.first in 0L..1800000L }
+        session = signals + (key to (now to ((signals[key]?.second ?: 0) + delta.signum()).coerceIn(-2, 2)))
+        val prefs = context.getSharedPreferences("flow_artists", 0)
+        val old = prefs.getLong(key, 10L)
+        val score = if (now - old / 32 > 60L * 86400000L) 10 else (old % 32).toInt()
+        val edit = prefs.edit().putLong(key, now * 32 + (score + delta.signum()).coerceIn(0, 20))
+        if (artists.size >= 200 && key !in artists) artists.minByOrNull { it.value }?.let { edit.remove(it.key) }
+        edit.apply()
+        artists = prefs.all.mapValues { it.value as Long }
+    }
+    private fun Int.signum() = compareTo(0)
     @Synchronized fun load(context: Context) {
+        artists = context.getSharedPreferences("flow_artists", 0).all.mapValues { it.value as Long }
         weights = context.getSharedPreferences("flow_taste", 0).all.mapValues {
             ((it.value as? Long ?: 0L) % 32).toInt() - 10
         }

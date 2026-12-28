@@ -64,7 +64,11 @@ class MusicImportService @Inject constructor(
     private fun remaining(parsed: ParsedImport): ParsedImport {
         val misses = progress.value.unmatched.groupBy { it.playlistName }.mapValues { e -> e.value.map { it.track }.toSet() }
         val loose = misses[null].orEmpty()
-        return parsed.copy(likedSongs = parsed.likedSongs.filter { it in loose },
+        return parsed.copy(originalOrder = if (parsed.provider != ImportSource.YANDEX_MUSIC) emptyMap() else
+                parsed.playlists.filterKeys { it in misses }.mapValues { (name, tracks) ->
+                    parsed.originalOrder[name] ?: tracks.map { it.matchKey() }
+                },
+            likedSongs = parsed.likedSongs.filter { it in loose },
             librarySongs = parsed.librarySongs.filter { it in loose },
             playlists = parsed.playlists.mapValues { (name, tracks) ->
                 val wanted = misses[name].orEmpty()
@@ -185,6 +189,7 @@ class MusicImportService @Inject constructor(
             val fresh = steps.pendingTracks(playlist.id, read.tracks)
             _progress.update { it.copy(totalTracks = it.totalTracks + fresh.size) }
             val added = steps.topUp(steps.newMatcher(), playlist, fresh, context.isUserLoggedIn(), intoLibrary = owner != null)
+            if (owner != null && added.isNotEmpty()) steps.restoreOrder(playlist, read.tracks.map { it.matchKey() })
             steps.record.remember(steps.source, playlist.id, steps.confirmedTracks(read.tracks), read.origin)
             _progress.update { progress ->
                 progress.copy(resync = progress.resync?.let {

@@ -69,6 +69,7 @@ data class ParsedImport(
     val playlistCovers: Map<String, String> = emptyMap(),
     /** where each playlist lives on the service, by its name in playlists, so it can be re-synced */
     val playlistOrigins: Map<String, PlaylistOrigin> = emptyMap(),
+    val originalOrder: Map<String, List<String>> = emptyMap(),
 ) {
     val totalSongs: Int get() = likedSongs.size + librarySongs.size + playlists.values.sumOf { it.size }
     val totalPlaylists: Int get() = playlists.size

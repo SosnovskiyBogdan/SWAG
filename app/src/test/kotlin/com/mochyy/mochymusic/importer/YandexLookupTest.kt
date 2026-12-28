@@ -71,4 +71,22 @@ class YandexLookupTest {
         val found = local.resolveYandex(t, online = true) { _, _ -> throw AssertionError("Unexpected search") }
         assertEquals(t.title, found?.id)
     }
+    @Test fun emptyResponseIsNotAnOutage() = runBlocking {
+        assertNull(matcher.resolveYandex(track("Нет записи", "Экси"), online = true) { _, _ -> emptyList() })
+    }
+
+    @Test fun networkFailureIsRetryable() = runBlocking {
+        val error = runCatching {
+            matcher.resolveYandex(track("Нет сети", "Экси"), online = true) { _, _ -> throw java.io.IOException() }
+        }.exceptionOrNull()
+        assertTrue(error is CatalogSearchUnavailable)
+    }
+
+    @Test fun restoreMissingPositions() {
+        val current = listOf("A", "local", "C", "B", "B")
+        assertArrayEquals(intArrayOf(0, 1, 3, 2, 4), sourcePositions(current, listOf("A","B","C","absent")))
+        val ids = List(2600) { it.toString() }
+        val mixed = ids.filterIndexed { i, _ -> i % 350 != 0 } + ids.filterIndexed { i, _ -> i % 350 == 0 }
+        assertArrayEquals(mixed.map { it.toInt() }.toIntArray(), sourcePositions(mixed, ids))
+    }
 }

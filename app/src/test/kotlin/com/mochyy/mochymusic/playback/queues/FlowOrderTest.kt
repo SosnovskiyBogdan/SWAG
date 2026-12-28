@@ -63,4 +63,10 @@ class FlowOrderTest {
         val ids = listOf("skip", "a", "b")
         assertEquals(listOf("a","b","skip"), mix.arrange(ids, { it }, { it }))
     }
+    @Test fun newTrackByFavoriteArtistCanMoveAhead() {
+        val mix = FlowOrder(artistTaste = { if (it == "экси") 4 else 0 })
+        assertEquals("b", mix.arrange(listOf("a","b"), { it }, { if (it == "b") "ЭКСИ - Topic" else "other" }).first())
+        val station = FlowOrder(artistTaste = { error("track radio must ignore artist taste") })
+        assertEquals(listOf("a","b"), station.related(listOf("a","b","a")) { it })
+    }
 }

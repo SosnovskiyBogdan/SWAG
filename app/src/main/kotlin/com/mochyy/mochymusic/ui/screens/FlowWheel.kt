@@ -60,7 +60,10 @@ internal fun FlowWheel(
     val prefs = remember { context.getSharedPreferences("swag_home",0) }
     var compact by remember { mutableStateOf(prefs.getBoolean("compact",false)) }
     val diameter by animateDpAsState(if (compact) 112.dp else 196.dp, tween(360), label = "flow-size")
-    fun start() {
+    val offlineDb = com.mochyy.mochymusic.LocalDatabase.current
+    val offlineScope = rememberCoroutineScope()
+    var offlineJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun begin(network: Boolean, downloads: List<MediaMetadata>) {
         val recent = history.take(24).mapTo(hashSetOf()) { it.id }
         recent.addAll(used)
         val known = (favorites + history).distinctBy { it.id }
@@ -76,8 +79,8 @@ internal fun FlowWheel(
             it.id.isNotBlank() && !RecommendationFilter.unwanted(it.toMediaItem()) &&
                 (!hideAi || !AiMusicFilter.looksAi(it))
         }
-        val network = online && !OfflineMode.isOn
-        val playable = if (network) pool else pool.filter { it.localUri != null || it.id.startsWith("LOCAL_") }
+        val playable = if (network) pool else (pool.filter { it.localUri != null || it.id.startsWith("LOCAL_") } +
+            downloads.filter { !RecommendationFilter.unwanted(it.toMediaItem()) && (!hideAi || !AiMusicFilter.looksAi(it)) }).distinctBy { it.id }
         val choices = playable.filter { it.id !in used && it.id != current?.id }
         val candidatesForMode = when (mode) {
             2 -> choices.filter { it.liked && it.id !in recent }.ifEmpty { choices.filter { it.liked } }
@@ -90,7 +93,7 @@ internal fun FlowWheel(
         }.ifEmpty { candidatesForMode }
         val seed = varied.asSequence()
             .take(10).withIndex().maxByOrNull { (index, item) ->
-                (if (mode == 1) 0 else FlowTaste.weight(item.id)) + (if (item.id in preferred) 4 else 0) - index
+                (if (mode == 1) 0 else FlowTaste.weight(item.id) + FlowTaste.artistWeight(item.artists.firstOrNull()?.name.orEmpty())) + (if (item.id in preferred) 4 else 0) - index
             }?.value
             ?: playable.filter { it.id != current?.id }.minByOrNull { used.lastIndexOf(it.id) }
             ?: playable.firstOrNull()
@@ -102,11 +105,20 @@ internal fun FlowWheel(
         if (network && seed.localUri == null && !seed.id.startsWith("LOCAL_")) {
             player.playQueue(YouTubeQueue.flow(seed, recent, preferred))
         } else {
-            val order = FlowOrder(recent, preferred, FlowTaste::weight)
+            val order = FlowOrder(recent, preferred, FlowTaste::artistWeight, FlowTaste::weight)
             val pick = listOf(seed) + playable.filter { it.id != seed.id }
             val items = order.arrange(pick.take(1), { it.id }, { it.artists.firstOrNull()?.name.orEmpty() }) +
                 order.arrange(pick.drop(1), { it.id }, { it.artists.firstOrNull()?.name.orEmpty() })
             player.playQueue(ListQueue(title = "FLOW", items = items.map { it.toMediaItem() }))
+        }
+    }
+
+    fun start() {
+        offlineJob?.cancel()
+        if (online && !OfflineMode.isOn && player.service.flowConnected) begin(true, emptyList())
+        else offlineJob = offlineScope.launch {
+            val rows = offlineDb.downloadedSongsByCreateDateAsc().first()
+            begin(false, rows.shuffled().take(250).map { it.toMediaMetadata() })
         }
     }
 

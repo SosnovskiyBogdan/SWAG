@@ -26,7 +26,7 @@ class YouTubeQueue(
     private var order = newOrder()
 
     private fun newOrder() = if (flowRecent == null) FlowOrder()
-        else FlowOrder(flowRecent, preferred, FlowTaste::weight)
+        else FlowOrder(flowRecent, preferred, FlowTaste::artistWeight, FlowTaste::weight)
 
     private fun arrange(items: List<MediaItem>) =
         if (flowRecent == null) order.related(items) { it.mediaId }

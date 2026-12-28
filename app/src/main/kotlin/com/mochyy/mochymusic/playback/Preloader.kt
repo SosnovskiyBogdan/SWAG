@@ -277,17 +277,19 @@ class Preloader(
             pausedByBattery()?.let { return show(it) }
             if (song != next && (connectivity.isActiveNetworkMetered || NetworkBudget.limited(connectivity) || DataSaver.isActive(context))) break
             val seconds = when {
-                lean || NetworkBudget.limited(connectivity) || DataSaver.isActive(context) -> minOf(6, amount.seconds)
-                settings.train && song == next -> maxOf(45, amountNow().seconds)
+                DataSaver.isActive(context) -> minOf(6, amount.seconds)
+                settings.train && song == next && !settings.cacheOff -> maxOf(45, amountNow().seconds)
+                lean || NetworkBudget.limited(connectivity) -> minOf(6, amount.seconds)
                 song != next -> minOf(10, amount.seconds)
                 else -> amountNow().seconds
             }
             var result: NextPreload = if (host.isOnPhone(song.id)) NextPreload.OnPhone else saveStart(song, seconds, askModules)
             val first = result as? NextPreload.Ready
-            if (song == next && !lean && first?.youTube == Fetch.Failed && (first.module == null || first.module == Fetch.Failed)) {
+            if (song == next && (!lean || settings.train) && first != null &&
+                (first.youTube == Fetch.Failed || first.youTube == null) && (first.module == null || first.module == Fetch.Failed)) {
                 delay(2500L)
                 host.awaitPlaying()
-                if (!OfflineMode.isOn && !NetworkBudget.limited(connectivity) && !DataSaver.isActive(context) &&
+                if (!OfflineMode.isOn && (settings.train || !NetworkBudget.limited(connectivity)) && !DataSaver.isActive(context) &&
                     pausedByBattery() == null && !host.isOnPhone(song.id)) {
                     result = saveStart(song, minOf(seconds, amountNow().seconds), askModules)
                 }

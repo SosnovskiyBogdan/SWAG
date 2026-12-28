@@ -32,22 +32,32 @@ class TrackMatcher(
     private val gate = Mutex()
     private var nextRequest = 0L
     private var cooldown = 0L
+    private var limitedUntil = 0L
+    private var limitDelay = 15000L
 
     private suspend fun <T> paced(call: suspend () -> T): T {
-        gate.withLock {
-            val now = System.nanoTime() / 1_000_000L
-            kotlinx.coroutines.delay((nextRequest - now).coerceIn(0L, 30000L))
-            nextRequest = System.nanoTime() / 1_000_000L + 140L + cooldown
+        while (true) {
+            val wait = gate.withLock {
+                val now = System.nanoTime() / 1_000_000L
+                val delayMs = maxOf(nextRequest, limitedUntil) - now
+                if (delayMs <= 0L) nextRequest = now + 140L + cooldown
+                delayMs
+            }
+            if (wait <= 0L) break
+            kotlinx.coroutines.delay(wait)
         }
         return try {
-            (withTimeoutOrNull(4500L) { call() } ?: throw java.io.IOException("Catalog timeout")).also { gate.withLock { cooldown = cooldown * 3 / 4 } }
+            (withTimeoutOrNull(4500L) { call() } ?: throw java.io.IOException("Catalog timeout")).also { gate.withLock { cooldown = cooldown * 3 / 4; if (cooldown == 0L) limitDelay = 15000L } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             gate.withLock {
                 cooldown = (cooldown * 2 + 120).coerceAtMost(1600L)
-                if (e.message?.contains("429") == true)
-                    nextRequest = System.nanoTime() / 1_000_000L + 15000L
+                val now = System.nanoTime() / 1_000_000L
+                if (e.message?.contains("429") == true && now >= limitedUntil) {
+                    limitedUntil = now + limitDelay
+                    limitDelay = (limitDelay * 2).coerceAtMost(60000L)
+                }
             }
             throw e
         }
@@ -152,6 +162,7 @@ class TrackMatcher(
         val primary = splitArtists(track.artist).firstOrNull() ?: return null
         val alternate = "$primary ${cleanTitleForSearch(track.title)}".trim()
         val isrc = track.isrc?.trim()?.takeIf { it.matches(Regex("[A-Za-z]{2}[A-Za-z0-9]{3}[0-9]{7}")) }
+        var answered = false
         val candidates = mutableMapOf<String, Pair<SongItem, Double>>()
         suspend fun lookup(call: suspend () -> List<SongItem>): List<SongItem>? = try {
             withTimeoutOrNull(4500L) { call() }
@@ -186,6 +197,7 @@ class TrackMatcher(
                 if (e.message?.contains("429") == true) throw CatalogSearchUnavailable()
                 null
             }
+            answered = primaryRows != null
             merge(primaryRows)
             best(0.84)?.let { return it }
         }
@@ -213,7 +225,9 @@ class TrackMatcher(
             try {
                 withTimeoutOrNull(8500L) {
                     for (n in requests.indices) {
-                        merge(results.receive())
+                        val response = results.receive()
+                        if (response != null && (!online || response.isNotEmpty())) answered = true
+                        merge(response)
                         if (best(0.84) != null) break
                     }
                 }
@@ -222,7 +236,7 @@ class TrackMatcher(
                 results.cancel()
             }
         }
-        if (candidates.isEmpty()) throw CatalogSearchUnavailable()
+        if (candidates.isEmpty() && !answered) throw CatalogSearchUnavailable()
         return best(0.78)
     }
 

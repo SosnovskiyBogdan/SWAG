@@ -109,7 +109,7 @@ internal class ImportSteps(
 
         for ((name, tracks) in parsed.playlists) {
             coroutineContext.ensureActive()
-            importPlaylist(matcher, name, tracks, parsed.playlistCovers[name], parsed.playlistOrigins[name], mirror, signedIn)
+            importPlaylist(matcher, name, tracks, parsed.playlistCovers[name], parsed.playlistOrigins[name], mirror, signedIn, parsed.originalOrder[name])
         }
     }
 
@@ -197,6 +197,7 @@ internal class ImportSteps(
         origin: PlaylistOrigin?,
         mirror: Boolean,
         signedIn: Boolean,
+        order: List<String>?,
     ) {
         // importing a playlist again tops up the copy made last time instead of duplicating it
         record.existingCopy(source, name, origin)?.let { existing ->
@@ -205,6 +206,7 @@ internal class ImportSteps(
             val fresh = pendingTracks(existing.id, tracks)
             countAsDone(tracks.size - fresh.size)
             val added = topUp(matcher, existing, fresh, signedIn, intoLibrary = true)
+            if (added.isNotEmpty() || order != null) restoreOrder(existing, order ?: tracks.map { it.matchKey() })
             record.remember(source, existing.id, confirmedTracks(tracks), origin)
             if (existing.browseId == null && mirror && added.isNotEmpty()) mirrorPlaylist(existing.id, name)
             return
@@ -241,6 +243,18 @@ internal class ImportSteps(
         if (position == 0 && tracks.isNotEmpty()) return
         record.remember(source, playlist.id, confirmedTracks(tracks), origin)
         if (mirror) mirrorPlaylist(playlist.id, name)
+    }
+
+    suspend fun restoreOrder(playlist: PlaylistEntity, keys: List<String>) {
+        if (source != ImportSource.YANDEX_MUSIC || playlist.browseId != null || keys.size < 2) return
+        val ids = ImportMatches.get(context).orderedIds(keys)
+        database.withTransaction {
+            val maps = songMapsFlow(playlist.id).first().sortedBy { it.position }
+            val positions = sourcePositions(maps.map { it.songId }, ids)
+            positions.forEachIndexed { index, target ->
+                if (index != target) update(maps[index].copy(position = maps[target].position))
+            }
+        }
     }
 
     suspend fun pendingTracks(playlistId: String, tracks: List<ImportedTrack>): List<ImportedTrack> {

@@ -4,6 +4,7 @@ package com.mochyy.mochymusic.playback.queues
 internal class FlowOrder(
     private val recent: Set<String> = emptySet(),
     private val preferred: Set<String> = emptySet(),
+    private val artistTaste: (String) -> Int = { 0 },
     private val taste: (String) -> Int = { 0 },
 ) {
     // A track station keeps the catalog's similarity ranking, even across pages.
@@ -27,11 +28,12 @@ internal class FlowOrder(
                     val item = input.next()
                     val key = id(item)
                     if (key.isBlank() || key in seen || !page.add(key)) continue
+                    val name = artist(item).trim().lowercase().removeSuffix(" - topic").removeSuffix(" official")
                     val affinity = taste(key).coerceIn(-10, 10)
                     // Strong skips and recent replays wait behind a full window of alternatives.
                     val penalty = (if (key in recent) 32 else 0) + (if (affinity <= -8) 23 else 0) -
-                        (if (key in preferred && affinity >= 0) 5 else 0) - affinity
-                    window.add(Candidate(item, key, artist(item).trim().lowercase().removeSuffix(" - topic").removeSuffix(" official"), penalty))
+                        (if (key in preferred && affinity >= 0) 5 else 0) - affinity - artistTaste(name).coerceIn(-4, 4)
+                    window.add(Candidate(item, key, name, penalty))
                 }
                 if (window.isEmpty()) break
                 val best = window.indices.minBy { index ->

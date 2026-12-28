@@ -73,10 +73,18 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val channel = "swag_import"
         if (Build.VERSION.SDK_INT >= 26) manager.createNotificationChannel(
             NotificationChannel(channel, "Перенос музыки", NotificationManager.IMPORTANCE_LOW))
+        val began = android.os.SystemClock.elapsedRealtime()
+        val baseline = service.progress.value.processedTracks
         var previous = ""
         while (service.isRunning) {
             val p = service.progress.value
-            val text = "Проверено ${p.processedTracks} из ${p.totalTracks} · найдено ${p.matchedTracks}"
+            val seconds = (android.os.SystemClock.elapsedRealtime() - began) / 1000L
+            val count = p.processedTracks - baseline
+            val estimate = if (seconds >= 15 && count > 0 && p.totalTracks > p.processedTracks) {
+                val minutes = ((p.totalTracks - p.processedTracks) * seconds / count + 59) / 60
+                " · ≈ $minutes мин · ${count * 60L / seconds} тр/мин"
+            } else ""
+            val text = "${p.processedTracks}/${p.totalTracks} · найдено ${p.matchedTracks}$estimate"
             if (previous != text) {
                 val n = NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.mochy_notification)
                     .setContentTitle("SWAG · Яндекс Музыка").setContentText(text).setOngoing(true)

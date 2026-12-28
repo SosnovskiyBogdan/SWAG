@@ -496,6 +496,7 @@ class MusicService :
     val streamFailure = MutableStateFlow<StreamFailure?>(null)
     private var failureJob: Job? = null
     private val isNetworkConnected = MutableStateFlow(false)
+    val flowConnected get() = isNetworkConnected.value
     // tracks live playback so background timers rest completely while paused
     private val isPlayingFlow = MutableStateFlow(false)
 
@@ -5824,6 +5825,9 @@ class MusicService :
         if (dataStore.get(PauseListenHistoryKey, false)) return
         scope.launch(Dispatchers.IO) {
             com.mochyy.mochymusic.playback.queues.FlowTaste.note(this@MusicService, id, delta)
+            database.getSongById(id)?.artists?.firstOrNull()?.name?.let { artist ->
+                com.mochyy.mochymusic.playback.queues.FlowTaste.noteArtist(this@MusicService, artist, delta)
+            }
         }
     }
 
