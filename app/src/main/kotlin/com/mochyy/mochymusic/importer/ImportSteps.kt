@@ -3,6 +3,9 @@
 package com.mochyy.mochymusic.importer
 
 import android.content.Context
+import com.mochyy.mochymusic.modules.SourceModules
+import com.mochyy.mochymusic.modules.web.ProviderCatalog
+import com.mochyy.mochymusic.module.catalog.CatalogArtistRef
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.constants.YtExcludeImportsKey
 import com.mochyy.mochymusic.db.MusicDatabase
@@ -39,6 +42,7 @@ internal class ImportSteps(
     private val context: Context,
     private val database: MusicDatabase,
     private val progress: MutableStateFlow<ImportProgress>,
+    private val sources: SourceModules,
 ) {
     /** where the run comes from; set by the service before each run */
     @Volatile var source: ImportSource = ImportSource.OTHER
@@ -49,8 +53,32 @@ internal class ImportSteps(
     /** where each imported playlist lives on its service and what it had there, for re-sync */
     val record = PlaylistSourceRecord(database)
 
+    // Use only enabled search and playback providers, with the same IDs as ProviderResults.
+    private suspend fun providerSongs(query: String): List<SongItem> = coroutineScope {
+        sources.searchable().take(2).map { (id, _) ->
+            async {
+                try {
+                    sources.searchCatalog(id, query).take(16).mapNotNull { row ->
+                        val song = row.track
+                        if (song.id.isBlank() || song.title.isBlank()) return@mapNotNull null
+                        SongItem(
+                            id = ProviderCatalog.mediaId(id, song.id), title = song.title,
+                            artists = listOf(CatalogArtistRef(song.artist, null)),
+                            duration = song.durationMs?.div(1000)?.toInt(),
+                            thumbnail = song.thumbnailUrl.orEmpty(), explicit = row.explicit,
+                        )
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    emptyList<SongItem>()
+                }
+            }
+        }.awaitAll().flatten()
+    }
+
     /** a matcher for one run: it uses the versions the user picked and notes what it finds */
-    fun newMatcher() = TrackMatcher(ImportMatches.get(context), source) { track ->
+    fun newMatcher() = TrackMatcher(ImportMatches.get(context), source, providerSearch = ::providerSongs) { track ->
         // Reuse online IDs already in the library. Local-only IDs cannot be mirrored to YouTube.
         database.searchSongs(track.title.substringBefore(" (").trim(), 20).first()
             .filterNot { it.song.isLocal }.map { row ->
@@ -99,22 +127,23 @@ internal class ImportSteps(
         progress.update { it.copy(likedAdded = it.likedAdded + newlyLiked.size) }
 
         // remembered either way: a like that fails now (or before signing in) goes up on the next sync
-        PendingYouTubeLikes.add(context, newlyLiked)
-        if (mirror && newlyLiked.isNotEmpty()) {
+        val youtubeLikes = newlyLiked.filterNot { ':' in it }
+        PendingYouTubeLikes.add(context, youtubeLikes)
+        if (mirror && youtubeLikes.isNotEmpty()) {
             progress.update { it.copy(currentLabel = context.getString(R.string.msg_liking_songs_on_youtube)) }
             val pushed = mutableListOf<String>()
-            newlyLiked.forEach { id ->
+            youtubeLikes.forEach { id ->
                 coroutineContext.ensureActive()
                 if (CatalogBackend.likeVideo(id, true).isSuccess) pushed += id
                 delay(LIKE_DELAY_MS)
             }
             PendingYouTubeLikes.remove(context, pushed)
-            if (pushed.size < newlyLiked.size) {
+            if (pushed.size < youtubeLikes.size) {
                 progress.update {
                     it.copy(
                         youtubeFailures = it.youtubeFailures + context.getString(
                             R.string.msg_liked_songs_youtube_retry,
-                            newlyLiked.size - pushed.size,
+                            youtubeLikes.size - pushed.size,
                         ),
                     )
                 }
@@ -212,7 +241,7 @@ internal class ImportSteps(
         return if (source == ImportSource.YANDEX_MUSIC) {
             val present = database.playlistSongs(playlistId).first().mapTo(hashSetOf()) { it.map.songId }
             val memory = ImportMatches.get(context)
-            tracks.distinctBy { it.matchKey() }.filter { track ->
+            tracks.filter { track ->
                 val id = memory.pinned(track)?.songId ?: memory.cachedYandex(track)?.id
                 id == null || id !in present
             }
@@ -259,10 +288,11 @@ internal class ImportSteps(
 
         // already linked to youtube: keep both sides in step and record setVideoIds for later deletes/reorders
         val browseId = playlist.browseId
-        if (browseId != null && signedIn && added.isNotEmpty()) {
+        val youtubeIds = added.filterNot { ':' in it }
+        if (browseId != null && signedIn && youtubeIds.isNotEmpty()) {
             progress.update { it.copy(currentLabel = context.getString(R.string.msg_adding_to_playlist_youtube, playlist.name)) }
-            PlaylistAddedHere.add(context, playlist.id, added)
-            CatalogBackend.addVideosToPlaylistWithSetVideoIds(browseId, added).onSuccess { pairs ->
+            PlaylistAddedHere.add(context, playlist.id, youtubeIds)
+            CatalogBackend.addVideosToPlaylistWithSetVideoIds(browseId, youtubeIds).onSuccess { pairs ->
                 PlaylistAddedHere.confirmAdded(context, playlist.id, pairs.map { it.first })
                 if (pairs.isNotEmpty()) {
                     val queues = pairs.groupBy({ it.first }, { it.second }).mapValues { ArrayDeque(it.value) }
@@ -319,26 +349,29 @@ internal class ImportSteps(
         label: String,
     ): List<Matched> = coroutineScope {
         val yandex = source == ImportSource.YANDEX_MUSIC
-        if (yandex && !com.mochyy.mochymusic.backend.CatalogBackend.isAvailable.value) {
-            kotlinx.coroutines.withTimeoutOrNull(10000L) {
-                while (!com.mochyy.mochymusic.backend.CatalogBackend.isAvailable.value) kotlinx.coroutines.delay(250)
+        if (yandex && tracks.isNotEmpty() && !CatalogBackend.isAvailable.value && sources.searchable().isEmpty()) {
+            kotlinx.coroutines.withTimeoutOrNull(3000L) {
+                while (!CatalogBackend.isAvailable.value && sources.searchable().isEmpty()) kotlinx.coroutines.delay(250)
             }
         }
         val failures = java.util.concurrent.atomic.AtomicInteger()
+        val rejected = java.util.concurrent.atomic.AtomicInteger()
+        val errors = java.util.concurrent.atomic.AtomicInteger()
         val semaphore = Semaphore(MATCH_PARALLELISM)
         tracks.chunked(64).flatMap { batch ->
             batch.map { track ->
                 async(kotlinx.coroutines.Dispatchers.IO) {
                     semaphore.withPermit {
                         val item = try {
-                            matcher.match(track)
+                            matcher.match(track).also { if (it == null) rejected.incrementAndGet() }
                         } catch (e: CatalogSearchUnavailable) {
                             failures.incrementAndGet()
                             null
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            Timber.w(e, "Match failed for ${track.title}")
+                            errors.incrementAndGet()
+                            Timber.w("Import lookup failed (%s)", e.javaClass.simpleName)
                             null
                         }
                         progress.update { p ->
@@ -355,10 +388,12 @@ internal class ImportSteps(
             }.awaitAll().filterNotNull()
         }.also {
             matcher.flush()
-            if (failures.get() > 0) progress.update { state ->
-                state.copy(error = if (!CatalogBackend.isAvailable.value)
-                    "Модуль поиска отключён. Проверена только библиотека. Подключите каталог и повторите импорт."
-                else "Каталог не вернул результатов для ${failures.get()} треков. Проверьте поиск в SWAG и повторите импорт.")
+            if (yandex && (failures.get() + errors.get() > 0 || (it.isEmpty() && rejected.get() > 0))) {
+                val hint = if (!CatalogBackend.isAvailable.value && sources.searchable().isEmpty())
+                    "Включите модуль поиска и воспроизведения." else "Проверьте обычный поиск в SWAG и повторите импорт."
+                progress.update { state ->
+                    state.copy(error = "Без результатов: ${failures.get()}. Не совпали: ${rejected.get()}. Ошибки: ${errors.get()}. $hint")
+                }
             }
         }
     }

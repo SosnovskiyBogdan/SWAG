@@ -30,6 +30,7 @@ import javax.inject.Singleton
 class MusicImportService @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
+    sources: com.mochyy.mochymusic.modules.SourceModules,
 ) {
     private val exceptionHandler = CoroutineExceptionHandler { _, throwable ->
         if (throwable !is CancellationException) {
@@ -44,7 +45,7 @@ class MusicImportService @Inject constructor(
     val progress: StateFlow<ImportProgress> = _progress.asStateFlow()
 
     /** the work itself; one import or re-sync runs at a time, so they share it */
-    private val steps = ImportSteps(context, database, _progress)
+    private val steps = ImportSteps(context, database, _progress, sources)
 
     /** re-syncs waiting behind the one running, and whether a re-sync run is going (guarded by the queue) */
     private val resyncQueue = ArrayDeque<ResyncRequest>()

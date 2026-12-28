@@ -7,7 +7,8 @@ import com.mochyy.mochymusic.module.catalog.SongItem
 import com.mochyy.mochymusic.module.catalog.WatchEndpoint.Companion.MUSIC_VIDEO_TYPE_ATV
 import com.mochyy.mochymusic.module.catalog.WatchEndpoint.Companion.MUSIC_VIDEO_TYPE_UGC
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import com.mochyy.mochymusic.module.catalog.SearchFilter
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -23,6 +24,7 @@ import kotlin.math.min
 class TrackMatcher(
     private val matches: ImportMatches? = null,
     private val source: ImportSource = ImportSource.OTHER,
+    private val providerSearch: (suspend (String) -> List<SongItem>)? = null,
     private val library: (suspend (ImportedTrack) -> List<SongItem>)? = null,
 ) {
     // Keep speculative searches bounded even when several tracks need them.
@@ -104,82 +106,92 @@ class TrackMatcher(
         return pick(track, songs + altSongs, SONG_FALLBACK_ACCEPT)
     }
 
-    private suspend fun findYandex(track: ImportedTrack, query: String): SongItem? {
+    private suspend fun findYandex(track: ImportedTrack, query: String): SongItem? =
+        resolveYandex(track, query, CatalogBackend.isAvailable.value, providerSearch) { kind, text ->
+            when (kind) {
+                Lookup.SUMMARY -> CatalogBackend.searchSummary(text).getOrThrow().summaries
+                    .flatMap { it.items }.filterIsInstance<SongItem>()
+                else -> CatalogBackend.search(text, if (kind == Lookup.VIDEO) SearchFilter.FILTER_VIDEO else SearchFilter.FILTER_SONG)
+                    .getOrThrow().items.filterIsInstance<SongItem>()
+            }
+        }
+
+    internal enum class Lookup { SONG, SUMMARY, VIDEO }
+
+    internal suspend fun resolveYandex(
+        track: ImportedTrack,
+        query: String = searchQuery(track),
+        online: Boolean,
+        extra: (suspend (String) -> List<SongItem>)? = null,
+        search: suspend (Lookup, String) -> List<SongItem>,
+    ): SongItem? {
         val primary = splitArtists(track.artist).firstOrNull() ?: return null
         val alternate = "$primary ${track.title}".trim()
         val isrc = track.isrc?.trim()?.takeIf { it.matches(Regex("[A-Za-z]{2}[A-Za-z0-9]{3}[0-9]{7}")) }
-        val candidates = linkedMapOf<String, Pair<SongItem, Double>>()
-        var answered = false
-        suspend fun lookup(request: suspend () -> List<SongItem>): List<SongItem>? = try {
-            withTimeoutOrNull(6000L) { request() }
+        val candidates = mutableMapOf<String, Pair<SongItem, Double>>()
+        suspend fun lookup(call: suspend () -> List<SongItem>): List<SongItem>? = try {
+            withTimeoutOrNull(4500L) { call() }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             null
         }
-        fun collectSongs(songs: List<SongItem>?) {
-            if (songs == null) return
-            answered = true
-            songs.forEach { if (it.id.isNotBlank()) candidates.getOrPut(it.id) { it to yandexScore(track, it) } }
+        fun merge(rows: List<SongItem>?) {
+            for (song in rows.orEmpty().take(40)) {
+                if (song.id.isBlank()) continue
+                val old = candidates[song.id]
+                // Search summaries and song results can supply different credits for the same ID.
+                if (old?.first == song) continue
+                val rank = yandexScore(track, song)
+                if (old == null || rank > old.second) candidates[song.id] = song to rank
+            }
         }
-        fun best(threshold: Double) = candidates.values
-            .maxByOrNull { it.second }?.takeIf { it.second >= threshold }?.first
-        val filter = com.mochyy.mochymusic.module.catalog.SearchFilter.FILTER_SONG
-        suspend fun filtered(text: String) = lookup {
-            CatalogBackend.search(text, filter).getOrThrow().items.filterIsInstance<SongItem>()
-        }
-        if (library != null && !CatalogBackend.isAvailable.value) {
-            collectSongs(library.invoke(track))
-            return best(0.84) ?: throw CatalogSearchUnavailable()
-        }
-        collectSongs(filtered(query))
-        best(0.92)?.let { return it }
-        best(0.84)?.takeIf { normalizeTitle(track.title) == normalizeTitle(it.title) &&
-            (track.durationMs == null || it.duration == null) }?.let { return it }
+        fun best(minimum: Double) = candidates.values.maxByOrNull { it.second }
+            ?.takeIf { it.second >= minimum }?.first
 
-        // Only the caller merges candidates, preserving the original tie-breaking order.
-        return coroutineScope {
-            val retry = !answered || !alternate.equals(query, ignoreCase = true)
-            val summary = async {
-                fallbackSlots.withPermit {
-                    lookup {
-                        CatalogBackend.searchSummary(alternate).getOrThrow().summaries
-                            .flatMap { it.items }.filterIsInstance<SongItem>()
+        library?.let { local ->
+            merge(lookup { local(track) })
+            best(0.84)?.let { return it }
+        }
+        if (online) {
+            merge(lookup { search(Lookup.SONG, query) })
+            best(0.84)?.let { return it }
+        }
+        // Race only misses, with at most four additional searches per import.
+        // Consume results in the parent so cancellation and late responses cannot mutate shared state.
+        val requests = mutableListOf<suspend () -> List<SongItem>>()
+        if (online) requests.add { search(Lookup.SUMMARY, alternate) }
+        if (extra != null) requests.add { extra(alternate) }
+        if (online) {
+            requests.add { search(Lookup.VIDEO, alternate) }
+            if (isrc != null) requests.add { search(Lookup.SONG, isrc) }
+            if (!alternate.equals(query, true)) requests.add { search(Lookup.SONG, alternate) }
+        }
+        if (requests.isNotEmpty()) coroutineScope {
+            val results = kotlinx.coroutines.channels.Channel<List<SongItem>?>(requests.size)
+            val workers = List(minOf(2, requests.size)) { worker ->
+                launch {
+                    for (n in worker until requests.size step 2) {
+                        val rows = fallbackSlots.withPermit { lookup(requests[n]) }
+                        results.send(rows)
+                        kotlinx.coroutines.yield()
                     }
                 }
             }
-            val other = if (retry) async {
-                fallbackSlots.withPermit { filtered(alternate) }
-            } else null
-            collectSongs(summary.await())
-            val confident = best(0.84)
-            if (confident != null) {
-                other?.cancel()
-                return@coroutineScope confident
-            }
-            collectSongs(other?.await())
-            best(0.78)?.let { return@coroutineScope it }
-            if (library != null) {
-                val fromLibrary = library.invoke(track).map { it to yandexScore(track, it) }.maxByOrNull { it.second }
-                if (fromLibrary != null && fromLibrary.second >= 0.84) return@coroutineScope fromLibrary.first
-            }
-            // Only spend extra requests on misses. Never accept a result on ISRC alone.
-            fallbackSlots.withPermit {
-                if (isrc != null) collectSongs(filtered(isrc))
-                if (best(0.78) == null) {
-                    collectSongs(lookup {
-                        CatalogBackend.search(alternate, com.mochyy.mochymusic.module.catalog.SearchFilter.FILTER_VIDEO)
-                            .getOrThrow().items.filterIsInstance<SongItem>()
-                    })
+            try {
+                withTimeoutOrNull(8500L) {
+                    for (n in requests.indices) {
+                        merge(results.receive())
+                        if (best(0.84) != null) break
+                    }
                 }
-                if (best(0.78) == null && !answered) {
-                    kotlinx.coroutines.delay(750)
-                    collectSongs(filtered(query))
-                }
+            } finally {
+                workers.forEach { it.cancel() }
+                results.cancel()
             }
-            if (!answered || candidates.isEmpty()) throw CatalogSearchUnavailable()
-            best(0.78)
         }
+        if (candidates.isEmpty()) throw CatalogSearchUnavailable()
+        return best(0.78)
     }
 
     internal fun yandexScore(track: ImportedTrack, song: SongItem): Double {
@@ -187,10 +199,22 @@ class TrackMatcher(
         if (artist.isBlank()) return 0.0
         val names = song.artists.flatMap { listOf(it.name) + splitArtists(it.name) }
             .map { normalizeText(it).removeSuffix(" topic").removeSuffix(" official") }
-        val credited = names.firstOrNull { sameWriting(artist, it) } ?: return 0.0
+        val credit = names.firstOrNull { sameWriting(artist, it) }
+        val seconds = track.durationMs?.takeIf { it > 0 }?.div(1000.0)
+        val length = song.duration?.takeIf { it > 0 }
+        val credited = credit ?: artist
         val expected = normalizeTitle(track.title)
-        val full = normalizeTitle(song.title)
-        val actual = if (sameWriting(expected, full)) full else full.removePrefix("$credited ").trim()
+        val full = normalizeTitle(song.title).removeSuffix(" official audio").removeSuffix(" official video")
+            .removeSuffix(" официальный клип").removeSuffix(" премьера трека")
+        val prefix = splitArtists(track.artist).map(::normalizeText).joinToString(" ")
+        val actual = when {
+            sameWriting(expected, full) -> full
+            full.startsWith("$prefix ") -> full.removePrefix("$prefix ")
+            else -> full.removePrefix("$credited ").removeSuffix(" $credited")
+        }
+        // A label can upload the video. Require explicit credits in the title and close timing.
+        if (credit == null && (actual == full || actual != expected || seconds == null ||
+                length == null || abs(seconds - length) > 3)) return 0.0
         if (expected.filter { it.isDigit() } != actual.filter { it.isDigit() }) return 0.0
         val exact = sameWriting(expected, actual)
         if (expected.isBlank() || (!exact && (expected.length < 5 || similarity(expected, actual) < 0.86))) return 0.0
@@ -198,8 +222,6 @@ class TrackMatcher(
         val src = " ${normalizeText(track.title)} "
         val dst = " ${normalizeText(song.title)} "
         if (words.any { src.contains(" $it ") != dst.contains(" $it ") }) return 0.0
-        val seconds = track.durationMs?.takeIf { it > 0 }?.div(1000.0)
-        val length = song.duration?.takeIf { it > 0 }
         if (seconds != null && length != null && abs(seconds - length) > max(7.0, seconds * 0.04)) return 0.0
         val transliterated = artist.replace(" ", "") != credited.replace(" ", "") ||
             (exact && expected.replace(" ", "") != actual.replace(" ", ""))
@@ -207,7 +229,7 @@ class TrackMatcher(
         // Score the verified artist/title pair, not a second comparison against an uploader suffix.
         val normalized = song.copy(title = if (exact) track.title else actual,
             artists = listOf(com.mochyy.mochymusic.module.catalog.CatalogArtistRef(artist, null)))
-        return score(track, normalized) - if (transliterated) 0.06 else 0.0
+        return score(track, normalized) - (if (transliterated) 0.06 else 0.0) - (if (credit == null) 0.09 else 0.0)
     }
 
     private fun sameWriting(a: String, b: String): Boolean {
@@ -241,7 +263,7 @@ class TrackMatcher(
         return scored.maxByOrNull { it.second }?.takeIf { it.second >= accept }?.first
     }
 
-    private fun searchQuery(track: ImportedTrack): String {
+    internal fun searchQuery(track: ImportedTrack): String {
         val firstArtist = splitArtists(track.artist).firstOrNull().orEmpty()
         return "${cleanTitleForSearch(track.title)} $firstArtist".trim()
     }
@@ -353,7 +375,7 @@ class TrackMatcher(
             RegexOption.IGNORE_CASE,
         )
         private val FEAT_TAIL = Regex("\\s(feat\\.?|ft\\.?|featuring)\\s.*$", RegexOption.IGNORE_CASE)
-        private val ARTIST_SPLIT = Regex("\\s*(,|&|;|/|\\sx\\s|\\sand\\s|\\sfeat\\.?\\s|\\sft\\.?\\s|\\sfeaturing\\s|\\swith\\s)\\s*", RegexOption.IGNORE_CASE)
+        private val ARTIST_SPLIT = Regex("\\s*(,|&|;|\\s/\\s|\\s(?-i:x)\\s|\\sand\\s|\\sfeat\\.?\\s|\\sft\\.?\\s|\\sfeaturing\\s|\\swith\\s)\\s*", RegexOption.IGNORE_CASE)
         private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
         private val MARKS = Regex("\\p{M}+")
 
