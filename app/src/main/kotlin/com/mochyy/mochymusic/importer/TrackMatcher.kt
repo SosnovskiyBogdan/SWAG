@@ -40,7 +40,7 @@ class TrackMatcher(
             nextRequest = System.nanoTime() / 1_000_000L + 140L + cooldown
         }
         return try {
-            call().also { gate.withLock { cooldown = cooldown * 3 / 4 } }
+            (withTimeoutOrNull(4500L) { call() } ?: throw java.io.IOException("Catalog timeout")).also { gate.withLock { cooldown = cooldown * 3 / 4 } }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -132,12 +132,12 @@ class TrackMatcher(
 
     private suspend fun findYandex(track: ImportedTrack, query: String): SongItem? =
         resolveYandex(track, query, CatalogBackend.isAvailable.value, providerSearch) { kind, text ->
-            paced { when (kind) {
+            when (kind) {
                 Lookup.SUMMARY -> CatalogBackend.searchSummary(text).getOrThrow().summaries
                     .flatMap { it.items }.filterIsInstance<SongItem>()
                 else -> CatalogBackend.search(text, if (kind == Lookup.VIDEO) SearchFilter.FILTER_VIDEO else SearchFilter.FILTER_SONG)
                     .getOrThrow().items.filterIsInstance<SongItem>()
-            } }
+            }
         }
 
     internal enum class Lookup { SONG, SUMMARY, VIDEO }
@@ -178,18 +178,26 @@ class TrackMatcher(
             best(0.84)?.let { return it }
         }
         if (online) {
-            merge(lookup { search(Lookup.SONG, query) })
+            val primaryRows = try {
+                paced { search(Lookup.SONG, query) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.message?.contains("429") == true) throw CatalogSearchUnavailable()
+                null
+            }
+            merge(primaryRows)
             best(0.84)?.let { return it }
         }
         // Race only misses, with at most four additional searches per import.
         // Consume results in the parent so cancellation and late responses cannot mutate shared state.
         val requests = mutableListOf<suspend () -> List<SongItem>>()
-        if (online) requests.add { search(Lookup.SUMMARY, alternate) }
+        if (online) requests.add { paced { search(Lookup.SUMMARY, alternate) } }
         if (extra != null) requests.add { extra(alternate) }
         if (online) {
-            requests.add { search(Lookup.VIDEO, alternate) }
-            if (isrc != null) requests.add { search(Lookup.SONG, isrc) }
-            if (!alternate.equals(query, true)) requests.add { search(Lookup.SONG, alternate) }
+            requests.add { paced { search(Lookup.VIDEO, alternate) } }
+            if (isrc != null) requests.add { paced { search(Lookup.SONG, isrc) } }
+            if (!alternate.equals(query, true)) requests.add { paced { search(Lookup.SONG, alternate) } }
         }
         if (requests.isNotEmpty()) coroutineScope {
             val results = kotlinx.coroutines.channels.Channel<List<SongItem>?>(requests.size)

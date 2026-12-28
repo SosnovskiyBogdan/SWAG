@@ -718,6 +718,31 @@ interface DatabaseDao {
     @Query("SELECT * FROM song WHERE id = :songId LIMIT 1")
     fun getSongByIdBlocking(songId: String): Song?
 
+    @Query("""
+        SELECT s.id, s.title, group_concat(a.name, ' ') AS credits
+        FROM song s LEFT JOIN song_artist_map m ON m.songId=s.id LEFT JOIN artist a ON a.id=m.artistId
+        WHERE s.inLibrary IS NOT NULL OR s.isLocal=1 OR s.isDownloaded=1 GROUP BY s.id
+    """)
+    fun librarySearchRows(): Flow<List<LibrarySearchRow>>
+
+    @Transaction
+    @Query("""
+        SELECT s.* FROM song s JOIN (
+            SELECT songId, MAX(timestamp) AS lastTime FROM event GROUP BY songId
+        ) e ON e.songId=s.id
+        WHERE s.inLibrary IS NOT NULL AND e.lastTime < :before AND (:likedOnly=0 OR s.liked=1)
+        ORDER BY s.totalPlayTime DESC LIMIT 60
+    """)
+    suspend fun longUnplayed(before: Long, likedOnly: Boolean): List<Song>
+
+    @Query("""
+        SELECT s.id FROM song s JOIN lyrics l ON l.id=s.id
+        WHERE (s.inLibrary IS NOT NULL OR s.isLocal=1 OR s.isDownloaded=1)
+          AND (instr(l.lyrics,:phrase)>0 OR instr(l.lyrics,:initial)>0 OR instr(l.lyrics,:upper)>0)
+        LIMIT 40
+    """)
+    suspend fun lyricMatches(phrase: String, initial: String, upper: String): List<String>
+
     @Transaction
     @Query("SELECT * FROM song WHERE id IN (:songIds)")
     suspend fun getSongsByIds(songIds: List<String>): List<Song>
@@ -2323,3 +2348,5 @@ data class SyncedPlaylistEntrySnapshot(
 private val TIMESTAMP_NAME_REGEX = Regex("""^\d{1,2}:\d{2}(:\d{2})?$""")
 
 private fun String.looksLikeTimestampName(): Boolean = TIMESTAMP_NAME_REGEX.matches(trim())
+
+data class LibrarySearchRow(val id: String, val title: String, val credits: String?)

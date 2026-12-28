@@ -18,6 +18,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -37,6 +38,31 @@ constructor(
     val query = MutableStateFlow("")
     val filter = MutableStateFlow(LocalFilter.ALL)
 
+    private val index = database.librarySearchRows().map { rows ->
+        rows.map { Triple(it.id, it.title.searchKey(), it.credits.orEmpty().searchKey()) }
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val artists = database.searchArtists("").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private fun artistResults(text: String, limit: Int = Int.MAX_VALUE) = artists.map { rows ->
+        val key = text.searchKey()
+        rows.map { it to it.title.searchKey().searchRank(key) }.filter { it.second < 4 }
+            .sortedBy { it.second }.take(limit).map { it.first }
+    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+
+    private val db = database
+    private fun songResults(text: String, limit: Int = Int.MAX_VALUE) =
+        combine(index, db.searchSongs(text, limit)) { rows, direct ->
+            val key = text.searchKey()
+            val ids = rows.map { (id, title, credits) -> id to minOf(title.searchRank(key), credits.searchRank(key)) }
+                .filter { it.second < 4 }.sortedBy { it.second }.map { it.first }
+            val lyrics = if (key.length >= 6 && ids.size < limit)
+                db.lyricMatches(key, key.replaceFirstChar { it.uppercase() }, key.uppercase()) else emptyList()
+            val ranked = (ids + direct.map { it.id } + lyrics).distinct().take(limit)
+            val existing = direct.associateBy { it.id }
+            val extra = ranked.filterNot { it in existing }.chunked(500).flatMap { db.getSongsByIds(it) }.associateBy { it.id }
+            ranked.mapNotNull { existing[it] ?: extra[it] }
+        }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+
     val result =
         combine(
             query,
@@ -45,26 +71,26 @@ constructor(
         ) { query, filter, hideVideoSongs ->
             Triple(query, filter, hideVideoSongs)
         }.flatMapLatest { (query, filter, hideVideoSongs) ->
-            if (query.isEmpty()) {
+            if (query.isBlank()) {
                 flowOf(LocalSearchResult("", filter, emptyMap()))
             } else {
                 when (filter) {
                     LocalFilter.ALL ->
                         combine(
-                            database.searchSongs(query, PREVIEW_SIZE),
+                            songResults(query, PREVIEW_SIZE),
                             database.searchAlbums(query, PREVIEW_SIZE),
-                            database.searchArtists(query, PREVIEW_SIZE),
+                            artistResults(query, PREVIEW_SIZE),
                             database.searchPlaylists(query, PREVIEW_SIZE),
                         ) { songs, albums, artists, playlists ->
                             val filteredSongs = if (hideVideoSongs) songs.filter { !it.song.isVideo } else songs
                             filteredSongs + albums + artists + playlists
                         }
 
-                    LocalFilter.SONG -> database.searchSongs(query).map { songs ->
+                    LocalFilter.SONG -> songResults(query).map { songs ->
                         if (hideVideoSongs) songs.filter { !it.song.isVideo } else songs
                     }
                     LocalFilter.ALBUM -> database.searchAlbums(query)
-                    LocalFilter.ARTIST -> database.searchArtists(query)
+                    LocalFilter.ARTIST -> artistResults(query)
                     LocalFilter.PLAYLIST -> database.searchPlaylists(query)
                 }.map { list ->
                     LocalSearchResult(

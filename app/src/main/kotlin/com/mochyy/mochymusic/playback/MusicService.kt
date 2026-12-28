@@ -461,6 +461,34 @@ class MusicService :
     }
 
     private lateinit var connectivityManager: ConnectivityManager
+    private val routeObserver = object : ConnectivityManager.NetworkCallback() {
+        private var previous: android.net.Network? = null
+        override fun onAvailable(network: android.net.Network) {
+            val old = previous
+            previous = network
+            if (old != null && old != network) scope.launch {
+                kotlinx.coroutines.delay(1200L)
+                if (::player.isInitialized && player.playWhenReady && connectivityManager.activeNetwork == network)
+                    preloader.refresh()
+            }
+        }
+    }
+
+    private val longPositions by lazy { getSharedPreferences("long_positions", 0) }
+
+    private fun rememberLongPosition(item: MediaItem?, position: Long) {
+        val seconds = item?.metadata?.duration ?: return
+        if (seconds < 900 || item.mediaId.isBlank() || position < 0) return
+        val edit = longPositions.edit()
+        if (position in 30000L..(seconds * 1000L - 30000L)) {
+            val saved = longPositions.all
+            if (saved.size >= 100 && item.mediaId !in saved) {
+                saved.minByOrNull { (it.value as? String)?.substringBefore(':')?.toLongOrNull() ?: 0L }?.let { edit.remove(it.key) }
+            }
+            edit.putString(item.mediaId, "${System.currentTimeMillis()}:$position")
+        } else edit.remove(item.mediaId)
+        edit.apply()
+    }
     lateinit var connectivityObserver: NetworkConnectivityObserver
     val waitingForNetworkConnection = MutableStateFlow(false)
 
@@ -1326,6 +1354,7 @@ class MusicService :
         }
 
         connectivityManager = getSystemService()!!
+        runCatching { connectivityManager.registerDefaultNetworkCallback(routeObserver) }
         connectivityObserver = NetworkConnectivityObserver(this)
 
         audioManager.registerAudioDeviceCallback(audioDeviceCallback, null)
@@ -1909,7 +1938,7 @@ class MusicService :
         // 15 s always, so a 24/192 dac stream keeps it even past the 6 mb cap, then up to 60 s while it fits under the cap so a weak signal doesn't stall the song
         val train = dataStore.get(com.mochyy.mochymusic.constants.TrainBufferKey, false)
         val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
-            .setBufferDurationsMs(if (train) 45000 else 15000, if (train) 150000 else 60000, 1200, if (train) 4500 else 3000)
+            .setBufferDurationsMs(if (train) 45000 else 18000, if (train) 150000 else 65000, 1200, if (train) 4500 else 3000)
             .setTargetBufferBytes((if (train) 12 else 6) * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
@@ -2269,7 +2298,7 @@ class MusicService :
         retryJob = scope.launch {
 
             val travel = dataStore.get(com.mochyy.mochymusic.constants.TrainBufferKey, false)
-            val delayMs = minOf((if (travel) 900L else 3000L) * (1 shl retryCount), if (travel) 8000L else 30000L)
+            val delayMs = minOf((if (travel) 900L else 1800L) * (1 shl retryCount), if (travel) 8000L else 30000L)
             Timber.tag(TAG).d("Waiting ${delayMs}ms before retry attempt ${retryCount + 1}/$MAX_RETRY_COUNT")
             delay(delayMs)
 
@@ -3710,6 +3739,16 @@ class MusicService :
     ) {
         clearStreamFailure()
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && mediaItem != null) learnFlow(mediaItem.mediaId, 2)
+        if (mediaItem != null && (mediaItem.metadata?.duration ?: 0) >= 900 &&
+            reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && !roomGuestMode.value && !promotingCrossmix) {
+            val resume = longPositions.getString(mediaItem.mediaId, null)?.substringAfter(':')?.toLongOrNull()
+            if (resume != null && resume in 30000L..((mediaItem.metadata?.duration ?: 0) * 1000L - 30000L)) {
+                scope.launch {
+                    if (player.currentMediaItem?.mediaId == mediaItem.mediaId && player.currentPosition < 1000L &&
+                        !roomGuestMode.value && !player.isPlayingAd) player.seekTo(resume)
+                }
+            }
+        }
         // A delayed retry must never seek or restart the next item.
         retryJob?.cancel()
         waitingForNetworkConnection.value = false
@@ -3848,6 +3887,7 @@ class MusicService :
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (!playWhenReady) rememberLongPosition(player.currentMediaItem, player.currentPosition)
 
         if (playWhenReady && castConnectionHandler?.isCasting?.value == true) {
             player.pause()
@@ -5476,6 +5516,8 @@ class MusicService :
     }
 
     override fun onDestroy() {
+        if (::connectivityManager.isInitialized) runCatching { connectivityManager.unregisterNetworkCallback(routeObserver) }
+        if (::player.isInitialized) runCatching { rememberLongPosition(player.currentMediaItem, player.currentPosition) }
         isRunning = false
         runCatching {
             dagger.hilt.android.EntryPointAccessors
@@ -5790,6 +5832,8 @@ class MusicService :
         newPosition: Player.PositionInfo,
         reason: Int
     ) {
+        if (oldPosition.mediaItem?.mediaId != newPosition.mediaItem?.mediaId)
+            rememberLongPosition(oldPosition.mediaItem, oldPosition.positionMs)
         if (reason == Player.DISCONTINUITY_REASON_SEEK) {
             val old = oldPosition.mediaItem
             if (old != null && oldPosition.mediaItemIndex != newPosition.mediaItemIndex &&

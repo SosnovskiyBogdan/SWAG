@@ -2,6 +2,11 @@ package com.mochyy.mochymusic.ui.screens
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
+import com.mochyy.mochymusic.models.toMediaMetadata
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -47,6 +52,9 @@ internal fun FlowWheel(
     var used by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
     val cover by com.mochyy.mochymusic.ui.theme.rememberCoverThemeColor(current?.thumbnailUrl)
     val palette = remember(cover) { cover?.let { com.mochyy.mochymusic.ui.theme.ArtworkPalette.from(it) } }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    fun tap() = haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+    val surface by androidx.compose.animation.animateColorAsState(palette?.surface ?: Color(0xFF2C101C), tween(520), label = "flow-surface")
     val lime = Color(0xFFFF5367)
     val cloud by androidx.compose.animation.animateColorAsState(palette?.accent ?: Color(0xFFFFA18F), tween(520), label = "swag-art")
     val prefs = remember { context.getSharedPreferences("swag_home",0) }
@@ -104,7 +112,7 @@ internal fun FlowWheel(
 
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-            .clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(palette?.surface ?: Color(0xFF2C101C),Color(0xFF101114)))).padding(16.dp),
+            .clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(surface,Color(0xFF101114)))).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -120,13 +128,25 @@ internal fun FlowWheel(
         }
         val path = remember { Path() }
         val pause = active && playing
+        val bands = remember { FloatArray(9) }
+        val pulse = remember { mutableFloatStateOf(0f) }
+        LaunchedEffect(pause, compact, player) {
+            pulse.floatValue = 0f
+            while (pause && !compact) {
+                val engine = player.player
+                val available = player.service.spectrumOf(engine)?.read(engine.currentPosition, bands) == true
+                val bass = if (available) ((bands[0] + bands[1] + bands[2]) / 3f).coerceIn(0f, 1f) else 0f
+                pulse.floatValue += (bass - pulse.floatValue) * .38f
+                kotlinx.coroutines.delay(50L)
+            }
+        }
         val phase = if (pause) rememberInfiniteTransition(label = "flow").animateFloat(
             initialValue = 0f, targetValue = 6.2831855f,
             animationSpec = infiniteRepeatable(tween(11000, easing = LinearEasing)), label = "orbit")
         else remember { mutableFloatStateOf(0f) }
         Box(Modifier.size(diameter).clip(CircleShape).clickable(
             role = Role.Button, onClickLabel = if (pause) "Пауза" else "Запустить FLOW",
-        ) { if (active) player.togglePlayPause() else start() }, contentAlignment = Alignment.Center) {
+        ) { tap(); if (active) player.togglePlayPause() else start() }, contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val r = size.minDimension / 2f
                 val t = phase.value
@@ -145,7 +165,7 @@ internal fun FlowWheel(
                     val cv = cos(v)
                     for (i in 0..120) {
                         val radius = r * (0.65f + layer * 0.025f +
-                            (if (pause) 0.088f else 0.05f) * (sin4[i]*cu + cos4[i]*su) +
+                            (if (pause) 0.078f + 0.024f * pulse.floatValue else 0.05f) * (sin4[i]*cu + cos4[i]*su) +
                             0.044f*(cos7[i]*cv - sin7[i]*sv))
                         val x = center.x + radius*(cos1[i]*ct - sin1[i]*st)
                         val y = center.y + radius*(sin1[i]*ct + cos1[i]*st)
@@ -155,9 +175,9 @@ internal fun FlowWheel(
                     drawPath(path, brush,
                         alpha = 1f-layer*0.082f, style = stroke)
                 }
-                drawCircle(lime, r*0.43f)
+                drawCircle(lime, r * (0.43f + 0.045f * pulse.floatValue))
                 if (pause) {
-                    for (sign in listOf(-1,1)) drawLine(Color.Black,center+Offset(sign*r*0.07f,-r*0.12f),
+                    for (sign in -1..1 step 2) drawLine(Color.Black,center+Offset(sign*r*0.07f,-r*0.12f),
                         center+Offset(sign*r*0.07f,r*0.12f),r*0.064f,StrokeCap.Round)
                 } else drawPath(Path().apply {
                     moveTo(center.x-r*0.09f,center.y-r*0.16f)
@@ -173,8 +193,39 @@ internal fun FlowWheel(
             listOf("Баланс","Новое","Любимое").forEachIndexed { index, text ->
                 Text(text, fontSize = 13.sp, maxLines = 1, color = if (mode == index) Color.Black else Color.White,
                     modifier = Modifier.clip(CircleShape).background(if (mode == index) lime else Color(0xFF28292F))
-                        .clickable(role = Role.Button) { if (mode != index) { mode = index; if (active && playing) start() } }
+                        .clickable(role = Role.Button) { if (mode != index) { tap(); mode = index; if (active && playing) start() } }
                         .padding(horizontal = 12.dp, vertical = 11.dp))
+            }
+        }
+        val db = com.mochyy.mochymusic.LocalDatabase.current
+        val scope = rememberCoroutineScope()
+        var busy by remember { mutableStateOf(false) }
+        Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("На повторе", "Давно не слушал", "Забытые любимые", "Открытия пятницы").forEachIndexed { index, name ->
+                Text(name, color = Color.White, fontSize = 13.sp, modifier = Modifier.clip(CircleShape)
+                    .background(Color.Black.copy(alpha = .38f)).clickable(enabled = !busy, role = Role.Button) {
+                        tap()
+                        busy = true
+                        scope.launch {
+                            try {
+                                val cutoff = System.currentTimeMillis() - 30L * 86400000
+                                val songs = when (index) {
+                                    0 -> db.mostPlayedSongs(fromTimeStamp = cutoff, limit = 50).first().map { it.toMediaMetadata() }
+                                    1, 2 -> db.longUnplayed(cutoff, index == 2).map { it.toMediaMetadata() }
+                                    else -> {
+                                        val friday = java.time.LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.FRIDAY))
+                                        val known = (history + favorites).mapTo(hashSetOf()) { it.id }
+                                        discovery.filterNot { it.id in known }.sortedBy { it.id }.shuffled(kotlin.random.Random(friday.toEpochDay()))
+                                    }
+                                }
+                                val items = songs.distinctBy { it.id }.filter {
+                                    !RecommendationFilter.unwanted(it.toMediaItem()) && (!AiMusicFilter.isOn || !AiMusicFilter.looksAi(it))
+                                }.map { it.toMediaItem() }
+                                if (items.isEmpty()) android.widget.Toast.makeText(context, "Для этой подборки пока мало данных", android.widget.Toast.LENGTH_SHORT).show()
+                                else player.playQueue(ListQueue(title = name, items = items))
+                            } finally { busy = false }
+                        }
+                    }.padding(horizontal = 14.dp, vertical = 12.dp))
             }
         }
     }

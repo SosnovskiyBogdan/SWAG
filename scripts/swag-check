@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Local ARM64 smoke build, installed alongside the regular player as .fast.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+./gradlew --build-cache :app:testArm64FossDebugUnitTest \
+  --tests '*.Yandex*Test' --tests '*.FlowOrderTest' --tests '*.SearchTextTest' --tests '*.ApkTransferTest' \
+  :app:assembleArm64FossFast

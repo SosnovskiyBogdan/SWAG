@@ -27,6 +27,9 @@ import com.mochyy.mochymusic.module.IntegrationSearchResult
 import com.mochyy.mochymusic.module.IntegrationTrack
 import com.mochyy.mochymusic.module.ServiceIds
 import com.mochyy.mochymusic.module.catalog.SearchSummaryPage
+import com.mochyy.mochymusic.module.catalog.SearchSummary
+import com.mochyy.mochymusic.module.catalog.ArtistItem
+import com.mochyy.mochymusic.module.catalog.SearchFilter
 import com.mochyy.mochymusic.module.catalog.filterExplicit
 import com.mochyy.mochymusic.module.catalog.filterVideoSongs
 import com.mochyy.mochymusic.module.catalog.filterYoutubeShorts
@@ -171,6 +174,21 @@ constructor(
                         it.filterExplicit(
                             hideExplicit,
                         ).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts).withoutRepeats()
+                    val page = summaryPage ?: return@onSuccess
+                    val key = query.searchKey()
+                    if (key.length in 3..40 && key.any { c -> c in 'а'..'я' } &&
+                        page.summaries.none { group -> group.items.any { row -> row is ArtistItem && row.title.searchKey() == key } }) {
+                        val found = CatalogBackend.search(query.trim().uppercase(), SearchFilter.FILTER_ARTIST)
+                            .getOrNull()?.items.orEmpty().filterIsInstance<ArtistItem>()
+                            .filter { artist -> artist.title.searchKey() == key }.distinctBy { artist -> artist.id }
+                        currentCoroutineContext().ensureActive()
+                        if (found.isNotEmpty()) {
+                            val ids = found.map { artist -> artist.id }.toSet()
+                            summaryPage = page.copy(summaries = listOf(SearchSummary("Исполнители", found)) +
+                                page.summaries.map { group -> group.copy(items = group.items.filterNot { row -> row.id in ids }) }
+                                    .filter { group -> group.items.isNotEmpty() })
+                        }
+                    }
                 }.onFailure {
                     summaryFailed = true
                     reportException(it)

@@ -282,7 +282,16 @@ class Preloader(
                 song != next -> minOf(10, amount.seconds)
                 else -> amountNow().seconds
             }
-            val result = if (host.isOnPhone(song.id)) NextPreload.OnPhone else saveStart(song, seconds, askModules)
+            var result: NextPreload = if (host.isOnPhone(song.id)) NextPreload.OnPhone else saveStart(song, seconds, askModules)
+            val first = result as? NextPreload.Ready
+            if (song == next && !lean && first?.youTube == Fetch.Failed && (first.module == null || first.module == Fetch.Failed)) {
+                delay(2500L)
+                host.awaitPlaying()
+                if (!OfflineMode.isOn && !NetworkBudget.limited(connectivity) && !DataSaver.isActive(context) &&
+                    pausedByBattery() == null && !host.isOnPhone(song.id)) {
+                    result = saveStart(song, minOf(seconds, amountNow().seconds), askModules)
+                }
+            }
             if (song.id == next?.id) show(result)
         }
 

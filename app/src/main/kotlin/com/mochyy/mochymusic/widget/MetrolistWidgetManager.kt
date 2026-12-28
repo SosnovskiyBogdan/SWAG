@@ -96,6 +96,8 @@ class MochyWidgetManager @Inject constructor(
         shuffleEnabled: Boolean = false,
     ) = withContext(Dispatchers.Default) {
         updating.withLock {
+            if (progressOnly && progressSecond == currentPosition / 1000L && currentLyric == lyricNow &&
+                nextLyric == lyricNext && cachedArtworkUri == artworkUri) return@withLock
             drawWidgets(title, artist, artworkUri, isPlaying, isLiked, duration, currentPosition, currentLyric, nextLyric, progressOnly, repeatMode, shuffleEnabled)
         }
     }

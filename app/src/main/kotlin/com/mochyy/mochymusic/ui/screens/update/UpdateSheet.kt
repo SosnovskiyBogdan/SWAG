@@ -295,6 +295,17 @@ private fun ColumnScope.UpdateSheetContent(
                         )
                     }
                 }
+                ActionRow(
+                    icon = R.drawable.history,
+                    label = "Скопировать диагностику",
+                    hint = "Версия SWAG, Android, канал и статус проверки. Без отправки.",
+                    onClick = {
+                        val report = "SWAG ${com.mochyy.mochymusic.BuildConfig.VERSION_NAME} · Android ${android.os.Build.VERSION.SDK_INT} · $channel · ${state.javaClass.simpleName}"
+                        val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("SWAG", report))
+                        android.widget.Toast.makeText(context, "Диагностика скопирована", android.widget.Toast.LENGTH_SHORT).show()
+                    },
+                )
                 if (channel == UpdateChannel.Release) {
                     ActionRow(
                         icon = R.drawable.bedtime,

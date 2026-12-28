@@ -78,9 +78,14 @@ internal class ImportSteps(
     }
 
     /** a matcher for one run: it uses the versions the user picked and notes what it finds */
-    fun newMatcher() = TrackMatcher(ImportMatches.get(context), source, providerSearch = ::providerSongs) { track ->
+    fun newMatcher(libraryIds: Map<String, List<String>>? = null) = TrackMatcher(ImportMatches.get(context), source, providerSearch = ::providerSongs) { track ->
         // Reuse online IDs already in the library. Local-only IDs cannot be mirrored to YouTube.
-        database.searchSongs(track.title.substringBefore(" (").trim(), 20).first()
+        val title = track.title.substringBefore(" (").trim()
+        val rows = if (libraryIds == null) database.searchSongs(title, 20).first() else {
+            val ids = libraryIds[title.lowercase().replace('ё', 'е')].orEmpty()
+            if (ids.isEmpty()) emptyList() else database.getSongsByIds(ids.take(20))
+        }
+        rows
             .filterNot { it.song.isLocal }.map { row ->
                 SongItem(id = row.song.id, title = row.song.title,
                     artists = row.artists.map { com.mochyy.mochymusic.module.catalog.CatalogArtistRef(it.name, it.id) },
@@ -89,7 +94,12 @@ internal class ImportSteps(
     }
 
     suspend fun runImport(parsed: ParsedImport, options: ImportOptions) {
-        val matcher = newMatcher()
+        // Snapshot once. Avoid a LIKE scan with a correlated artist subquery for every row.
+        val libraryIds = if (source == ImportSource.YANDEX_MUSIC && parsed.totalSongs >= 100)
+            database.librarySearchRows().first().groupBy(
+                { it.title.substringBefore(" (").trim().lowercase().replace('ё', 'е') }, { it.id }
+            ) else null
+        val matcher = newMatcher(libraryIds)
         val signedIn = context.isUserLoggedIn()
         val keepOffYouTube = context.dataStore.get(YtExcludeImportsKey, false)
         val mirror = options.mirrorToYouTube && signedIn && !keepOffYouTube
@@ -222,7 +232,7 @@ internal class ImportSteps(
                     insert(item.toMediaMetadata())
                     insert(PlaylistSongMap(songId = item.id, playlistId = playlist.id, position = position++))
                 }
-                fileIntoLibrary(batch.map { it.item.id })
+                fileIntoLibrary(batch.map { it.item.id }, metadata = batch.associate { it.item.id to it.item })
             }
             if (position == batch.size) progress.update { it.copy(playlistsCreated = it.playlistsCreated + 1) }
         }
@@ -279,7 +289,7 @@ internal class ImportSteps(
                         added += item.id
                     }
                 }
-                if (intoLibrary) fileIntoLibrary(ids)
+                if (intoLibrary) fileIntoLibrary(ids, metadata = batch.associate { it.item.id to it.item })
             }
         }
 
@@ -310,7 +320,7 @@ internal class ImportSteps(
     }
 
     /** files imported songs into the library (it only lists inLibrary songs) and tags them with source for the imported from cards and the youtube sync, local only, see mirrorToYouTube for youtube */
-    suspend fun fileIntoLibrary(songIds: List<String>, addedAt: Map<String, LocalDateTime> = emptyMap()) {
+    suspend fun fileIntoLibrary(songIds: List<String>, addedAt: Map<String, LocalDateTime> = emptyMap(), metadata: Map<String, SongItem> = emptyMap()) {
         if (songIds.isEmpty()) return
         val now = LocalDateTime.now()
         val from = source.key
@@ -322,7 +332,13 @@ internal class ImportSteps(
                 val id = song.id
                 val adding = song.inLibrary == null
                 // imported on purpose, so its album shows in Albums even when a like put it in first
-                if (adding || song.addedByLike) update(song.copy(inLibrary = song.inLibrary ?: addedAt[id] ?: now, addedByLike = false))
+                val missing = song.title.isBlank() || song.thumbnailUrl.isNullOrBlank()
+                val verified = if (missing) metadata[id] else null
+                if (adding || song.addedByLike || verified != null) update(song.copy(
+                    inLibrary = song.inLibrary ?: addedAt[id] ?: now, addedByLike = false,
+                    title = song.title.ifBlank { verified?.title ?: song.title },
+                    thumbnailUrl = song.thumbnailUrl?.takeIf { it.isNotBlank() } ?: verified?.thumbnail,
+                ))
                 insert(ImportedSong(songId = id, source = from, importedAt = now))
                 // the first step to touch a song records it; a later one finds it already in
                 if (session != null) insert(ImportSessionSong(session, id, addedToLibrary = adding, liked = false))
@@ -364,66 +380,75 @@ internal class ImportSteps(
         val resumeAt = java.util.concurrent.atomic.AtomicLong()
         val circuit = kotlinx.coroutines.sync.Mutex()
         // Keep searches in flight while earlier rows commit in source order.
-        tracks.chunked(120).forEach { batch ->
-            val failedBefore = failures.get()
-            batch.map { track ->
-                async(kotlinx.coroutines.Dispatchers.IO) {
-                    semaphore.withPermit {
-                        val item = try {
-                            if (yandex) {
-                                circuit.lock()
-                                try {
-                                    val pause = resumeAt.get() - android.os.SystemClock.elapsedRealtime()
-                                    if (pause > 0) {
-                                        progress.update { it.copy(currentLabel = "Каталог не отвечает · повтор через ${pause / 1000 + 1} с") }
-                                        delay(pause)
-                                    }
-                                } finally { circuit.unlock() }
+        val partSize = if (yandex) 350 else 120
+        val parts = tracks.chunked(partSize)
+        parts.forEachIndexed { index, part ->
+            val prefix = if (yandex && parts.size > 1) "Часть ${index + 1}/${parts.size} · " else ""
+            if (yandex && index > 0) {
+                progress.update { it.copy(currentLabel = prefix + "Пауза перед поиском") }
+                delay(4500L)
+            }
+            part.chunked(120).forEach { batch ->
+                val failedBefore = failures.get()
+                batch.map { track ->
+                    async(kotlinx.coroutines.Dispatchers.IO) {
+                        semaphore.withPermit {
+                            val item = try {
+                                if (yandex) {
+                                    circuit.lock()
+                                    try {
+                                        val pause = resumeAt.get() - android.os.SystemClock.elapsedRealtime()
+                                        if (pause > 0) {
+                                            progress.update { it.copy(currentLabel = "Каталог не отвечает · повтор через ${pause / 1000 + 1} с") }
+                                            delay(pause)
+                                        }
+                                    } finally { circuit.unlock() }
+                                }
+                                matcher.match(track).also {
+                                    streak.set(0)
+                                    if (it == null) rejected.incrementAndGet()
+                                }
+                            } catch (e: CatalogSearchUnavailable) {
+                                failures.incrementAndGet()
+                                if (yandex && streak.incrementAndGet() >= 10) {
+                                    resumeAt.set(android.os.SystemClock.elapsedRealtime() + 20000L)
+                                    streak.set(0)
+                                }
+                                null
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                errors.incrementAndGet()
+                                Timber.w("Import lookup failed (%s)", e.javaClass.simpleName)
+                                null
                             }
-                            matcher.match(track).also {
-                                streak.set(0)
-                                if (it == null) rejected.incrementAndGet()
-                            }
-                        } catch (e: CatalogSearchUnavailable) {
-                            failures.incrementAndGet()
-                            if (yandex && streak.incrementAndGet() >= 10) {
-                                resumeAt.set(android.os.SystemClock.elapsedRealtime() + 20000L)
-                                streak.set(0)
-                            }
-                            null
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            errors.incrementAndGet()
-                            Timber.w("Import lookup failed (%s)", e.javaClass.simpleName)
-                            null
-                        }
-                        progress.update { p ->
-                            p.copy(
-                                processedTracks = p.processedTracks + 1,
+                            progress.update { p ->
+                                p.copy(
+                                    processedTracks = p.processedTracks + 1,
 
-                                currentLabel = "$label - ${track.title}",
-                                unmatched = if (item == null) p.unmatched + UnmatchedTrack(track, playlistName) else p.unmatched,
-                            )
+                                    currentLabel = "$prefix$label - ${track.title}",
+                                    unmatched = if (item == null) p.unmatched + UnmatchedTrack(track, playlistName) else p.unmatched,
+                                )
+                            }
+                            item?.let { Matched(track, it) }
                         }
-                        item?.let { Matched(track, it) }
+                    }
+                }.chunked(24).forEach { pending ->
+                    val rows = pending.awaitAll().filterNotNull()
+                    val unique = rows.filter { saved.add(it.item.id) }
+                    if (unique.isNotEmpty()) save(unique)
+                    progress.update { it.copy(matchedTracks = it.matchedTracks + rows.size) }
+                    if (yandex && pending.size == 24 && rows.isEmpty() && failures.get() - failedBefore >= 20) {
+                        matcher.flush()
+                        progress.update { it.copy(unavailable = it.unavailable + failures.get(), rejected = it.rejected + rejected.get(),
+                            exceptions = it.exceptions + errors.get()) }
+                        throw ImportBackoff()
                     }
                 }
-            }.chunked(24).forEach { pending ->
-                val rows = pending.awaitAll().filterNotNull()
-                val unique = rows.filter { saved.add(it.item.id) }
-                if (unique.isNotEmpty()) save(unique)
-                progress.update { it.copy(matchedTracks = it.matchedTracks + rows.size) }
-                if (yandex && pending.size == 24 && rows.isEmpty() && failures.get() - failedBefore >= 20) {
-                    matcher.flush()
-                    progress.update { it.copy(unavailable = it.unavailable + failures.get(), rejected = it.rejected + rejected.get(),
-                        exceptions = it.exceptions + errors.get()) }
+                matcher.flush()
+                if (yandex && batch.size >= 24 && (failures.get() - failedBefore) * 5 >= batch.size * 4)
                     throw ImportBackoff()
-                }
             }
-            matcher.flush()
-            if (yandex && batch.size >= 24 && (failures.get() - failedBefore) * 5 >= batch.size * 4)
-                throw ImportBackoff()
         }
         progress.update { it.copy(unavailable = it.unavailable + failures.get(), rejected = it.rejected + rejected.get(),
             exceptions = it.exceptions + errors.get()) }
