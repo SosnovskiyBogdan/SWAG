@@ -1,40 +1,20 @@
-name: Sign local SWAG 10.5.8
+name: Return signed SWAG 10.5.8 to draft
 on: workflow_dispatch
 permissions:
-  contents: read
+  actions: read
+  contents: write
 jobs:
-  sign:
+  transfer:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
-      - name: Check pinned local APK from temporary branch
-        env:
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52201685131
+          name: SWAG-signed
+      - env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          set -euo pipefail
-          curl -fsSL --retry 4 --retry-all-errors "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/0ee47335fc60f30e9e3be62b2ba53df0daf2305c/unsigned.apk" -o unsigned.apk
-          echo '84032ddbeaab726bbb760f6e6c01d9cd314f082549e258be2f08957683b2b89e  unsigned.apk' | sha256sum -c -
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          "$tools/aapt" dump badging unsigned.apk > info
-          grep -F "package: name='com.bogdash.swag' versionCode='95' versionName='10.5.8 build#1335'" info
-          "$tools/zipalign" -P 16 -f 4 unsigned.apk aligned.apk
-      - name: Sign and verify
-        env:
-          KEY_B64: ${{ secrets.SWAG_KEYSTORE_BASE64 }}
-          KEY_PASS: ${{ secrets.SWAG_KEYSTORE_PASSWORD }}
-        run: |
-          set -euo pipefail
-          umask 077
-          key="$RUNNER_TEMP/swag.p12"
-          trap 'unlink "$key"' EXIT
-          printf '%s' "$KEY_B64" | base64 -d > "$key"
-          unset KEY_B64
-          tools="$ANDROID_HOME/build-tools/35.0.0"
-          "$tools/apksigner" sign --ks "$key" --ks-pass env:KEY_PASS --out SWAG-10.5.8.apk aligned.apk
-          unset KEY_PASS
-          "$tools/apksigner" verify --print-certs SWAG-10.5.8.apk | grep -Fx 'Signer #1 certificate SHA-256 digest: d8d7ea8f137c92b3c3942c9c33a740b84a47686dddac52432318a0e65c337b39'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: SWAG-signed
-          path: SWAG-10.5.8.apk
-          retention-days: 1
+          set -eu
+          gh release create signing-52201685131 SWAG-10.5.8.apk --draft --title "Signing output 10.5.8" --notes "Temporary transfer" -R "$GITHUB_REPOSITORY"
