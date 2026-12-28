@@ -47,3 +47,28 @@ internal class MusicNeedle(text: String) {
         return direct
     }
 }
+
+/** Additional queries only for a weak result. Never replace the user's original input. */
+internal fun String.artistAlternatives(): List<String> {
+    val key = searchKey()
+    if (key.length !in 3..40) return emptyList()
+    val result = linkedSetOf<String>()
+    if (key.all { it in 'a'..'z' || it == ' ' }) {
+        val reverse = letters.entries.filter { it.value.isNotEmpty() }.sortedByDescending { it.value.length }
+        result += buildString {
+            var i = 0
+            while (i < key.length) {
+                val token = reverse.firstOrNull { key.startsWith(it.value, i) }
+                if (token == null) append(key[i++]) else {
+                    append(if (token.value == "e" && (i == 0 || key[i-1] == ' ')) 'э' else token.key)
+                    i += token.value.length
+                }
+            }
+        }
+    }
+    if (key.matches(Regex("[0-9]+ [0-9]+"))) result += key.replace(' ', '/')
+    if (key.any { it in 'а'..'я' }) result += key.foldMusic()
+    result += key.correctBoard()
+    result += key.replace(Regex("""(.)\1+"""), "$1")
+    return result.filter { it.isNotBlank() && it != key }.take(3)
+}

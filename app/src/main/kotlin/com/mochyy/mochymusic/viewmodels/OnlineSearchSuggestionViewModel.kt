@@ -36,6 +36,10 @@ import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -50,10 +54,36 @@ constructor(
     @ApplicationContext val context: Context,
     database: MusicDatabase,
 ) : ViewModel() {
+    private data class Credit(val id: String, val title: String, val artist: String) {
+        val titleKey = title.foldMusic()
+        val artistKey = artist.foldMusic()
+    }
+    private val localIndex = database.librarySearchRows().map { rows ->
+        rows.map { Credit(it.id, it.title.searchKey(), it.credits.orEmpty().searchKey()) }
+    }.flowOn(Dispatchers.Default).shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay=1)
+
     val query = MutableStateFlow("")
     // cancel history and network work when the last search panel closes
     val viewState = query
         .flatMapLatest { query ->
+            flow<SearchSuggestionViewState> {
+            val local = if (query.trim().length in 3..64 && !query.contains("://") && !query.startsWith("@")) {
+                delay(85)
+                val needle = MusicNeedle(query)
+                val rows = kotlinx.coroutines.withTimeoutOrNull(250L) { localIndex.first() }.orEmpty()
+                val grouped = Array(4) { mutableListOf<String>() }
+                for (row in rows) {
+                    val rank = minOf(needle.rank(row.title,row.titleKey), needle.rank(row.artist,row.artistKey))
+                    if (rank < 4 && grouped[rank].size < OfflinePreviewSize) grouped[rank].add(row.id)
+                }
+                val ids = grouped.flatMap { it }.take(OfflinePreviewSize)
+                val byId = if (ids.isEmpty()) emptyMap() else database.getSongsByIds(ids).associateBy { it.id }
+                ids.mapNotNull { byId[it] }.map { row ->
+                    SongItem(id=row.id,title=row.title,thumbnail=row.thumbnailUrl.orEmpty(),explicit=row.song.explicit,
+                        artists=row.artists.map { com.mochyy.mochymusic.module.catalog.CatalogArtistRef(it.name,it.id) })
+                }.filterExplicit(context.dataStore.get(HideExplicitKey,false))
+            } else emptyList()
+            if (local.isNotEmpty()) emit(SearchSuggestionViewState(topMatches=local.take(3),forQuery=query))
             val matches = if (query.isEmpty()) channelFlow {
                 // show history right away and give home a chance to finish before asking for its feed again
                 if (UserRecommendationsCache.songs.value.isEmpty() &&
@@ -151,7 +181,7 @@ constructor(
                         )
                     }
                 } else {
-                    delay(120)
+                    if (query.length < 3) delay(120)
                     val parsedUrl = MediaUrlParser.parse(query)
                     val parsedItem = if (parsedUrl != null) fetchParsedUrlItem(parsedUrl) else null
 
@@ -206,7 +236,16 @@ constructor(
                         }
                 }
             }
-            matches.map { it.copy(forQuery = query) }
+            emitAll(matches.map { state ->
+                if (local.isEmpty() || state.isFromLink) state.copy(forQuery=query)
+                else {
+                    val top = (state.topMatches + local).distinctBy { it.id }.take(3)
+                    val ids = top.mapTo(hashSetOf()) { it.id }
+                    state.copy(forQuery=query, topMatches=top, items=state.items.filterNot { it.id in ids },
+                        recommendedSongs=state.recommendedSongs.filterNot { it.id in ids })
+                }
+            })
+            }
         }
         .flowOn(Dispatchers.IO)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), SearchSuggestionViewState())

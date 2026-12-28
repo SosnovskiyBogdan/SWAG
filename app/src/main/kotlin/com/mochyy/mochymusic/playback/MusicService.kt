@@ -515,6 +515,8 @@ class MusicService :
     private lateinit var ipVersion: IpVersion
 
     private var currentQueue: Queue = EmptyQueue
+    internal val flowSession get() = (currentQueue as? YouTubeQueue)?.session
+    internal val personalFlow get() = flowSession != null || (currentQueue as? ListQueue)?.personalFlow == true
     var queueTitle: String? = null
 
     // Bumped whenever the queue is replaced, so in-flight loads for an old queue don't append to the new one.
@@ -3243,7 +3245,7 @@ class MusicService :
         }
         currentQueue = moreFrom
         radioByChoice = true
-        queueTitle = "FLOW"
+        queueTitle = "Волна по треку"
         showBanner(getString(R.string.radio_started, title))
         if (CatalogBackend.queueMoodsEnabled.value && radioQueue.lastQueueChips.isNotEmpty()) {
             queueMoodSeedId = currentMediaId
@@ -3549,22 +3551,17 @@ class MusicService :
     fun setLiked(liked: Boolean) = writeLike(liked)
 
     private fun writeLike(desired: Boolean?) {
-        val target = player.currentMetadata ?: currentMediaMetadata.value?.takeIf {
-            it.id == player.currentMediaItem?.mediaId
-        } ?: return
+        val id = player.currentMediaItem?.mediaId ?: return
+        val snapshot = player.currentMetadata?.takeIf { it.id == id } ?: currentMediaMetadata.value?.takeIf { it.id == id }
         scope.launch {
             likeWrites.withLock {
-                var changed: com.mochyy.mochymusic.db.entities.SongEntity? = null
-                try {
-                    database.withTransaction {
-                        insert(target.copy(liked = false, likedDate = null))
-                        val row = checkNotNull(getSongById(target.id)).song
-                        if (row.liked != com.mochyy.mochymusic.requestedLike(row.liked, desired)) {
-                            val next = row.toggleLike()
-                            update(next)
-                            changed = next
-                        }
-                    }
+                val target = snapshot ?: database.getSongById(id)?.toMediaMetadata()
+                if (target == null) {
+                    android.widget.Toast.makeText(this@MusicService, "Данные трека ещё загружаются. Повтори лайк", android.widget.Toast.LENGTH_SHORT).show()
+                    return@withLock
+                }
+                val song = try {
+                    database.saveLike(target, desired)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -3572,7 +3569,7 @@ class MusicService :
                     android.widget.Toast.makeText(this@MusicService, "Не удалось сохранить отметку", android.widget.Toast.LENGTH_SHORT).show()
                     return@withLock
                 }
-                val song = changed ?: return@withLock
+                if (song == null) return@withLock
                 if (player.currentMediaItem?.mediaId == target.id) {
                     currentMediaMetadata.value = (player.currentMetadata ?: target).copy(
                         liked = song.liked, likedDate = song.likedDate, inLibrary = song.inLibrary)
@@ -3756,6 +3753,14 @@ class MusicService :
         reason: Int,
     ) {
         clearStreamFailure()
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && !promotingCrossmix && !roomGuestMode.value) {
+            flowSession?.let { session ->
+                scope.launch {
+                    kotlinx.coroutines.yield()
+                    if (session === flowSession && player.currentMediaItem?.mediaId == mediaItem?.mediaId) session.refresh(player)
+                }
+            }
+        }
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && mediaItem != null) learnFlow(mediaItem.mediaId, 2)
         if (mediaItem != null && (mediaItem.metadata?.duration ?: 0) >= 900 &&
             reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && !roomGuestMode.value && !promotingCrossmix) {

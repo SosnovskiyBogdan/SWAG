@@ -4,6 +4,16 @@ import android.content.Context
 
 /** Bounded, local-only history. Read and update on IO. */
 internal object FlowTaste {
+    @Volatile var excluded = emptySet<String>()
+        private set
+    fun blocked(names: List<String>) = names.any { it.trim().lowercase() in excluded }
+    @Synchronized fun exclude(context: Context, artist: String, hide: Boolean) {
+        val key = artist.trim().lowercase()
+        if (key.isBlank()) return
+        excluded = if (hide) excluded + key else excluded - key
+        context.getSharedPreferences("flow_rules", 0).edit().putStringSet("hidden", excluded).apply()
+    }
+    fun profile() = artists.keys.map { it to artistWeight(it) }.sortedByDescending { it.second }.take(8)
     @Volatile var paused = false
     @Volatile private var stamps = emptyMap<String, Long>()
     @Volatile private var weights = emptyMap<String, Int>()
@@ -45,6 +55,7 @@ internal object FlowTaste {
     }
     private fun Int.signum() = compareTo(0)
     @Synchronized fun load(context: Context) {
+        excluded = context.getSharedPreferences("flow_rules", 0).getStringSet("hidden", emptySet()).orEmpty().toSet()
         artists = context.getSharedPreferences("flow_artists", 0).all.mapValues { it.value as Long }
         val rows = context.getSharedPreferences("flow_taste", 0).all
         stamps = rows.mapValues { (it.value as? Long ?: 0L) / 32 }

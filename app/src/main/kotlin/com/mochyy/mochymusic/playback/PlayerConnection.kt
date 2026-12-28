@@ -925,14 +925,8 @@ class PlayerConnection(
     private fun likeSteered(steer: RemoteControl, desired: Boolean? = null) {
         val song = mediaMetadata.value ?: return
         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            var liked = true
-            database.withTransaction {
-                insert(song.copy(liked = false, likedDate = null))
-                val stored = checkNotNull(getSongById(song.id)).song
-                liked = com.mochyy.mochymusic.requestedLike(stored.liked, desired)
-                if (stored.liked != liked) update(stored.toggleLike())
-            }
-            steer.like(liked)
+            val stored = database.saveLike(song, desired)
+            steer.like(stored?.liked ?: desired ?: return@launch)
         }
     }
 

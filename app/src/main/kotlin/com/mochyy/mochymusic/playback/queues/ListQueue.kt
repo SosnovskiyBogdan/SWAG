@@ -19,6 +19,7 @@ class ListQueue(
 ) : Queue {
     override val preloadItem: MediaMetadata? = null
 
+    internal var personalFlow = false
     override val firstSongId: String? get() = items.getOrNull(startIndex)?.mediaId
 
     override suspend fun getInitialStatus() = Queue.Status(title, items, startIndex, position)

@@ -5,6 +5,8 @@ internal class FlowOrder(
     private val recent: Set<String> = emptySet(),
     private val preferred: Set<String> = emptySet(),
     private val artistTaste: (String) -> Int = { 0 },
+    private val discovery: Int? = null,
+    private val familiar: Set<String> = emptySet(),
     private val taste: (String) -> Int = { 0 },
 ) {
     // A track station keeps the catalog's similarity ranking, even across pages.
@@ -14,6 +16,7 @@ internal class FlowOrder(
             key.isNotBlank() && seen.add(key)
         }
 
+    private var quota = 50
     private val seen = linkedSetOf<String>()
     private val artists = ArrayDeque<String>()
     private data class Candidate<T>(val item: T, val id: String, val artist: String, val penalty: Int)
@@ -36,10 +39,15 @@ internal class FlowOrder(
                     window.add(Candidate(item, key, name, penalty))
                 }
                 if (window.isEmpty()) break
+                val target = discovery?.coerceIn(0, 100)
+                if (target != null) quota += target
+                val wantNew = quota >= 100
+                if (wantNew) quota -= 100
                 val best = window.indices.minBy { index ->
                     val candidate = window[index]
                     val distance = if (candidate.artist.isEmpty()) -1 else artists.indexOf(candidate.artist)
-                    index + candidate.penalty + (if (distance < 0) 0 else 30 - distance * 8)
+                    val mismatch = target != null && (candidate.id in familiar) == wantNew
+                    index + candidate.penalty + (if (mismatch) 19 else 0) + (if (distance < 0) 0 else 30 - distance * 8)
                 }
                 val next = window.removeAt(best)
                 add(next.item)

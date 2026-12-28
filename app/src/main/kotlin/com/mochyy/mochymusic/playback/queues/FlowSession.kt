@@ -1,0 +1,25 @@
+package com.mochyy.mochymusic.playback.queues
+
+import androidx.media3.common.Player
+import com.mochyy.mochymusic.extensions.metadata
+
+/** Only the personal queue may reorder the upcoming window. Keep the buffered next song. */
+internal class FlowSession(val seed: String, val familiar: Set<String>, val discovery: Int) {
+    private var last = -6
+    fun refresh(player: Player, force: Boolean = false) {
+        val position = player.currentMediaItemIndex
+        if (player.shuffleModeEnabled || position < 0 || (!force && position - last in 0..5)) return
+        last = position
+        val start = position + 2
+        val end = minOf(start + 10, player.mediaItemCount)
+        if (end <= start) return
+        val items = (start until end).map(player::getMediaItemAt)
+        val order = FlowOrder(emptySet(), emptySet(), FlowTaste::artistWeight, discovery, familiar, FlowTaste::weight)
+        val ranked = order.arrange(items, { it.mediaId }, { it.metadata?.artists?.firstOrNull()?.name.orEmpty() })
+        ranked.forEachIndexed { index, item ->
+            val target = start + index
+            val source = (target until end).firstOrNull { player.getMediaItemAt(it).mediaId == item.mediaId }
+            if (source != null && source > target) player.moveMediaItem(source, target)
+        }
+    }
+}

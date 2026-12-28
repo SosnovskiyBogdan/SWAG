@@ -301,7 +301,7 @@ suspend fun downloadApk(
             } catch (_: Exception) {
                 onProgress(0f)
             } finally {
-                patchFile.delete()
+                if (patchFile.length() >= release.deltaSize) patchFile.delete()
                 restored.delete()
             }
         }

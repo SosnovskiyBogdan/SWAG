@@ -21,12 +21,15 @@ class YouTubeQueue(
     override val preloadItem: MediaMetadata? = null,
     private val flowRecent: Set<String>? = null,
     private val preferred: Set<String> = emptySet(),
+    private val novelty: Int? = null,
+    private val familiar: Set<String> = emptySet(),
 ) : Queue {
+    internal val session = if (flowRecent != null && preloadItem != null) FlowSession(preloadItem.id, familiar, novelty ?: 40) else null
     private val flow = isSongRadioEndpoint(endpoint)
     private var order = newOrder()
 
     private fun newOrder() = if (flowRecent == null) FlowOrder()
-        else FlowOrder(flowRecent, preferred, FlowTaste::artistWeight, FlowTaste::weight)
+        else FlowOrder(flowRecent, preferred, FlowTaste::artistWeight, novelty, familiar, FlowTaste::weight)
 
     private val versions = linkedSetOf<String>()
     private fun arrange(items: List<MediaItem>) =
@@ -34,7 +37,7 @@ class YouTubeQueue(
         else order.arrange(items.filter { item ->
             val m = item.metadata
             val key = recordingKey(m?.title.orEmpty(), m?.artists?.firstOrNull()?.name.orEmpty(), item.mediaId)
-            versions.add(key).also { if (versions.size > 400) versions.remove(versions.first()) }
+            !FlowTaste.blocked(m?.artists.orEmpty().map { it.name }) && versions.add(key).also { if (versions.size > 400) versions.remove(versions.first()) }
         }, { it.mediaId }, { it.metadata?.artists?.firstOrNull()?.name.orEmpty() })
 
     private var continuation: String? = null
@@ -118,7 +121,7 @@ class YouTubeQueue(
                         val first = preloadItem?.toMediaItem() ?: items.firstOrNull { it.mediaId == seedId }
                             ?: items[index.coerceIn(items.indices)]
                         val ranked = arrange(listOf(first)) + arrange(items.filterNot(dropped))
-                        return@withContext Queue.Status("FLOW", ranked, 0)
+                        return@withContext Queue.Status(if (flowRecent == null) "Волна по треку" else "FLOW", ranked, 0)
                     }
                     return@withContext Queue.Status(
                         title = nextResult.title,
@@ -155,7 +158,7 @@ class YouTubeQueue(
                         if (flow) {
                             versions.clear()
                             order = newOrder()
-                            return@withContext Queue.Status("FLOW", arrange(combined.take(1)) + arrange(combined.drop(1)), 0)
+                            return@withContext Queue.Status(if (flowRecent == null) "Волна по треку" else "FLOW", arrange(combined.take(1)) + arrange(combined.drop(1)), 0)
                         }
                         return@withContext Queue.Status(title = preloadItem?.title, items = combined, mediaItemIndex = 0)
                     }
@@ -272,8 +275,8 @@ class YouTubeQueue(
         fun radio(videoId: String): YouTubeQueue =
             YouTubeQueue(radioWatchEndpoint(videoId))
 
-        fun flow(song: MediaMetadata, recent: Set<String>, preferred: Set<String> = emptySet()): YouTubeQueue =
-            YouTubeQueue(radioWatchEndpoint(song.id), song, recent, preferred)
+        fun flow(song: MediaMetadata, recent: Set<String>, preferred: Set<String> = emptySet(), novelty: Int? = null, familiar: Set<String> = emptySet()): YouTubeQueue =
+            YouTubeQueue(radioWatchEndpoint(song.id), song, recent, preferred, novelty, familiar)
 
         fun radio(song: MediaMetadata): YouTubeQueue {
             return YouTubeQueue(

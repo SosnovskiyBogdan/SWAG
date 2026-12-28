@@ -79,4 +79,19 @@ class FlowOrderTest {
         assertEquals(fresh, blendDiscovery(songs, fresh, 100).take(10))
         assertEquals(4, blendDiscovery(songs, fresh, 40).take(10).count { it > 10 })
     }
+
+    @Test fun discoveryAcrossPages() {
+        val known = (0..20).map { "k$it" }.toSet()
+        val mix = FlowOrder(discovery=50, familiar=known)
+        val songs = (0..3).flatMap { page ->
+            val ids = (0..3).map { it + page*4 }
+            mix.arrange(ids.map { "k$it" } + ids.map { "n$it" }, { it }, { it })
+        }
+        assertEquals(32, songs.distinct().size)
+        assertEquals(16, songs.take(32).chunked(2).count { pair -> pair.count { it in known } == 1 })
+    }
+    @Test fun pureRadioNeverUsesTaste() {
+        val mix = FlowOrder(discovery=0,familiar=setOf("b"),taste={ -10 })
+        assertEquals(listOf("a","b"),mix.related(listOf("a","b","a")) { it })
+    }
 }

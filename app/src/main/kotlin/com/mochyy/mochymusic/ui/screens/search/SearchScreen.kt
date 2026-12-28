@@ -764,7 +764,7 @@ internal fun SearchActiveContent(
                         TopMatchSongPill(
                             song = song,
                             onClick = {
-                                if (localOnly) {
+                                if (localOnly || song.id.startsWith("LOCAL_")) {
                                     playFromLibrary(song)
                                 } else {
                                     playerConnection?.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))
@@ -803,7 +803,7 @@ internal fun SearchActiveContent(
                         SuggestionResultRow(
                             item = song,
                             onClick = {
-                                if (localOnly) {
+                                if (localOnly || song.id.startsWith("LOCAL_")) {
                                     playFromLibrary(song)
                                 } else {
                                     playerConnection?.playQueue(YouTubeQueue.radio(song.toMediaMetadata()))

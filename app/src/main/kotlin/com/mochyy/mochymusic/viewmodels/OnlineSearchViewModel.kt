@@ -2,6 +2,7 @@
 
 package com.mochyy.mochymusic.viewmodels
 
+
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -180,10 +181,20 @@ constructor(
                     val needle = MusicNeedle(key)
                     if (key.length in 3..40 &&
                         page.summaries.none { group -> group.items.any { row -> row is ArtistItem && row.title.searchKey() == key } }) {
-                        val artists = CatalogBackend.search(query.trim().uppercase(), SearchFilter.FILTER_ARTIST)
-                            .getOrNull()?.items.orEmpty().filterIsInstance<ArtistItem>()
-                            .filter { artist -> needle.rank(artist.title.searchKey(), artist.title.foldMusic()) <= 1 }
-                            .distinctBy { artist -> artist.id }.take(4)
+                        val artists = kotlinx.coroutines.coroutineScope {
+                            (listOf(query.trim()) + query.artistAlternatives()).map { variant ->
+                                async {
+                                    kotlinx.coroutines.withTimeoutOrNull(2200L) {
+                                        CatalogBackend.search(variant, SearchFilter.FILTER_ARTIST)
+                                            .getOrNull()?.items.orEmpty().filterIsInstance<ArtistItem>()
+                                    }.orEmpty()
+                                }
+                            }.awaitAll().flatten()
+                        }.distinctBy { it.id }.map { artist ->
+                            artist to needle.rank(artist.title.searchKey(), artist.title.foldMusic())
+                        }.filter { (artist, rank) -> rank <= 1 || (rank == 3 && key.length >= 5 && artist.title.searchKey().length >= 4) }
+                            .sortedBy { it.second }.distinctBy { it.first.title.searchKey() }
+                            .take(4).map { it.first }
                         currentCoroutineContext().ensureActive()
                         if (artists.isNotEmpty()) {
                             val ids = artists.map { artist -> artist.id }.toSet()
@@ -198,12 +209,13 @@ constructor(
                         val seen = base.summaries.flatMap { group -> group.items }.filterIsInstance<SongItem>()
                             .mapTo(hashSetOf()) { song -> song.title.foldMusic() to song.artists.firstOrNull()?.name?.foldMusic() }
                         val extras = withContext(Dispatchers.IO) {
-                            audioProviders.take(2).flatMap { (id, _) ->
+                            audioProviders.take(2).map { (id, _) -> async {
                                 val rows = try {
                                     kotlinx.coroutines.withTimeoutOrNull(1800L) { modules.searchCatalog(id, query) }.orEmpty()
                                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                                 catch (_: Exception) { emptyList() }
-                                rows.take(8).mapNotNull { row ->
+                                rows.take(8).map { id to it }
+                            } }.awaitAll().flatten().mapNotNull { (id, row) ->
                                     val song = row.track
                                     if (song.id.isBlank() || song.title.isBlank() || (hideExplicit && row.explicit) ||
                                         !seen.add(song.title.foldMusic() to song.artist.foldMusic())) return@mapNotNull null
@@ -211,7 +223,6 @@ constructor(
                                         title = song.title, artists = listOf(com.mochyy.mochymusic.module.catalog.CatalogArtistRef(song.artist, null)),
                                         duration = song.durationMs?.div(1000)?.toInt(), thumbnail = song.thumbnailUrl.orEmpty(), explicit = row.explicit)
                                 }
-                            }
                         }
                         currentCoroutineContext().ensureActive()
                         if (extras.isNotEmpty()) summaryPage = base.copy(summaries = base.summaries + SearchSummary("Другие источники", extras))

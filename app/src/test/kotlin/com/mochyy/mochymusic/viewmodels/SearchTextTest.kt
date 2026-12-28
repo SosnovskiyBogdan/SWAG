@@ -21,4 +21,12 @@ class SearchTextTest {
             assertEquals(name,1,MusicNeedle(text).rank(name.searchKey(),name.foldMusic()))
         }
     }
+
+    @Test fun catalogVariants() {
+        for ((query,expected) in listOf("rhbcgb" to "криспи","eksi" to "экси","krispi" to "криспи",
+            "скриптонитт" to "скриптонит", "25 17" to "25/17")) {
+            assertEquals(query, true, expected in query.artistAlternatives())
+        }
+        assertEquals(emptyList<String>(), "ab".artistAlternatives())
+    }
 }

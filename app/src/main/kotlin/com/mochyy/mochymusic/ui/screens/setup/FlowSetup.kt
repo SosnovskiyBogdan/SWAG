@@ -120,7 +120,7 @@ internal fun FlowSetup(auto: Boolean, existing: Boolean, dismiss: () -> Unit) {
                 }
             }
             HorizontalPager(state = pager, modifier = Modifier.weight(1f), verticalAlignment = Alignment.Top,
-                userScrollEnabled = !saving) { index ->
+                userScrollEnabled = !saving && step != 2) { index ->
                 val page = index - intro
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -247,6 +247,9 @@ private fun StyleCarousel(selected: String, pick: (String) -> Unit) {
                 Box(Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp))) { PlayerStylePreview(styles[index]) }
             }
         }
+    }
+    LaunchedEffect(pager.settledPage) {
+        if (styles.any { it.name == selected } || pager.settledPage != 0) pick(styles[pager.settledPage].name)
     }
     val index = pager.currentPage
     Column(Modifier.fillMaxWidth(),horizontalAlignment = Alignment.CenterHorizontally) {
