@@ -20,18 +20,12 @@
     <string name="appearance_timestamp_matching">Zaman damgası eşleştirme</string>
     <string name="appearance_canvas">Hareketli canvas\'ı etkinleştir</string>
     <string name="appearance_canvas_wifi">Canvas sadece Wi-Fi\'da</string>
-    <string name="canvas_order">Canvas sırası</string>
     <string name="canvas_source_apple">Apple Music</string>
     <string name="canvas_source_tidal">Tidal</string>
     <string name="canvas_source_spotify">Spotify</string>
-    <string name="spotify_canvas">Spotify Canvas</string>
-    <string name="spotify_canvas_row_on">Açık</string>
-    <string name="spotify_canvas_row_off">Kapalı</string>
     <string name="spotify_canvas_subtitle">Şarkılarının arkasında sanatçı videoları</string>
     <string name="spotify_canvas_what_title">Bu nedir?</string>
     <string name="spotify_canvas_what">Spotify Canvas, sanatçıların şarkılarına koyduğu kısa döngüsel videodur. Spotify\'a giriş yap, SWAG oraya da Canvas sırası altında verdiğin yerde bakabilsin. Olmayan şarkılar kapağını korur.</string>
-    <string name="spotify_canvas_use">Spotify Canvas\'ı kullan</string>
-    <string name="spotify_canvas_use_desc">Spotify\'da da canvas ara</string>
     <string name="spotify_canvas_account">Hesap</string>
     <string name="spotify_canvas_signed_in">Spotify\'a giriş yapıldı</string>
     <string name="spotify_canvas_signed_out">Giriş yapılmadı</string>
@@ -121,7 +115,6 @@
     <string name="customise_title">Kişiselleştir</string>
     <string name="customise_nothing_matches">Burada “%1$s” ile eşleşen yok. Başka bir kelime dene.</string>
     <string name="customise_reset">Varsayılana sıfırla</string>
-    <string name="customise_cover_rounding">Kapak\nyuvarlaklığı</string>
     <string name="customise_icons">Simgeler</string>
     <string name="customise_icons_caption">Ana ekranın yeni simgeyi göstermesi birkaç saniye sürebilir. Oradan SWAG\'yi açmak da o simgeyle başlar.</string>
     <string name="app_icon_family_mark">SWAG</string>
@@ -183,9 +176,7 @@
     <string name="customise_bottom_bar_desc">Açık oynatıcının altındaki telefon gezinme düğmeleri. Kapalıyken oynatıcı ekranın altına kadar uzanır</string>
     <string name="customise_gesture">Hareket</string>
     <string name="customise_swipe_right">Sağa kaydır</string>
-    <string name="customise_swipe_right_desc">Herhangi bir listedeki bir şarkıyı sağa kaydır</string>
     <string name="customise_swipe_left">Sola kaydır</string>
-    <string name="customise_swipe_left_desc">Herhangi bir listedeki bir şarkıyı sola kaydır</string>
     <string name="customise_player_gestures">Oynatıcı</string>
     <string name="customise_player_gestures_desc">Açık oynatıcının kaydırmalarına nasıl yanıt vereceği</string>
     <string name="customise_swipe_down_anywhere">Kapatmak için her yerden aşağı kaydır</string>

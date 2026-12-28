@@ -401,8 +401,6 @@
     <string name="widget_description">Widget pentru playerul muzical cu butoane pentru redare</string>
     <string name="queue_widget_description">Player de muzică cu previzualizare pentru coadă</string>
     <string name="turntable_widget_description">Widget de muzică circular cu butoane de redare și apreciere</string>
-    <string name="widget_music_player">Player de muzică</string>
-    <string name="widget_turntable">Platan</string>
     <string name="player_client">Client player</string>
     <string name="player_client_android_vr">Android VR</string>
     <string name="player_client_android_vr_desc">Cea mai rapidă opțiune. Redă în flux direct URL-uri fără decriptarea semnăturii. Recomandat pentru majoritatea utilizatorilor.</string>

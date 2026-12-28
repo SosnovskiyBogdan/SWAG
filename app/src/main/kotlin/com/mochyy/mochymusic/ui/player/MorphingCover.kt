@@ -321,11 +321,11 @@ private fun lerpF(start: Float, stop: Float, fraction: Float): Float =
     start + (stop - start) * fraction
 
 // a late-growing cover starts growing once the sheet is this far open
-private const val LateGrowFrom = 0.7f
+private const val LateGrowFrom = 0.52f
 
 // how far the cover has grown at sheet progress p; a late one keeps its mini size until it's nearly in place
 private fun coverGrowth(p: Float, growLate: Boolean): Float =
-    if (growLate) smoothstep((p - LateGrowFrom) / (1f - LateGrowFrom)) else p
+    if (growLate) smoothstep((p - LateGrowFrom) / (1f - LateGrowFrom)) else smoothstep(p.coerceIn(0f, 1f))
 
 // how far the cover's middle has travelled; a late one eases out, so it's almost there by the time it grows
 private fun coverTravel(p: Float, growLate: Boolean): Float =

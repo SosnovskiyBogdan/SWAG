@@ -302,6 +302,15 @@ class AudioLabStore @Inject constructor(
         scheduleSave()
     }
 
+    private var routeKey = prefs.getString("lastEqRoute", "speaker") ?: "speaker"
+    fun eqRoute(key: String) {
+        if (routeKey == key) return
+        prefs.edit().putString("routeEq:$routeKey", json.encodeToString(EqSettings.serializer(), eq.value))
+            .putString("lastEqRoute",key).apply()
+        routeKey = key
+        load<EqSettings>("routeEq:$key")?.let { saved -> updateEq { saved } }
+    }
+
     fun updateEq(transform: (EqSettings) -> EqSettings) {
         _eq.update(transform)
         pushEq()

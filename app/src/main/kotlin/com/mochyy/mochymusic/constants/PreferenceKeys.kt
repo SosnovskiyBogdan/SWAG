@@ -387,6 +387,9 @@ val PreloadModulesKey = booleanPreferencesKey("preloadModules")
 // when the whole next song is saved and not just its start, off unless the user picks wifi or always
 val PreloadWholeSongKey = stringPreferencesKey("preloadWholeSongWhen")
 enum class PreloadWholeSong { OFF, WIFI, ALWAYS }
+val TrainBufferKey = booleanPreferencesKey("trainBuffer")
+val DeviceEqKey = booleanPreferencesKey("deviceEq")
+val SmartLimitKey = intPreferencesKey("playedStorageLimitGB")
 val SavePlayedKey = booleanPreferencesKey("savePlayedOffline")
 // Two starts on an unmetered connection, one on mobile or data saver.
 const val PreloadAheadDefault = 2

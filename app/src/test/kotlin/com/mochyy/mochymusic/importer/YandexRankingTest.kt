@@ -32,4 +32,34 @@ class YandexRankingTest {
         val track = ImportedTrack("Ёлка", "Группа", null, 182000L)
         assertTrue(matcher.yandexScore(track, song("Елка", "Группа - Topic")) >= 0.78)
     }
+
+    @Test fun productionCreditsAreNotPartOfSearchTitle() {
+        for ((full, clean) in listOf(
+            "Карусель (Prod. by Roney)" to "Карусель",
+            "Ночные терзания (prod. DVRST)" to "Ночные терзания",
+            "ИВА (Prod. by karado)" to "ИВА",
+            "2020 (Prod by Concentracia)" to "2020",
+            "ТЫ - ПРИЧИНА (prod. by Wipo)" to "ТЫ - ПРИЧИНА",
+            "БАНАНОВЫЙ СОК (PROD. BY CAKEBOY)" to "БАНАНОВЫЙ СОК",
+        )) {
+            val t = ImportedTrack(full, "DIOR, samo", null, 182000L)
+            assertEquals("$clean DIOR", matcher.searchQuery(t))
+            assertTrue(matcher.yandexScore(t, song(clean,"DIOR")) >= 0.84)
+            assertEquals(0.0, matcher.yandexScore(t, song("$clean (Remix)", "DIOR")), 0.0)
+        }
+    }
+
+    @Test fun transliterationVariantsKeepArtistAndTiming() {
+        for ((roman, original) in listOf(
+            "Poteryan i ne najden" to "Потерян и не найден",
+            "Chto-to eshhyo" to "Что-то ещё",
+            "Vspominay" to "Вспоминай",
+            "pomeniaet mestami" to "поменяет местами",
+        )) {
+            val t = ImportedTrack(roman, "ЛСП", null, 182000L)
+            assertTrue(roman, matcher.yandexScore(t, song(original,"ЛСП")) >= 0.78)
+            assertEquals(0.0, matcher.yandexScore(t,song(original,"Другой")),0.0)
+            assertEquals(0.0, matcher.yandexScore(t,song(original,"ЛСП",205)),0.0)
+        }
+    }
 }

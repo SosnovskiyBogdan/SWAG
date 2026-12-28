@@ -5,11 +5,6 @@
     <string name="artists">Izvođači</string>
     <string name="albums">Albumi</string>
     <string name="playlists">Playliste</string>
-    <plurals name="n_selected">
-        <item quantity="one">%d odabran</item>
-        <item quantity="few">%d odabrana</item>
-        <item quantity="other">%d odabrano</item>
-    </plurals>
     <string name="history">Povijest</string>
     <string name="stats">Statistike</string>
     <string name="mood_and_genres">Ugođaj i žanrovi</string>

@@ -91,6 +91,7 @@ data class PreloadSettings(
     val wifi: Amount = Amount(PreloadAheadDefault, PreloadSecondsDefault),
     /** the song cache is off in storage, so nothing that's downloaded ahead would be kept */
     val cacheOff: Boolean = false,
+    val train: Boolean = false,
 ) {
     /** how many songs coming up are preloaded, and how many seconds of each */
     data class Amount(val songs: Int, val seconds: Int)
@@ -106,6 +107,7 @@ data class PreloadSettings(
                 (prefs[PreloadAheadKey] ?: PreloadAheadDefault).coerceIn(1, PreloadAheadMax),
                 (prefs[PreloadSecondsKey] ?: PreloadSecondsDefault).coerceIn(PreloadSecondsMin, PreloadSecondsMax),
             ),
+            train = prefs[com.mochyy.mochymusic.constants.TrainBufferKey] ?: false,
             cacheOff = prefs[MaxSongCacheSizeKey] == 0,
         )
     }
@@ -276,6 +278,7 @@ class Preloader(
             if (song != next && (connectivity.isActiveNetworkMetered || NetworkBudget.limited(connectivity) || DataSaver.isActive(context))) break
             val seconds = when {
                 lean || NetworkBudget.limited(connectivity) || DataSaver.isActive(context) -> minOf(6, amount.seconds)
+                settings.train && song == next -> maxOf(45, amountNow().seconds)
                 song != next -> minOf(10, amount.seconds)
                 else -> amountNow().seconds
             }

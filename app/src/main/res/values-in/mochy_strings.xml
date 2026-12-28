@@ -518,8 +518,6 @@
     <string name="widget_description">Widget pemutar musik dengan kontrol pemutaran</string>
     <string name="queue_widget_description">Pemutar musik dengan pratinjau antrean</string>
     <string name="turntable_widget_description">Widget musik berbentuk lingkaran dengan kontrol putar dan suka</string>
-    <string name="widget_music_player">Pemutar Musik</string>
-    <string name="widget_turntable">Meja putar</string>
     <string name="player_client">Klien pemutar</string>
     <string name="player_client_android_vr">Android VR</string>
     <string name="player_client_android_vr_desc">Opsi tercepat. URL streaming langsung tanpa dekripsi signature. Direkomendasikan untuk sebagian besar pengguna.</string>

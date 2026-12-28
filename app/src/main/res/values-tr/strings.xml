@@ -6,9 +6,6 @@
     <string name="artists">Sanatçılar</string>
     <string name="albums">Albümler</string>
     <string name="playlists">Çalma Listeleri</string>
-    <plurals name="n_selected">
-        <item quantity="other">%d seçililer</item>
-    </plurals>
     <string name="history">Geçmiş</string>
     <string name="queue_next_in_queue">Sıradaki</string>
     <string name="stats">İstatistikler</string>

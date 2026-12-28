@@ -21,18 +21,12 @@
     <string name="appearance_timestamp_matching">Correspondência de marcações de tempo</string>
     <string name="appearance_canvas">Ativar Canvas animado</string>
     <string name="appearance_canvas_wifi">Canvas somente no Wi-Fi</string>
-    <string name="canvas_order">Ordem do Canvas</string>
     <string name="canvas_source_apple">Apple Music</string>
     <string name="canvas_source_tidal">Tidal</string>
     <string name="canvas_source_spotify">Spotify</string>
-    <string name="spotify_canvas">Spotify Canvas</string>
-    <string name="spotify_canvas_row_on">Ativado</string>
-    <string name="spotify_canvas_row_off">Desativado</string>
     <string name="spotify_canvas_subtitle">Vídeos dos artistas ao fundo das suas músicas</string>
     <string name="spotify_canvas_what_title">O que é isso?</string>
     <string name="spotify_canvas_what">O Spotify Canvas é um vídeo curto em loop que os artistas adicionam às músicas. Entre no Spotify e o SWAG também poderá procurá-lo lá, na posição definida para o Spotify em Ordem do Canvas. Músicas sem Canvas continuam exibindo a própria capa.</string>
-    <string name="spotify_canvas_use">Usar Spotify Canvas</string>
-    <string name="spotify_canvas_use_desc">Procurar Canvas também no Spotify</string>
     <string name="spotify_canvas_account">Conta</string>
     <string name="spotify_canvas_signed_in">Conectado ao Spotify</string>
     <string name="spotify_canvas_signed_out">Não conectado</string>
@@ -122,8 +116,6 @@
     <string name="customise_title">Personalizar</string>
     <string name="customise_nothing_matches">Nada corresponde a “%1$s”. Tente outra palavra.</string>
     <string name="customise_reset">Restaurar padrão</string>
-    <string name="customise_cover_rounding">Arredondamento
-da capa</string>
     <string name="customise_icons">Ícones</string>
     <string name="customise_icons_caption">A tela inicial pode levar alguns segundos para exibir o novo ícone. Abrir o SWAG por ele também fará com que o aplicativo inicie com esse ícone.</string>
     <string name="app_icon_family_mark">SWAG</string>
@@ -186,9 +178,7 @@ das letras</string>
     <string name="customise_bottom_bar_desc">Botões de navegação do celular abaixo do reprodutor aberto. Desativado, o reprodutor ocupa até a parte inferior da tela.</string>
     <string name="customise_gesture">Gesto</string>
     <string name="customise_swipe_right">Deslizar para a direita</string>
-    <string name="customise_swipe_right_desc">Deslize uma música de qualquer lista para a direita</string>
     <string name="customise_swipe_left">Deslizar para a esquerda</string>
-    <string name="customise_swipe_left_desc">Deslize uma música de qualquer lista para a esquerda</string>
     <string name="customise_player_gestures">Reprodutor</string>
     <string name="customise_player_gestures_desc">Como o reprodutor aberto responde aos seus gestos</string>
     <string name="customise_swipe_down_anywhere">Deslizar para baixo em qualquer lugar para fechar</string>

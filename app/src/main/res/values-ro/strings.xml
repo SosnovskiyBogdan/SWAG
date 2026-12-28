@@ -5,11 +5,6 @@
     <string name="artists">Artiști</string>
     <string name="albums">Albume</string>
     <string name="playlists">Playlisturi</string>
-    <plurals name="n_selected">
-        <item quantity="one">%d selectat</item>
-        <item quantity="few">%d selectate</item>
-        <item quantity="other">%d selectate</item>
-    </plurals>
     <string name="history">Istoric</string>
     <string name="stats">Statistici</string>
     <string name="mood_and_genres">Stare de spirit și genuri</string>

@@ -52,6 +52,7 @@ fun ImportSyncScreen(
         title = stringResource(R.string.import_sync_title),
         onBack = { navController.navigateUp() },
     ) {
+        YandexControls(viewModel, progress.isRunning)
         if (progress.isRunning || progress.isDone) {
             val resync = progress.resync
             ImportInfoCard {

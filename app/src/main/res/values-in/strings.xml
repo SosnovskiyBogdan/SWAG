@@ -6,9 +6,6 @@
     <string name="artists">Artis</string>
     <string name="albums">Album</string>
     <string name="playlists">Daftar putar</string>
-    <plurals name="n_selected">
-        <item quantity="other">%d dipilih</item>
-    </plurals>
     <string name="history">Riwayat</string>
     <string name="stats">Statistik</string>
     <string name="mood_and_genres">Suasana Hati dan Genre</string>

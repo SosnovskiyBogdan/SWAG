@@ -116,7 +116,6 @@
     <string name="customise_title">Personalizar</string>
     <string name="customise_nothing_matches">Nada por aquí coincide con “%1$s”. Intenta con otra palabra.</string>
     <string name="customise_reset">Restablecer valores predeterminados</string>
-    <string name="customise_cover_rounding">Bordes de\nportada</string>
     <string name="customise_icons">Íconos</string>
     <string name="customise_icons_caption">Tu pantalla de inicio puede tardar unos segundos en mostrar el nuevo ícono.</string>
     <string name="app_icon_family_mark">SWAG</string>
@@ -178,9 +177,7 @@
     <string name="customise_bottom_bar_desc">Botones de navegación debajo del reproductor abierto</string>
     <string name="customise_gesture">Gesto</string>
     <string name="customise_swipe_right">Deslizar a la derecha</string>
-    <string name="customise_swipe_right_desc">Deslizar una canción en cualquier lista hacia la derecha</string>
     <string name="customise_swipe_left">Deslizar a la izquierda</string>
-    <string name="customise_swipe_left_desc">Deslizar una canción en cualquier lista hacia la izquierda</string>
     <string name="customise_player_gestures">Reproductor</string>
     <string name="customise_player_gestures_desc">Cómo responde el reproductor a tus gestos</string>
     <string name="customise_swipe_down_anywhere">Deslizar hacia abajo en cualquier lugar para cerrar</string>

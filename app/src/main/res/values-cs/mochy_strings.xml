@@ -411,8 +411,6 @@
     <string name="widget_description">Widget hudebního přehrávače s ovládáním přehrávání</string>
     <string name="queue_widget_description">Hudební přehrávač s náhledem fronty</string>
     <string name="turntable_widget_description">Kruhový widget přehrávače s možnostmi ovládání přehrání a oblíbení</string>
-    <string name="widget_music_player">Hudební přehrávač</string>
-    <string name="widget_turntable">Gramofon</string>
     <string name="player_client">Klient přehrávače</string>
     <string name="player_client_android_vr">Android VR</string>
     <string name="player_client_android_vr_desc">Nejrychlejší možnost. Přímý stream adres URL bez dešifrování podpisu. Doporučeno pro většinu uživatelů.</string>

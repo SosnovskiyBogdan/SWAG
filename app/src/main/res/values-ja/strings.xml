@@ -5,9 +5,6 @@
     <string name="artists">アーティスト</string>
     <string name="albums">アルバム</string>
     <string name="playlists">再生リスト</string>
-    <plurals name="n_selected">
-        <item quantity="other">%d 個を選択済み</item>
-    </plurals>
     <string name="history">履歴</string>
     <string name="stats">統計</string>
     <string name="mood_and_genres">ムードとジャンル</string>

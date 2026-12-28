@@ -1127,9 +1127,19 @@ class MusicService :
         scope.launch { widgetManager.trimMemory(isPlaying = player.isPlaying) }
     }
 
+    private fun switchHeadphones() {
+        if (!dataStore.get(com.mochyy.mochymusic.constants.DeviceEqKey, false)) return
+        val out = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).lastOrNull {
+            it.type in listOf(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_BLE_HEADSET)
+        }
+        audioLab.eqRoute(out?.let { "${it.type}:${it.productName}" } ?: "speaker")
+    }
+
     private val audioDeviceCallback = object : AudioDeviceCallback() {
         override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
             super.onAudioDevicesAdded(addedDevices)
+            switchHeadphones()
             // music comes over a2dp; sco is the call line, which some earbuds open on their own as they come out
             val hasBluetooth = addedDevices?.any { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP } == true
 
@@ -1144,6 +1154,7 @@ class MusicService :
 
         override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
             super.onAudioDevicesRemoved(removedDevices)
+            switchHeadphones()
             if (removedDevices?.any { it.isSink } == true) forgetPendingResumes()
         }
     }
@@ -1896,9 +1907,10 @@ class MusicService :
         silenceProcessor.instantModeEnabled = skipSilence && instantSkip
 
         // 15 s always, so a 24/192 dac stream keeps it even past the 6 mb cap, then up to 60 s while it fits under the cap so a weak signal doesn't stall the song
+        val train = dataStore.get(com.mochyy.mochymusic.constants.TrainBufferKey, false)
         val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 60_000, 1_500, 3_000)
-            .setTargetBufferBytes(6 * 1024 * 1024)
+            .setBufferDurationsMs(if (train) 45000 else 15000, if (train) 150000 else 60000, 1200, if (train) 4500 else 3000)
+            .setTargetBufferBytes((if (train) 12 else 6) * 1024 * 1024)
             .setPrioritizeTimeOverSizeThresholds(true)
             .build()
 
@@ -2256,7 +2268,8 @@ class MusicService :
         retryJob?.cancel()
         retryJob = scope.launch {
 
-            val delayMs = minOf(3000L * (1 shl retryCount), 30000L)
+            val travel = dataStore.get(com.mochyy.mochymusic.constants.TrainBufferKey, false)
+            val delayMs = minOf((if (travel) 900L else 3000L) * (1 shl retryCount), if (travel) 8000L else 30000L)
             Timber.tag(TAG).d("Waiting ${delayMs}ms before retry attempt ${retryCount + 1}/$MAX_RETRY_COUNT")
             delay(delayMs)
 
@@ -5256,6 +5269,7 @@ class MusicService :
         // what the song played on its first copy before a quality swap took over
         val playTimeMs = playbackStats.totalPlayTimeMs + (carriedPlayTimeMs.remove(mediaItem.mediaId) ?: 0L)
         val trackLength = (mediaItem.metadata?.duration ?: 0) * 1000L
+        if (playTimeMs >= 30000L && isFullyDownloaded(mediaItem.mediaId)) playedDownloads.get().touchPlayed(mediaItem.mediaId)
         if (trackLength in 30000L..1200000L && playTimeMs >= trackLength * 9 / 10 &&
             dataStore.get(com.mochyy.mochymusic.constants.SavePlayedKey, false) &&
             !dataStore.get(PauseListenHistoryKey, false) && mediaItem.metadata?.localUri == null &&

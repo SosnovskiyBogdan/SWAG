@@ -551,8 +551,6 @@ do ano</string>
     <string name="widget_description">Widget de música com controles de reprodução</string>
     <string name="queue_widget_description">Reprodutor de música com prévia da fila</string>
     <string name="turntable_widget_description">Widget de música circular com controles de reprodução e curtida</string>
-    <string name="widget_music_player">Reprodutor de música</string>
-    <string name="widget_turntable">Vitrola</string>
     <!-- Player Client Settings -->
     <string name="player_client">Cliente do reprodutor</string>
     <string name="player_client_android_vr">Android VR</string>

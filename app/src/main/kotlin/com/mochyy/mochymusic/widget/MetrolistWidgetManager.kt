@@ -593,7 +593,9 @@ class MochyWidgetManager @Inject constructor(
         npBackdrop = albumArt?.let { frostedBackdrop(it) }
         npThumb = albumArt?.let { thumbnailOf(it) }
         npCircle = albumArt?.let { getCircularBitmap(it) }
-        npAccent = albumArt?.let { accentOf(it) } ?: Color.WHITE
+        npAccent = albumArt?.let { accentOf(it) }?.takeIf {
+            androidx.core.graphics.ColorUtils.calculateContrast(it, Color.BLACK) >= 4.5
+        } ?: Color.rgb(255, 115, 132)
         // a new cover means every widget needs a full drawing again, bitmaps included
         npProgressiveBackdrops.clear()
         npDrawn.clear()

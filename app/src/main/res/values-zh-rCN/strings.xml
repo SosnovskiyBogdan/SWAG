@@ -6,9 +6,6 @@
     <string name="artists">音乐人</string>
     <string name="albums">专辑</string>
     <string name="playlists">播放列表</string>
-    <plurals name="n_selected">
-        <item quantity="other">已选择 %d 项</item>
-    </plurals>
     <string name="history">历史</string>
     <string name="queue_next_in_queue">队列中的下一首</string>
     <string name="stats">统计</string>

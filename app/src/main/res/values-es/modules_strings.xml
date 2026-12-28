@@ -595,8 +595,6 @@
     <string name="page_label_moods">Estados de ánimo y géneros</string>
     <string name="page_label_load_more">Cargar más</string>
     <string name="page_label_loading">Cargando…</string>
-    <string name="page_label_refresh">Actualizar feed</string>
-    <string name="page_label_refreshing">Actualizando…</string>
     <string name="page_label_new_releases">Nuevos lanzamientos</string>
     <string name="page_label_new_release">Nuevo lanzamiento</string>
     <string name="page_label_new_release_year">Nuevo lanzamiento · %1$s</string>

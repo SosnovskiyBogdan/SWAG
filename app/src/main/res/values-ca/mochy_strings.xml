@@ -406,8 +406,6 @@
     <string name="widget_description">Giny reproductor de música amb controls integrats</string>
     <string name="queue_widget_description">Reproductor de música amb vista prèvia de la cua</string>
     <string name="turntable_widget_description">Dispositiu musical circular amb controls de reproducció i m\'agrada</string>
-    <string name="widget_music_player">Reproductor de música</string>
-    <string name="widget_turntable">Tocadiscs</string>
     <string name="player_client">Reproductor</string>
     <string name="player_client_android_vr">Android VR</string>
     <string name="player_client_android_vr_desc">L\'opció més ràpida. Transmissió directa d\'URL sense desxifrar signatures. Recomanada per la majoria d\'usuaris.</string>

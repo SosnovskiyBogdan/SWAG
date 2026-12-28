@@ -6,6 +6,7 @@ import com.mochyy.mochymusic.App
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.module.catalog.SongItem
 
+@kotlinx.serialization.Serializable
 data class ImportedTrack(
     val title: String,
     val artist: String,
@@ -25,6 +26,7 @@ data class ImportedTrack(
 )
 
 /** where imported music came from, kept on every imported song so the library can list imported from spotify and the youtube sync leaves these songs alone */
+@kotlinx.serialization.Serializable
 enum class ImportSource(val key: String, private val defaultLabel: String) {
     SPOTIFY("spotify", "Spotify"),
     APPLE_MUSIC("apple_music", "Apple Music"),
@@ -53,6 +55,7 @@ enum class ImportSource(val key: String, private val defaultLabel: String) {
     }
 }
 
+@kotlinx.serialization.Serializable
 data class ParsedImport(
     val likedSongs: List<ImportedTrack>,
     val playlists: Map<String, List<ImportedTrack>>,
@@ -72,6 +75,7 @@ data class ParsedImport(
 }
 
 /** where a playlist lives on its service. either is enough for re-sync to read it again */
+@kotlinx.serialization.Serializable
 data class PlaylistOrigin(
     /** its id on the service: what the service's account lists it under */
     val remoteId: String? = null,
@@ -82,6 +86,7 @@ data class PlaylistOrigin(
 )
 
 /** the person, curator or artist a playlist belongs to on its service */
+@kotlinx.serialization.Serializable
 data class PlaylistAuthor(
     val name: String,
     val avatarUrl: String? = null,
@@ -119,6 +124,7 @@ class ResyncRequest(
     val read: suspend () -> ResyncRead,
 )
 
+@kotlinx.serialization.Serializable
 data class ImportOptions(
     /** also create the playlists (and likes) on the signed-in youtube account */
     val mirrorToYouTube: Boolean = false,
@@ -134,6 +140,9 @@ data class ImportProgress(
     val isRunning: Boolean = false,
     val totalTracks: Int = 0,
     val processedTracks: Int = 0,
+    val unavailable: Int = 0,
+    val rejected: Int = 0,
+    val exceptions: Int = 0,
     val matchedTracks: Int = 0,
     val currentLabel: String = "",
     val isDone: Boolean = false,

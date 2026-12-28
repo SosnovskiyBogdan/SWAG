@@ -2,6 +2,8 @@ package com.mochyy.mochymusic.ui.screens.settings
 
 import android.annotation.SuppressLint
 import android.content.Context
+import com.mochyy.mochymusic.ui.screens.devices.showDeviceIntegration
+import com.mochyy.mochymusic.ui.screens.together.showListenTogetherSheet
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
@@ -81,7 +83,7 @@ fun PlaybackSettingsScreen(navController: NavController) {
     ) {
         //main playback settings.
         item("listening") {
-            SettingsSection(stringResource(R.string.settings_section_listening), (listeningItems() + upNextItems(navController)).matching(query))
+            SettingsSection(stringResource(R.string.settings_section_listening), (listeningItems(navController) + upNextItems(navController)).matching(query))
             if (revealRow) PlaybackExtras(navController, query)
         }
         if (!revealRow) item("extras") { PlaybackExtras(navController, query) }
@@ -138,7 +140,7 @@ private fun upNextItems(navController: NavController): List<SettingsItem> {
 }
 
 @Composable
-private fun listeningItems(): List<SettingsItem> {
+private fun listeningItems(navController: NavController): List<SettingsItem> {
     val (stopOnTaskRemoved, onStopOnTaskRemoved) = rememberPreference(StopPlaybackOnTaskRemovedKey, defaultValue = false)
     val (mixWithOtherApps, onMixWithOtherAppsChange) = rememberPreference(MixWithOtherAppsKey, defaultValue = false)
     val (resumeOnBluetooth, onResumeOnBluetoothChange) = rememberPreference(ResumeOnBluetoothConnectKey, defaultValue = false)
@@ -148,12 +150,15 @@ private fun listeningItems(): List<SettingsItem> {
     val (skipSilence, onSkipSilenceChange) = rememberPreference(SkipSilenceKey, defaultValue = false)
     val context = LocalContext.current
     val batteryScope = rememberCoroutineScope()
+    val devices = com.mochyy.mochymusic.ui.screens.devices.rememberDevicesLink()
+    val sheets = com.mochyy.mochymusic.ui.component.LocalZoomOutOverlayState.current
+    val menu = com.mochyy.mochymusic.ui.component.LocalMenuState.current
     var connect by remember { mutableStateOf(false) }
     if (connect) {
         androidx.compose.material3.AlertDialog(
             onDismissRequest = { connect = false },
             title = { Text("SWAG Connect") },
-            text = { Text("Скажите «Алиса, включи Bluetooth» и выберите Станцию в настройках телефона. Если она уже подключена, выберите её как аудиовыход. Музыка играет с телефона.") },
+            text = { Text("Скажите «Алиса, включи Bluetooth» и выберите Станцию в настройках телефона. Если она уже подключена, выберите её как аудиовыход. Для Лайт 2 сторонний звук передаётся по Bluetooth. Для Wi-Fi используйте приложение Яндекс Музыки с поддержкой Станции. Устройства SWAG можно связать отдельно.") },
             confirmButton = {
                 androidx.compose.material3.TextButton(onClick = {
                     connect = false
@@ -201,6 +206,21 @@ private fun listeningItems(): List<SettingsItem> {
             checked = mixWithOtherApps,
             onCheckedChange = onMixWithOtherAppsChange,
         ),
+        linkItem(key = "SWAG Connect devices", title = "SWAG Connect · Устройства",
+            value = "Связать устройства и управлять плеером в одной сети",
+            icon = painterResource(R.drawable.settings), onClick = { sheets.showDeviceIntegration(devices) }),
+        linkItem(key = "SWAG Connect together", title = "SWAG Connect · Слушать вместе",
+            value = "Создать комнату или присоединиться к общей очереди",
+            icon = painterResource(R.drawable.share), onClick = { menu.showListenTogetherSheet(true, navController) }),
+        linkItem(key = "Station Wi-Fi", title = "Станция по Wi-Fi · Яндекс Музыка",
+            value = "Открыть Яндекс Музыку и выбрать колонку в её плеере",
+            icon = painterResource(R.drawable.bluetooth), onClick = {
+                val launch = context.packageManager.getLaunchIntentForPackage("ru.yandex.music")
+                    ?: android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://music.yandex.ru/"))
+                runCatching { context.startActivity(launch) }.onFailure {
+                    android.widget.Toast.makeText(context, "Откройте Яндекс Музыку на телефоне", android.widget.Toast.LENGTH_LONG).show()
+                }
+            }),
         linkItem(
             key = "Яндекс Станция",
             title = "SWAG Connect · Яндекс Станция",
@@ -277,8 +297,20 @@ private fun preloadItems(): List<SettingsItem> {
     val (wholeSong, onWholeSongChange) = rememberEnumPreference(PreloadWholeSongKey, defaultValue = PreloadWholeSong.OFF)
     val (songs, onSongsChange) = rememberPreference(PreloadAheadKey, defaultValue = com.mochyy.mochymusic.constants.PreloadAheadDefault)
     val (seconds, onSecondsChange) = rememberPreference(PreloadSecondsKey, defaultValue = PreloadSecondsDefault)
+    val (train, setTrain) = rememberPreference(com.mochyy.mochymusic.constants.TrainBufferKey, defaultValue = false)
+    val (eq, setEq) = rememberPreference(com.mochyy.mochymusic.constants.DeviceEqKey, defaultValue = false)
+    val (limit, setLimit) = rememberPreference(com.mochyy.mochymusic.constants.SmartLimitKey, defaultValue = 0)
     val (savePlayed, setSavePlayed) = rememberPreference(com.mochyy.mochymusic.constants.SavePlayedKey, defaultValue = false)
     return listOf(
+        switchItem(key = "Train", title = "В поездке", checked = train, onCheckedChange = setTrain,
+            icon = painterResource(R.drawable.download),
+            description = "После перезапуска плеера буфер до 150 с. Ранний повтор соединения и более длинная предзагрузка. Расход трафика может вырасти."),
+        switchItem(key = "Device EQ", title = "Эквалайзер для наушников", checked = eq, onCheckedChange = setEq,
+            icon = painterResource(R.drawable.settings),
+            description = "Запоминать эквалайзер по модели при подключении и отключении наушников. Новые устройства наследуют текущую настройку."),
+        SettingsItem(title = { Text("Лимит автозагрузок") }, descriptionText =
+            (if (limit == 0) "Без очистки" else "$limit ГБ") + " · Нажмите для смены. После новых загрузок удаляются старые автокопии, кроме любимых и добавленных в библиотеку.",
+            onClick = { setLimit(when (limit) { 0 -> 1; 1 -> 2; 2 -> 5; else -> 0 }) }),
         switchItem(
             key = "Save played offline",
             title = "Сохранять прослушанное офлайн",

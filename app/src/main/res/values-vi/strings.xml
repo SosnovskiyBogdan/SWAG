@@ -6,9 +6,6 @@
     <string name="artists">Nghệ sĩ</string>
     <string name="albums">Album</string>
     <string name="playlists">Danh sách phát</string>
-    <plurals name="n_selected">
-        <item quantity="other">Đã chọn %d</item>
-    </plurals>
     <string name="history">Lịch sử</string>
     <string name="stats">Thống kê</string>
     <string name="mood_and_genres">Tâm trạng và thể loại</string>

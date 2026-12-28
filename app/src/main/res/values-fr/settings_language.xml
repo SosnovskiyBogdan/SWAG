@@ -21,18 +21,12 @@
     <string name="appearance_timestamp_matching">Correspondance des horodatages</string>
     <string name="appearance_canvas">Activer les Canvas animés</string>
     <string name="appearance_canvas_wifi">Canvas en Wi-Fi uniquement</string>
-    <string name="canvas_order">Ordre des Canvas</string>
     <string name="canvas_source_apple">Apple Music</string>
     <string name="canvas_source_tidal">Tidal</string>
     <string name="canvas_source_spotify">Spotify</string>
-    <string name="spotify_canvas">Spotify Canvas</string>
-    <string name="spotify_canvas_row_on">Activé</string>
-    <string name="spotify_canvas_row_off">Désactivé</string>
     <string name="spotify_canvas_subtitle">Vidéos d\'artistes derrière vos titres</string>
     <string name="spotify_canvas_what_title">Qu\'est-ce que c\'est ?</string>
     <string name="spotify_canvas_what">Spotify Canvas désigne les courtes vidéos en boucle que les artistes ajoutent à leurs titres. Connectez-vous à Spotify pour que SWAG puisse aussi y chercher, selon la priorité définie dans Ordre des Canvas. Les titres qui n\'en ont pas conservent leur pochette.</string>
-    <string name="spotify_canvas_use">Utiliser Spotify Canvas</string>
-    <string name="spotify_canvas_use_desc">Rechercher aussi des Canvas sur Spotify</string>
     <string name="spotify_canvas_account">Compte</string>
     <string name="spotify_canvas_signed_in">Connecté à Spotify</string>
     <string name="spotify_canvas_signed_out">Non connecté</string>
@@ -122,7 +116,6 @@
     <string name="customise_title">Personnaliser</string>
     <string name="customise_nothing_matches">Rien ne correspond à « %1$s » ici. Essayez un autre mot.</string>
     <string name="customise_reset">Rétablir par défaut</string>
-    <string name="customise_cover_rounding">Arrondi des\npochettes</string>
     <string name="customise_icons">Icônes</string>
     <string name="customise_icons_caption">L\'écran d\'accueil peut mettre quelques secondes à afficher la nouvelle icône. Ouvrir SWAG depuis celle-ci utilise aussi cette icône.</string>
     <string name="app_icon_family_mark">SWAG</string>
@@ -184,9 +177,7 @@
     <string name="customise_bottom_bar_desc">Les boutons de navigation du téléphone sous le lecteur ouvert. Désactivée, le lecteur descend jusqu\'en bas de l\'écran</string>
     <string name="customise_gesture">Gestes</string>
     <string name="customise_swipe_right">Balayer à droite</string>
-    <string name="customise_swipe_right_desc">Faites glisser un titre vers la droite dans une liste</string>
     <string name="customise_swipe_left">Balayer à gauche</string>
-    <string name="customise_swipe_left_desc">Faites glisser un titre vers la gauche dans une liste</string>
     <string name="customise_player_gestures">Lecteur</string>
     <string name="customise_player_gestures_desc">Réaction du lecteur ouvert à vos balayements</string>
     <string name="customise_swipe_down_anywhere">Balayer vers le bas n\'importe où pour fermer</string>

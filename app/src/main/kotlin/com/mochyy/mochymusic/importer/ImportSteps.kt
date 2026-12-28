@@ -358,17 +358,38 @@ internal class ImportSteps(
         val failures = java.util.concurrent.atomic.AtomicInteger()
         val rejected = java.util.concurrent.atomic.AtomicInteger()
         val errors = java.util.concurrent.atomic.AtomicInteger()
-        val semaphore = Semaphore(if (yandex) 6 else 4)
+        val semaphore = Semaphore(if (yandex) 5 else 4)
         val saved = hashSetOf<String>()
+        val streak = java.util.concurrent.atomic.AtomicInteger()
+        val resumeAt = java.util.concurrent.atomic.AtomicLong()
+        val circuit = kotlinx.coroutines.sync.Mutex()
         // Keep searches in flight while earlier rows commit in source order.
         tracks.chunked(120).forEach { batch ->
+            val failedBefore = failures.get()
             batch.map { track ->
                 async(kotlinx.coroutines.Dispatchers.IO) {
                     semaphore.withPermit {
                         val item = try {
-                            matcher.match(track).also { if (it == null) rejected.incrementAndGet() }
+                            if (yandex) {
+                                circuit.lock()
+                                try {
+                                    val pause = resumeAt.get() - android.os.SystemClock.elapsedRealtime()
+                                    if (pause > 0) {
+                                        progress.update { it.copy(currentLabel = "Каталог не отвечает · повтор через ${pause / 1000 + 1} с") }
+                                        delay(pause)
+                                    }
+                                } finally { circuit.unlock() }
+                            }
+                            matcher.match(track).also {
+                                streak.set(0)
+                                if (it == null) rejected.incrementAndGet()
+                            }
                         } catch (e: CatalogSearchUnavailable) {
                             failures.incrementAndGet()
+                            if (yandex && streak.incrementAndGet() >= 10) {
+                                resumeAt.set(android.os.SystemClock.elapsedRealtime() + 20000L)
+                                streak.set(0)
+                            }
                             null
                         } catch (e: CancellationException) {
                             throw e
@@ -393,10 +414,20 @@ internal class ImportSteps(
                 val unique = rows.filter { saved.add(it.item.id) }
                 if (unique.isNotEmpty()) save(unique)
                 progress.update { it.copy(matchedTracks = it.matchedTracks + rows.size) }
+                if (yandex && pending.size == 24 && rows.isEmpty() && failures.get() - failedBefore >= 20) {
+                    matcher.flush()
+                    progress.update { it.copy(unavailable = it.unavailable + failures.get(), rejected = it.rejected + rejected.get(),
+                        exceptions = it.exceptions + errors.get()) }
+                    throw ImportBackoff()
+                }
             }
             matcher.flush()
+            if (yandex && batch.size >= 24 && (failures.get() - failedBefore) * 5 >= batch.size * 4)
+                throw ImportBackoff()
         }
-        if (yandex && (failures.get() + errors.get() > 0 || (saved.isEmpty() && rejected.get() > 0))) {
+        progress.update { it.copy(unavailable = it.unavailable + failures.get(), rejected = it.rejected + rejected.get(),
+            exceptions = it.exceptions + errors.get()) }
+        if (yandex && saved.isEmpty() && (failures.get() + errors.get() + rejected.get() > 0)) {
                 val hint = if (!CatalogBackend.isAvailable.value && sources.searchable().isEmpty())
                     "Включите модуль поиска и воспроизведения." else "Проверьте обычный поиск в SWAG и повторите импорт."
                 progress.update { state ->

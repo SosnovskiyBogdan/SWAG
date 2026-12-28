@@ -72,7 +72,6 @@
     <string name="customise_title">Tùy chỉnh</string>
     <string name="customise_nothing_matches">Không có gì khớp với “%1$s”. Hãy thử từ khác.</string>
     <string name="customise_reset">Đặt lại mặc định</string>
-    <string name="customise_cover_rounding">Bo góc\nảnh bìa</string>
     <string name="customise_icons">Biểu tượng</string>
     <string name="customise_icons_caption">Màn hình chính có thể mất vài giây để hiện biểu tượng mới. Mở SWAG từ đó cũng sẽ bắt đầu với biểu tượng ấy.</string>
     <string name="app_icon_family_outline">SWAG viền</string>
@@ -129,9 +128,7 @@
     <string name="customise_bottom_bar_desc">Các nút điều hướng của điện thoại phía dưới trình phát đang mở. Khi tắt, trình phát kéo dài xuống tận đáy màn hình</string>
     <string name="customise_gesture">Cử chỉ</string>
     <string name="customise_swipe_right">Vuốt phải</string>
-    <string name="customise_swipe_right_desc">Trượt một bài hát trong bất kỳ danh sách nào sang phải</string>
     <string name="customise_swipe_left">Vuốt trái</string>
-    <string name="customise_swipe_left_desc">Trượt một bài hát trong bất kỳ danh sách nào sang trái</string>
     <string name="customise_player_gestures">Trình phát</string>
     <string name="customise_player_gestures_desc">Cách trình phát đang mở phản hồi các cú vuốt của bạn</string>
     <string name="customise_swipe_down_anywhere">Vuốt xuống ở bất kỳ đâu để đóng</string>

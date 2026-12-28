@@ -116,6 +116,8 @@ constructor(
     /** The YouTube format each download started in, so a resumed one can't carry on in another. */
     private val downloadItags = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
+    private val played = appContext.getSharedPreferences("auto_offline_tracks", 0)
+    private val trimLock = kotlinx.coroutines.sync.Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
@@ -296,6 +298,7 @@ constructor(
                                     recoveryAttempts.remove(id)
                                     database.markDownloaded(download.request.id, LocalDateTime.now())
                                     recordDownloadedLength(download)
+                                    if (played.contains(id)) scope.launch { trimPlayed(id) }
                                     moduleDownloads.remove(download.request.id)
                                     failedProviders.remove(download.request.id)
                                     failureReasons.remove(download.request.id)
@@ -343,6 +346,7 @@ constructor(
                     // drop removed entries from memory right away so cancelling and re-downloading starts clean
                     override fun onDownloadRemoved(downloadManager: DownloadManager, download: Download) {
                         val id = download.request.id
+                        played.edit().remove(id).apply()
                         downloads.update { map ->
                             if (id in map) map.toMutableMap().apply { remove(id) } else map
                         }
@@ -641,6 +645,34 @@ constructor(
             }
     }
 
+    private suspend fun trimPlayed(keep: String) {
+        val gb = appContext.dataStore.data.first()[com.mochyy.mochymusic.constants.SmartLimitKey] ?: 0
+        if (gb !in listOf(1,2,5) || !trimLock.tryLock()) return
+        try {
+            val candidates = played.all.entries.sortedBy { it.value as? Long ?: 0L }.mapNotNull { (id, _) ->
+                downloads.value[id]?.takeIf { it.state == Download.STATE_COMPLETED }
+            }
+            var size = candidates.sumOf { it.bytesDownloaded.coerceAtLeast(0L) }
+            for (file in candidates) {
+                if (size <= gb * 1024L * 1024 * 1024) break
+                val id = file.request.id
+                if (id == keep || played.getLong(id,0L) > System.currentTimeMillis() - 86400000L) continue
+                val row = database.getSongById(id)?.song ?: continue
+                if (row.isLocal || row.liked || row.inLibrary != null || database.playlistIdsContainingSongs(listOf(id)).isNotEmpty()) continue
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    if (downloads.value[id] === file && played.contains(id)) {
+                        downloadManager.removeDownload(id)
+                        size -= file.bytesDownloaded.coerceAtLeast(0L)
+                    }
+                }
+            }
+        } finally { trimLock.unlock() }
+    }
+
+    internal fun touchPlayed(id: String) {
+        if (played.contains(id)) played.edit().putLong(id, System.currentTimeMillis()).apply()
+    }
+
     internal suspend fun savePlayed(songId: String) {
         val network = connectivityManager.activeNetwork ?: return
         val caps = connectivityManager.getNetworkCapabilities(network) ?: return
@@ -649,10 +681,10 @@ constructor(
             NetworkBudget.limited(connectivityManager) ||
             com.mochyy.mochymusic.utils.DataSaver.isActive(appContext) ||
             appContext.filesDir.usableSpace < 1024L * 1024 * 1024) return
-        startAutoDownload(appContext, songId)
+        startAutoDownload(appContext, songId, fromPlayback = true)
     }
 
-    private suspend fun startAutoDownload(context: Context, songId: String) {
+    private suspend fun startAutoDownload(context: Context, songId: String, fromPlayback: Boolean = false) {
         if (OfflineMode.isOn) return
         // already saved, on its way, or stopped by hand: asking again would start a finished one over
         val known = downloads.value[songId]
@@ -665,6 +697,10 @@ constructor(
             .setData(song.song.title.toByteArray())
             .build()
         kotlinx.coroutines.withContext(Dispatchers.Main) {
+            if (fromPlayback) {
+                if (downloads.value[songId] != null) return@withContext
+                played.edit().putLong(songId, System.currentTimeMillis()).apply()
+            }
             // android won't start the service from the background (a sync running behind another app), so the manager takes it straight then
             runCatching {
                 androidx.media3.exoplayer.offline.DownloadService.sendAddDownload(context, ExoDownloadService::class.java, request, false)

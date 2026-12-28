@@ -14,14 +14,7 @@
     <string name="module_origin_web">De um link · v%1$s</string>
     <string name="module_origin_file">De um arquivo · v%1$s</string>
     <string name="modules_find_more">Encontrar mais fontes</string>
-    <string name="modules_third_party">Os módulos são criados por outras pessoas; por isso, relatos sobre módulos de terceiros serão ignorados. Quer criar o seu?</string>
-    <string name="modules_third_party_docs">Ver a documentação</string>
-    <string name="modules_looks">Módulos de aparência</string>
-    <string name="modules_looks_empty">Ainda não há nada aqui. Adicione um módulo.</string>
-    <string name="modules_sources">Módulos JS e de fontes</string>
-    <string name="modules_swipe_to_delete">Deslize para excluir ou mantenha um módulo pressionado para reordená-lo</string>
     <string name="modules_add_more">Adicionar um módulo</string>
-    <string name="module_version">v%1$s</string>
     <string name="module_remove_short">Remover</string>
     <string name="module_remove_title">Remover %1$s?</string>
     <string name="module_remove_body">As configurações e tudo o que você adicionou por meio dele também serão removidos. Você pode adicioná-lo novamente quando quiser.</string>
@@ -119,7 +112,6 @@
     <string name="quality_provider_footnote">Toque em YouTube Music para ativá-lo ou desativá-lo, ou em um módulo para abrir sua página. Arraste a alça para alterar a ordem: cada música será reproduzida pelo primeiro provedor ativado que a tiver. Módulos desativados não aparecem aqui.</string>
     <string name="quality_download_footnote">Define como as músicas baixadas do YouTube serão salvas daqui em diante. Os downloads já feitos não serão alterados.</string>
     <string name="quality_download_order">Ordem de download</string>
-    <string name="quality_download_order_youtube">Baixar o que os outros não conseguirem</string>
     <string name="quality_download_order_footnote">Cada download vem do primeiro provedor desta lista que tiver a música em um único arquivo completo. Transmissões divididas em partes ou que exigem licença serão ignoradas. O YouTube sempre aparece aqui para downloads, mesmo quando está desativado para reprodução.</string>
     <string name="module_check_items">Verificar %1$s</string>
     <string name="module_items_add">Adicionar de um arquivo ou link</string>
@@ -232,7 +224,6 @@
     <string name="module_store_welcome_body">Olá, %1$s! Boas-vindas. Queremos melhorar o SWAG e facilitar seu uso, então criamos um espaço para encontrar módulos da comunidade. Há um detalhe: para usar a loja, você precisa participar do nosso Discord. Antes de continuar, leia os termos abaixo, inclusive quais dados da sua conta do Discord são acessados.</string>
     <string name="module_store_welcome_there">lá</string>
     <string name="module_store_terms_intro">Ao usar a loja de módulos, você concorda com os termos a seguir.</string>
-    <string name="module_store_terms">Dados acessados da sua conta do Discord\nAo entrar, a loja solicita ao Discord seu ID de usuário, nome e avatar, se você participa do SWAG\'s Bar e quais cargos tem lá. É só isso. Não vemos suas mensagens, conversas privadas, amigos, e-mail ou senha.\n\nO que é armazenado\nO servidor da loja mantém sua sessão do Discord para verificar a cada poucos minutos se você continua no servidor. Seu celular armazena apenas um código de sessão aleatório. Ao sair da loja pelo botão na parte inferior, esse código é descartado.\n\nParticipação no SWAG\'s Bar\nA loja é exclusiva para quem participa do SWAG\'s Bar. Se você sair do servidor ou for removido, perderá acesso à loja. Os módulos já adicionados continuarão funcionando.\n\nMódulos da comunidade\nOs módulos são feitos pela comunidade, não pelo SWAG. Adicione apenas módulos de sua confiança; o SWAG não se responsabiliza pelo que um módulo faz.\n\nMódulos pagos\nOs criadores vendem módulos pagos pelo Discord. Você poderá baixar um quando o Discord confirmar seu acesso.\n\nSomente versões oficiais\nA loja só funciona nas versões oficiais do SWAG. \n\nAlterações\nEstes termos podem mudar. Se isso acontecer, pediremos que você os leia novamente antes da próxima visita.</string>
     <string name="module_store_next">Avançar</string>
     <string name="module_store_read_first">Leia até o final para continuar</string>
     <string name="module_store_update_title">Há uma atualização</string>

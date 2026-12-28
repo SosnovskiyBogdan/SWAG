@@ -530,8 +530,6 @@
     <string name="widget_description">재생 제어 기능이 있는 음악 플레이어 위젯</string>
     <string name="queue_widget_description">재생 대기열을 미리 볼 수 있는 음악 플레이어</string>
     <string name="turntable_widget_description">재생 및 좋아요 버튼이 있는 원형 음악 위젯</string>
-    <string name="widget_music_player">음악 플레이어</string>
-    <string name="widget_turntable">턴테이블</string>
     <string name="player_client">플레이어 클라이언트</string>
     <string name="player_client_android_vr">Android VR</string>
     <string name="player_client_android_vr_desc">가장 빠른 옵션이에요. 서명 복호화 없이 스트림 URL을 직접 사용해요. 대부분의 사용자에게 권장해요.</string>

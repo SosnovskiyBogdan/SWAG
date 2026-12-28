@@ -5,11 +5,6 @@
     <string name="artists">Artistes</string>
     <string name="albums">Àlbums</string>
     <string name="playlists">Llistes de reproducció</string>
-    <plurals name="n_selected">
-        <item quantity="one">%d seleccionada</item>
-        <item quantity="many">%d de seleccionades</item>
-        <item quantity="other">%d seleccionades</item>
-    </plurals>
     <string name="history">Historial</string>
     <string name="stats">Estadístiques</string>
     <string name="mood_and_genres">Estats d’ànim i gèneres</string>

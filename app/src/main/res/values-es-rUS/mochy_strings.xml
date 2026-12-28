@@ -406,8 +406,6 @@
     <string name="widget_description">Widget de reproductor de música con controles de reproducción</string>
     <string name="queue_widget_description">Reproductor de música con vista previa de la cola</string>
     <string name="turntable_widget_description">Widget de música circular con controles de reproducción.</string>
-    <string name="widget_music_player">Reproductor de Música</string>
-    <string name="widget_turntable">Disco giratorio</string>
     <string name="player_client">Cliente del reproductor</string>
     <string name="player_client_android_vr">Android VR</string>
     <string name="player_client_android_vr_desc">Opción más rápida. Transmisión directa de URL sin descifrado de firma. Recomendado para la mayoría de usuarios.</string>

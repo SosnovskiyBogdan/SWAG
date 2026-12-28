@@ -396,8 +396,6 @@
     <string name="widget_description">Musikplayer-Widget mit Wiedergabesteuerung</string>
     <string name="queue_widget_description">Musikplayer mit Warteschlangenvorschau</string>
     <string name="turntable_widget_description">Kreisförmiges Musik-Widget mit Wiedergabe- und Like-Steuerung</string>
-    <string name="widget_music_player">Music Player</string>
-    <string name="widget_turntable">Drehscheibe</string>
     <string name="player_client">Player-Client</string>
     <string name="player_client_android_vr">Android VR</string>
     <string name="player_client_android_vr_desc">Schnellste Option. Direkte Stream-URLs ohne Entschlüsselung der Signatur. Für die meisten Benutzer empfohlen.</string>

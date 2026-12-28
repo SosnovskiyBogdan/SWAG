@@ -5,10 +5,6 @@
     <string name="artists">Изпълнители</string>
     <string name="albums">Албуми</string>
     <string name="playlists">Плейлисти</string>
-    <plurals name="n_selected">
-        <item quantity="one">%d избран</item>
-        <item quantity="other">%d избрани</item>
-    </plurals>
     <string name="history">История</string>
     <string name="stats">Статистика</string>
     <string name="mood_and_genres">Настроения и жанрове</string>

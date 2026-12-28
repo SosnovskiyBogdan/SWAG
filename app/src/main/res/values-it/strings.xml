@@ -5,11 +5,6 @@
     <string name="artists">Artisti</string>
     <string name="albums">Album</string>
     <string name="playlists">Playlist</string>
-    <plurals name="n_selected">
-        <item quantity="one">%d selezionato</item>
-        <item quantity="many">%d selezionati</item>
-        <item quantity="other">%d selezionati</item>
-    </plurals>
     <string name="history">Cronologia</string>
     <string name="stats">Statistiche</string>
     <string name="mood_and_genres">Umori e generi</string>

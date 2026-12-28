@@ -6,9 +6,6 @@
     <string name="artists">아티스트</string>
     <string name="albums">앨범</string>
     <string name="playlists">재생목록</string>
-    <plurals name="n_selected">
-        <item quantity="other">%d 선택됨</item>
-    </plurals>
     <string name="history">기록</string>
     <string name="queue_next_in_queue">대기열의 다음 곡</string>
     <string name="stats">통계</string>

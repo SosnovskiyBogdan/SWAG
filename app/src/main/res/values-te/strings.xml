@@ -5,10 +5,6 @@
     <string name="artists">కళాకారులు</string>
     <string name="albums">ఆల్బమ్‌లు</string>
     <string name="playlists">ప్లేలిస్ట్‌లు</string>
-    <plurals name="n_selected">
-        <item quantity="one">%d ఎంచుకోబడింది</item>
-        <item quantity="other">%d ఎంచుకోబడినవి</item>
-    </plurals>
     <string name="history">చరిత్ర</string>
     <string name="stats">గణాంకాలు</string>
     <string name="mood_and_genres">మూడ్ మరియు కళా ప్రక్రియలు</string>

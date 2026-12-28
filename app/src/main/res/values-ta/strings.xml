@@ -5,10 +5,6 @@
     <string name="artists">கலைஞர்கள்</string>
     <string name="albums">ஆல்பம்</string>
     <string name="playlists">பிளேலிச்ட்கள்</string>
-    <plurals name="n_selected">
-        <item quantity="one">%d தேர்ந்தெடுக்கப்பட்டது</item>
-        <item quantity="other">%d தேர்ந்தெடுக்கப்பட்டன</item>
-    </plurals>
     <string name="history">வரலாறு</string>
     <string name="stats">புள்ளிவிவரங்கள்</string>
     <string name="mood_and_genres">மனநிலை மற்றும் வகைகள்</string>

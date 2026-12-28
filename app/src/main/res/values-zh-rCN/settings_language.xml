@@ -118,7 +118,6 @@
     <string name="customise_title">自定义</string>
     <string name="customise_nothing_matches">这里没有与“%1$s”匹配的内容，换个词试试。</string>
     <string name="customise_reset">恢复默认</string>
-    <string name="customise_cover_rounding">封面\n圆角</string>
     <string name="customise_icons">图标</string>
     <string name="customise_icons_caption">主屏幕可能需要几秒钟才会显示新图标，从新图标打开 SWAG 也会以此图标启动。</string>
     <string name="app_icon_family_mark">SWAG</string>
@@ -180,9 +179,7 @@
     <string name="customise_bottom_bar_desc">打开的播放器下方的手机导航按钮。关闭后，播放器会延伸到屏幕底部</string>
     <string name="customise_gesture">手势</string>
     <string name="customise_swipe_right">向右滑动</string>
-    <string name="customise_swipe_right_desc">在任意列表中将歌曲向右滑动</string>
     <string name="customise_swipe_left">向左滑动</string>
-    <string name="customise_swipe_left_desc">在任意列表中将歌曲向左滑动</string>
     <string name="customise_player_gestures">播放器</string>
     <string name="customise_player_gestures_desc">打开的播放器如何响应你的滑动</string>
     <string name="customise_swipe_down_anywhere">在任意位置下滑关闭</string>

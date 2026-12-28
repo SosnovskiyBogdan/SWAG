@@ -5,10 +5,6 @@
     <string name="artists">कलाकार</string>
     <string name="albums">एलबम</string>
     <string name="playlists">चाल सूचियां</string>
-    <plurals name="n_selected">
-        <item quantity="one">%d चुना गया</item>
-        <item quantity="other">%d चुने गए</item>
-    </plurals>
     <string name="history">इतिहास</string>
     <string name="stats">आंकड़े</string>
     <string name="mood_and_genres">मूड और शैलियां</string>

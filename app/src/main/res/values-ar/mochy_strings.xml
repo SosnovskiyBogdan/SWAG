@@ -421,8 +421,6 @@
     <string name="widget_description">أداة تشغيل الموسيقى مع عناصر تحكم التشغيل</string>
     <string name="queue_widget_description">مشغل موسيقى مع معاينة قائمة التشغيل</string>
     <string name="turntable_widget_description">أداة موسيقى دائرية تحتوي على أزرار التشغيل والإعجاب</string>
-    <string name="widget_music_player">مشغل موسيقى</string>
-    <string name="widget_turntable">القرص الدوار</string>
     <string name="player_client">واجهة المشغّل</string>
     <string name="player_client_android_vr">الواقع الافتراضي لنظام أندرويد</string>
     <string name="player_client_android_vr_desc">الخيار الأسرع. روابط بث مباشرة دون فك تشفير التوقيع. موصى به لمعظم المستخدمين.</string>

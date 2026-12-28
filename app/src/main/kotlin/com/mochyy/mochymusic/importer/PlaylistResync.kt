@@ -66,6 +66,16 @@ class PlaylistResync @Inject constructor(
     }
 
     /** re-sync all as far as it goes without the user: playlists that can be read straight away start now, the rest (sign-in pages, old imports needing a link) are left for the caller */
+    internal suspend fun startYandex(): Boolean {
+        val requests = database.importedPlaylists().first().filter {
+            it.source == ImportSource.YANDEX_MUSIC.key && !it.remoteUrl.isNullOrBlank()
+        }.mapNotNull { item ->
+            val found = lookUp(item.playlistId) ?: return@mapNotNull null
+            (routeOf(found) as? Route.Direct)?.request
+        }
+        return requests.isNotEmpty() && importService.startResync(requests)
+    }
+
     suspend fun startAll(): ResyncAllStart = withContext(Dispatchers.IO) {
         val direct = mutableListOf<ResyncRequest>()
         val accounts = linkedSetOf<AccountService>()

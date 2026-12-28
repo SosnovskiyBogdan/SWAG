@@ -13,12 +13,6 @@
     <string name="module_origin_web">Từ liên kết · v%1$s</string>
     <string name="module_origin_file">Từ tệp · v%1$s</string>
     <string name="modules_find_more">Tìm thêm nguồn</string>
-    <string name="modules_third_party">Module do người khác tạo ra, nên mọi báo cáo về module bên thứ ba sẽ bị bỏ qua. Muốn tự làm module của riêng bạn?</string>
-    <string name="modules_third_party_docs">Xem tài liệu</string>
-    <string name="modules_looks">Module giao diện</string>
-    <string name="modules_looks_empty">Chưa có gì ở đây, hãy thêm một module</string>
-    <string name="modules_sources">Module JS &amp; nguồn</string>
-    <string name="modules_swipe_to_delete">Vuốt để xóa, kéo các thanh để sắp xếp lại</string>
     <string name="modules_add_more">Thêm module</string>
     <string name="module_remove_short">Xóa</string>
     <string name="module_remove_title">Xóa %1$s?</string>
@@ -110,7 +104,6 @@
     <string name="quality_provider_footnote">Chạm vào YouTube Music để bật hoặc tắt, hoặc chạm vào một module để mở trang của nó. Kéo tay cầm để đổi thứ tự: mỗi bài hát sẽ phát từ nguồn đầu tiên đang bật và có bài đó. Các module bạn đã tắt sẽ không hiện ở đây.</string>
     <string name="quality_download_footnote">Cách lưu các bài hát tải xuống từ YouTube, áp dụng từ bây giờ. Các bài đã tải xuống trước đó giữ nguyên.</string>
     <string name="quality_download_order">Thứ tự tải xuống</string>
-    <string name="quality_download_order_youtube">Tải những gì các nguồn khác không có</string>
     <string name="quality_download_order_footnote">Mỗi lần tải xuống sẽ lấy từ nhà cung cấp đầu tiên trong đây có bài hát dưới dạng một tệp nguyên vẹn. Các luồng chia thành nhiều phần, hoặc cần giấy phép, sẽ bị bỏ qua. YouTube luôn có trong danh sách này để tải xuống, kể cả khi đã tắt cho việc phát.</string>
     <string name="module_check_items">Kiểm tra %1$s</string>
     <string name="module_items_add">Thêm từ tệp hoặc liên kết</string>
@@ -614,8 +607,6 @@
     <string name="page_label_moods">Tâm trạng và thể loại</string>
     <string name="page_label_load_more">Tải thêm</string>
     <string name="page_label_loading">Đang tải…</string>
-    <string name="page_label_refresh">Làm mới bảng tin</string>
-    <string name="page_label_refreshing">Đang làm mới…</string>
     <string name="page_label_new_releases">Bản phát hành mới</string>
     <string name="page_label_new_release">Bản phát hành mới</string>
     <string name="page_label_new_release_year">Bản phát hành mới · %1$s</string>
@@ -651,8 +642,6 @@
     <string name="monochrome_support_donate">Quyên góp cho họ</string>
     <string name="monochrome_support_visit">Ghé trang web của họ</string>
     <string name="monochrome_support_open">Ủng hộ Monochrome</string>
-    <string name="graph_audio_route">Dùng cài đặt Audio Lab</string>
-    <string name="graph_open_lab">Sửa hiệu ứng toàn cục ›</string>
 
     <!-- the token from the page after discord's sign-in, for the store and socials -->
     <string name="paste_token_title">Dán mã token</string>

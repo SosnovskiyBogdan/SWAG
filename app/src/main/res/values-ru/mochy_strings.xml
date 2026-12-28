@@ -541,8 +541,6 @@
     <string name="widget_description">Виджет музыкального плеера с элементами управления воспроизведением</string>
     <string name="queue_widget_description">Музыкальный плеер с предпросмотром очереди</string>
     <string name="turntable_widget_description">Круглый музыкальный виджет с кнопками воспроизведения и лайка</string>
-    <string name="widget_music_player">Музыкальный плеер</string>
-    <string name="widget_turntable">Виниловый проигрыватель</string>
     <string name="player_client">Клиент плеера</string>
     <string name="player_client_android_vr">Android VR</string>
     <string name="player_client_android_vr_desc">Самый быстрый вариант. Прямые ссылки на поток без расшифровки подписи. Рекомендуется большинству пользователей.</string>

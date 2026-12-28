@@ -559,8 +559,6 @@
     <string name="page_label_moods">분위기 및 장르</string>
     <string name="page_label_load_more">더 불러오기</string>
     <string name="page_label_loading">불러오는 중…</string>
-    <string name="page_label_refresh">피드 새로고침</string>
-    <string name="page_label_refreshing">새로고침 중…</string>
     <string name="page_label_new_releases">최신 발매</string>
     <string name="page_label_new_release">최신 발매</string>
     <string name="page_label_new_release_year">최신 발매 · %1$s</string>

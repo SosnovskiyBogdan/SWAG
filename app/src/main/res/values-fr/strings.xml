@@ -6,10 +6,6 @@
     <string name="artists">Artistes</string>
     <string name="albums">Albums</string>
     <string name="playlists">Playlists</string>
-    <plurals name="n_selected">
-        <item quantity="one">%d sélectionné</item>
-        <item quantity="other">%d sélectionnés</item>
-    </plurals>
     <string name="history">Historique</string>
     <string name="queue_next_in_queue">Suivant dans la file d\'attente</string>
     <string name="stats">Statistiques</string>

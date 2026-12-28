@@ -531,8 +531,6 @@ est irréversible.
     <string name="widget_description">Widget de lecteur de musique avec commandes de lecture</string>
     <string name="queue_widget_description">Lecteur de musique avec aperçu de la file d\'attente</string>
     <string name="turntable_widget_description">Widget musical circulaire avec boutons de lecture et de « J\'aime »</string>
-    <string name="widget_music_player">Lecteur de Musique</string>
-    <string name="widget_turntable">Platine</string>
     <string name="player_client">Lecteur Client</string>
     <string name="player_client_android_vr">Android VR</string>
     <string name="player_client_android_vr_desc">Option la plus rapide. Accès direct aux URL de flux sans décryptage de signature. Recommandée pour la plupart des utilisateurs.</string>

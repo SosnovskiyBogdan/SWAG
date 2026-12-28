@@ -11,10 +11,6 @@
     <string name="lab_transition_off">Tắt</string>
     <string name="lab_transition_auto">Tự động</string>
     <string name="lab_transition_manual">Thủ công</string>
-    <string name="lab_quality_low">Thấp</string>
-    <string name="lab_quality_medium">Trung bình</string>
-    <string name="lab_quality_high">Cao</string>
-    <string name="lab_quality_auto">Tự động</string>
     <string name="lab_effects_and_more">%1$s và %2$d hiệu ứng khác</string>
     <string name="lab_effect_loudness">Độ lớn âm</string>
     <string name="lab_effect_spatial">Không gian</string>

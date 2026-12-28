@@ -53,7 +53,7 @@ sealed interface PendingImport {
 class ImportSyncViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: MusicDatabase,
-    private val importService: MusicImportService,
+    val importService: MusicImportService,
     private val youTubeSync: YouTubeSyncManager,
 ) : ViewModel() {
 

@@ -39,7 +39,38 @@ class MusicImportService @Inject constructor(
     }
     private val importJob = SupervisorJob()
     private val importScope = CoroutineScope(Dispatchers.IO + importJob + exceptionHandler)
-    private var runningJob: Job? = null
+    @Volatile private var runningJob: Job? = null
+    internal val journal = ImportJournal(context)
+    val canResume = MutableStateFlow(false)
+    init { importScope.launch { canResume.value = journal.read() != null } }
+
+    fun resume() {
+        importScope.launch {
+            val t = journal.read() ?: return@launch
+            startImport(t.parsed, t.options)
+        }
+    }
+
+    suspend fun candidates(track: ImportedTrack) = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        steps.newMatcher().candidates(track).take(8).map { it.song }
+    }
+
+    suspend fun choose(t: ImportedTrack, song: com.mochyy.mochymusic.module.catalog.SongItem) =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            ImportMatches.get(context).pin(TrackMatch(t.matchKey(), t.title, t.artist, t.album, t.durationMs,
+                ImportSource.YANDEX_MUSIC.key, song.id), song)
+        }
+
+    private fun remaining(parsed: ParsedImport): ParsedImport {
+        val misses = progress.value.unmatched.groupBy { it.playlistName }.mapValues { e -> e.value.map { it.track }.toSet() }
+        val loose = misses[null].orEmpty()
+        return parsed.copy(likedSongs = parsed.likedSongs.filter { it in loose },
+            librarySongs = parsed.librarySongs.filter { it in loose },
+            playlists = parsed.playlists.mapValues { (name, tracks) ->
+                val wanted = misses[name].orEmpty()
+                tracks.filter { it in wanted }
+            }.filterValues { it.isNotEmpty() })
+    }
 
     private val _progress = MutableStateFlow(ImportProgress())
     val progress: StateFlow<ImportProgress> = _progress.asStateFlow()
@@ -51,24 +82,37 @@ class MusicImportService @Inject constructor(
     private val resyncQueue = ArrayDeque<ResyncRequest>()
     private var resyncing = false
 
-    val isRunning: Boolean get() = runningJob?.isActive == true
+    val isRunning: Boolean get() = runningJob?.isCompleted == false
 
     /** starts an import in the background; false if one is already running */
-    fun startImport(parsed: ParsedImport, options: ImportOptions = ImportOptions()): Boolean {
+    @Synchronized fun startImport(parsed: ParsedImport, options: ImportOptions = ImportOptions(), recovering: Boolean = false): Boolean {
+        val durable = parsed.provider == ImportSource.YANDEX_MUSIC
         if (isRunning) return false
         steps.source = parsed.provider ?: ImportSource.OTHER
         _progress.value = ImportProgress(isRunning = true, totalTracks = parsed.totalSongs, source = parsed.provider)
         runningJob = importScope.launch {
             try {
+                if (durable) {
+                    journal.write(ImportTicket(parsed, options, true))
+                    canResume.value = true
+                    if (!recovering) journal.monitor()
+                }
                 steps.sessionId = database.insert(ImportSession(source = steps.source.key, startedAt = LocalDateTime.now()))
                 steps.runImport(parsed, options)
+                if (durable) {
+                    val left = remaining(parsed)
+                    journal.write(if (left.totalSongs == 0) null else ImportTicket(left, options, false))
+                    canResume.value = left.totalSongs != 0
+                }
                 _progress.update { it.copy(isRunning = false, isDone = true, currentLabel = "") }
                 val done = _progress.value
                 ImportNotices.importFinished(context, done.matchedTracks, done.totalTracks)
             } catch (e: CancellationException) {
+                if (durable) journal.write(ImportTicket(parsed, options, false))
                 _progress.update { it.copy(isRunning = false, isDone = true, cancelled = true, currentLabel = "") }
                 throw e
             } catch (e: Exception) {
+                if (durable && e !is ImportBackoff) runCatching { journal.write(ImportTicket(parsed, options, false)) }
                 Timber.e(e, "Import failed")
                 _progress.update {
                     it.copy(isRunning = false, isDone = true, currentLabel = "", error = e.message ?: context.getString(R.string.import_sync_progress_failed))
@@ -82,7 +126,7 @@ class MusicImportService @Inject constructor(
     }
 
     /** re-reads imported playlists and adds songs new on the service to their end, ones the user removed here stay out, requests during a run join it, false while an import runs */
-    fun startResync(requests: List<ResyncRequest>): Boolean {
+    @Synchronized fun startResync(requests: List<ResyncRequest>): Boolean {
         val first = requests.firstOrNull() ?: return true
         synchronized(resyncQueue) {
             if (resyncing) {

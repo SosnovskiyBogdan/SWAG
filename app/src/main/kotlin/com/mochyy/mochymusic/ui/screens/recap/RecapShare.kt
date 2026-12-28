@@ -807,7 +807,7 @@ private fun newExportFile(context: Context, ext: String, monthLabel: String): Fi
     val dir = exportDir(context)
     dir.listFiles()?.filter { it.name != "carrier.png" && System.currentTimeMillis() - it.lastModified() > 60_000L }?.forEach { it.delete() }
     val slug = monthLabel.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').ifEmpty { "recap" }
-    return File(dir, "mochy-$slug-${System.currentTimeMillis()}.$ext")
+    return File(dir, "swag-$slug-${System.currentTimeMillis()}.$ext")
 }
 
 // the shared folders only take files without a permission from android 10 on
@@ -818,7 +818,7 @@ private suspend fun saveToGallery(context: Context, file: File, mimeType: String
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, file.name)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, (if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/Mochy")
+            put(MediaStore.MediaColumns.RELATIVE_PATH, (if (isVideo) Environment.DIRECTORY_MOVIES else Environment.DIRECTORY_PICTURES) + "/SWAG")
         }
         val collection = if (isVideo) MediaStore.Video.Media.EXTERNAL_CONTENT_URI else MediaStore.Images.Media.EXTERNAL_CONTENT_URI
         val uri = context.contentResolver.insert(collection, values) ?: return@runCatching false
@@ -835,4 +835,41 @@ private fun shareFile(context: Context, file: File, mimeType: String) {
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
     context.startActivity(Intent.createChooser(send, context.getString(R.string.rc_new_share_chooser)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
+
+internal suspend fun shareSwagCard(context: Context, period: String, lines: List<String>) {
+    try {
+        val file = withContext(Dispatchers.IO) {
+            val bitmap = Bitmap.createBitmap(1080,1350,Bitmap.Config.ARGB_8888)
+            val canvas = android.graphics.Canvas(bitmap)
+            val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+            canvas.drawColor(0xff171219.toInt())
+            paint.color = 0xffff3655.toInt()
+            for (i in 1..8) {
+                paint.style = android.graphics.Paint.Style.STROKE
+                paint.strokeWidth = 5f
+                canvas.drawCircle(1010f,100f,50f*i,paint)
+            }
+            paint.style = android.graphics.Paint.Style.FILL
+            paint.isFakeBoldText = true
+            paint.textSize = 90f
+            canvas.drawText("SWAG",72f,154f,paint)
+            paint.color = android.graphics.Color.WHITE
+            paint.textSize = 69f
+            canvas.drawText(period,72f,405f,paint)
+            lines.take(6).forEachIndexed { index, text ->
+                paint.textSize = 48f
+                paint.isFakeBoldText = index == 0
+                paint.color = if(index == 0) 0xffff697a.toInt() else android.graphics.Color.WHITE
+                val count = paint.breakText(text,true,902f,null)
+                canvas.drawText(text.take(count) + if(count < text.length) "…" else "",72f,550f+index*127f,paint)
+            }
+            newExportFile(context,"png","swag").also { f ->
+                f.outputStream().use { out -> check(bitmap.compress(Bitmap.CompressFormat.PNG,100,out)) }
+                bitmap.recycle()
+            }
+        }
+        shareFile(context,file,"image/png")
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+    catch (_: Exception) { android.widget.Toast.makeText(context,"Не удалось создать карточку",android.widget.Toast.LENGTH_LONG).show() }
 }

@@ -118,7 +118,6 @@
     <string name="customise_title">Персонализация</string>
     <string name="customise_nothing_matches">По запросу «%1$s» ничего не найдено. Попробуйте другое слово.</string>
     <string name="customise_reset">Сбросить по умолчанию</string>
-    <string name="customise_cover_rounding">Скругление\nобложки</string>
     <string name="customise_icons">Значки</string>
     <string name="customise_icons_caption">Обновление значка на главном экране может занять пару секунд. Запуск SWAG с него также будет использовать этот значок.</string>
     <string name="app_icon_family_mark">SWAG</string>
@@ -180,9 +179,7 @@
     <string name="customise_bottom_bar_desc">Кнопки навигации телефона под открытым плеером. Если выкл., плеер доходит до самого низа экрана</string>
     <string name="customise_gesture">Жесты</string>
     <string name="customise_swipe_right">Свайп вправо</string>
-    <string name="customise_swipe_right_desc">Смахните трек в любом списке вправо</string>
     <string name="customise_swipe_left">Свайп влево</string>
-    <string name="customise_swipe_left_desc">Смахните трек в любом списке влево</string>
     <string name="customise_player_gestures">Плеер</string>
     <string name="customise_player_gestures_desc">Как открытый плеер реагирует на ваши свайпы</string>
     <string name="customise_swipe_down_anywhere">Свайп вниз в любом месте для закрытия</string>

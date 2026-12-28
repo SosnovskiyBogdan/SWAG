@@ -524,8 +524,6 @@
     <string name="widget_description">Oynatıcı widgetı için arkaplan kontrolcüsü</string>
     <string name="queue_widget_description">Sıra önizlemeli oynatıcı</string>
     <string name="turntable_widget_description">Şarkıyı oynatmak ve değiştirmek yapılmış için dairesel müzik widget\'ı</string>
-    <string name="widget_music_player">Müzik oynatıcı</string>
-    <string name="widget_turntable">Dönen plak</string>
     <string name="player_client">Oynatıcı istemcisi</string>
     <string name="player_client_android_vr">Android VR</string>
     <string name="player_client_android_vr_desc">En hızlı seçenektir. İmza çözme olmadan doğrudan akış URL’lerini kullanır. Çoğu kullanıcı için önerilir.</string>

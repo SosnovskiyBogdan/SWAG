@@ -406,8 +406,6 @@
     <string name="widget_description">Widget lettore musicale con controlli della riproduzione</string>
     <string name="queue_widget_description">Lettore musicale con anteprima della coda</string>
     <string name="turntable_widget_description">Widget musicale circolare con controlli di riproduzione e mi piace</string>
-    <string name="widget_music_player">Riproduttore Musicale</string>
-    <string name="widget_turntable">Giradischi</string>
     <string name="player_client">Client di riproduzione</string>
     <string name="player_client_android_vr">Android VR</string>
     <string name="player_client_android_vr_desc">Opzione più veloce. URL di streaming diretti senza decifratura della firma. Consigliata per la maggior parte degli utenti.</string>

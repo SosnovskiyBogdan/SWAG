@@ -486,8 +486,6 @@
     <string name="widget_description">Widget trình phát nhạc với các nút điều khiển</string>
     <string name="queue_widget_description">Trình phát nhạc có xem trước hàng đợi</string>
     <string name="turntable_widget_description">Widget nhạc hình tròn có nút phát và thích</string>
-    <string name="widget_music_player">Trình phát nhạc</string>
-    <string name="widget_turntable">Máy quay đĩa</string>
     <string name="player_client">Máy khách phát nhạc</string>
     <string name="player_client_android_vr_desc">Lựa chọn nhanh nhất. Dùng URL luồng trực tiếp, không cần giải mã chữ ký. Khuyên dùng cho hầu hết người dùng.</string>
     <string name="player_client_web_remix_desc">Chậm hơn nhưng hỗ trợ các định dạng cao cấp. Sử dụng giải mã chữ ký JavaScript nên thời gian bắt đầu phát tăng khoảng 5–10 giây.</string>

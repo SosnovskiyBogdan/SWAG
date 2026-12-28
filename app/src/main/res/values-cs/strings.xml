@@ -5,11 +5,6 @@
     <string name="artists">Umělci</string>
     <string name="albums">Alba</string>
     <string name="playlists">Playlisty</string>
-    <plurals name="n_selected">
-        <item quantity="one">Vybrána %d</item>
-        <item quantity="few">Vybrány %d</item>
-        <item quantity="other">Vybráno %d</item>
-    </plurals>
     <string name="history">Historie</string>
     <string name="stats">Statistiky</string>
     <string name="mood_and_genres">Nálada a žánry</string>

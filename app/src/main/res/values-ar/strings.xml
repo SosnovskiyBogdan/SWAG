@@ -5,14 +5,6 @@
     <string name="artists">فنانون</string>
     <string name="albums">ألبومات</string>
     <string name="playlists">قوائم الأغاني</string>
-    <plurals name="n_selected">
-        <item quantity="zero">%d تم اختياره</item>
-        <item quantity="one">%d تم اختياره</item>
-        <item quantity="two">%d تم اختيارهم</item>
-        <item quantity="few">%d تم اختيارها</item>
-        <item quantity="many">%d تم اختيارها</item>
-        <item quantity="other">%d تم اختيارهم</item>
-    </plurals>
     <string name="history">السجل</string>
     <string name="stats">إحصائيات</string>
     <string name="mood_and_genres">الأوضاع والتصنيف</string>

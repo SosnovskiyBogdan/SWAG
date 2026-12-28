@@ -16,15 +16,7 @@
     <string name="module_origin_web">Via un lien · v%1$s</string>
     <string name="module_origin_file">Depuis un fichier · v%1$s</string>
     <string name="modules_find_more">Trouver d\'autres sources</string>
-    <string name="modules_third_party">Les modules sont créés par des tiers ; les signalements concernant un module tiers seront donc ignorés. Vous voulez créer le vôtre ?</string>
-    <string name="modules_third_party_docs">Consulter la documentation</string>
-    <string name="modules_looks">Modules d\'apparence</string>
-    <string name="modules_looks_empty">Rien ici pour le moment, ajoutez-en un</string>
-    <string name="modules_effects">Modules d\'effets audio</string>
-    <string name="modules_sources">Modules JS &amp; sources</string>
-    <string name="modules_swipe_to_delete">Balayez pour supprimer, maintenez un module pour réorganiser</string>
     <string name="modules_add_more">Ajouter un module</string>
-    <string name="module_version">v%1$s</string>
     <string name="module_remove_short">Supprimer</string>
     <string name="module_remove_title">Supprimer %1$s ?</string>
     <string name="module_remove_body">Ses paramètres et tout ce que vous y avez ajouté seront supprimés avec lui. Vous pourrez le rajouter à tout moment.</string>
@@ -129,7 +121,6 @@
     <string name="quality_provider_footnote">Appuyez sur YouTube Music pour l\'activer ou le désactiver, ou sur un module pour ouvrir sa page. Faites glisser une poignée pour changer l\'ordre : chaque titre est lu depuis la première source activée qui le propose. Les modules désactivés n\'apparaissent pas ici.</string>
     <string name="quality_download_footnote">Définit comment les titres téléchargés depuis YouTube sont enregistrés à partir de maintenant. Les téléchargements existants restent inchangés.</string>
     <string name="quality_download_order">Ordre de téléchargement</string>
-    <string name="quality_download_order_youtube">Télécharge ce que les autres ne peuvent pas</string>
     <string name="quality_download_order_footnote">Chaque téléchargement provient du premier fournisseur ci-dessus qui dispose du titre en un seul fichier complet. Les flux segmentés ou nécessitant une licence sont ignorés. YouTube reste toujours disponible pour les téléchargements, même s\'il est désactivé pour la lecture.</string>
     <string name="module_check_items">Vérifier : %1$s</string>
     <string name="module_items_add">Ajouter via un fichier ou un lien</string>

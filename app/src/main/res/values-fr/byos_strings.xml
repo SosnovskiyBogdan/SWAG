@@ -10,8 +10,6 @@
     <string name="byos_import_pack">Importer un .mochypck</string>
     <string name="byos_open_modules">Gérer les modules &amp; packs</string>
 
-    <string name="modules_packs_section">Packs de modules (.mochypck)</string>
-    <string name="modules_packs_empty">Appuyez pour importer un pack source .mochypck depuis votre appareil</string>
     <string name="modules_pack_verified">Pack officiel vérifié</string>
     <string name="modules_pack_community">Pack communautaire</string>
     <string name="modules_pack_preinstalled">Préinstallé</string>

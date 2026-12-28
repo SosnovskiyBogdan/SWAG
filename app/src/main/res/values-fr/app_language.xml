@@ -13,10 +13,6 @@
     <string name="settings_disable_video_autoplay">Désactiver la lecture vidéo auto sur YouTube</string>
     <string name="settings_youtube_translations">Traductions depuis YouTube</string>
     <string name="settings_sync_lyrics_video">Synchroniser les paroles avec les clips</string>
-    <string name="settings_lyrics_order_override">Remplacer le tri des paroles</string>
-    <string name="settings_lyrics_order_override_on">Selon votre ordre, %1$s en premier</string>
-    <string name="lyrics_sort_title">Trier les fournisseurs</string>
-    <string name="lyrics_sort_done">terminé</string>
     <string name="settings_dont_skip_failure">Ne pas passer en cas d\'échec</string>
     <string name="settings_skip_timeout">Délai avant de passer</string>
     <string name="settings_seconds_short">%1$d s</string>

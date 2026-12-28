@@ -5,12 +5,6 @@
     <string name="artists">Umelci</string>
     <string name="albums">Albumy</string>
     <string name="playlists">Playlisty</string>
-    <plurals name="n_selected">
-        <item quantity="one">%d vybrané</item>
-        <item quantity="few">%d vybrané</item>
-        <item quantity="many">%d vybrané</item>
-        <item quantity="other">%d vybrané</item>
-    </plurals>
     <string name="history">História</string>
     <string name="stats">Štatistiky</string>
     <string name="mood_and_genres">Nálada a žánre</string>

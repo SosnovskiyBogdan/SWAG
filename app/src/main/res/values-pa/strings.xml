@@ -5,10 +5,6 @@
     <string name="artists">ਕਲਾਕਾਰ</string>
     <string name="albums">ਐਲਬਮ</string>
     <string name="playlists">ਪਲੇਲਿਸਟ</string>
-    <plurals name="n_selected">
-        <item quantity="one">%d ਚੁਣਿਆ ਗਿਆ</item>
-        <item quantity="other">%d ਚੁਣੇ ਗਏ</item>
-    </plurals>
     <string name="history">ਅਤੀਤ</string>
     <string name="stats">ਅੰਕੜੇ</string>
     <string name="mood_and_genres">ਮੂਡ ਅਤੇ ਸ਼ੈਲੀ</string>

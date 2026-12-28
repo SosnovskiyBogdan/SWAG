@@ -14,14 +14,7 @@
     <string name="module_origin_web">Bağlantıdan · v%1$s</string>
     <string name="module_origin_file">Dosyadan · v%1$s</string>
     <string name="modules_find_more">Daha fazla kaynak bul</string>
-    <string name="modules_third_party">Modüller başkaları tarafından yapılır, bu yüzden 3. taraf bir modülle ilgili bildirimler yok sayılır. Kendi modülünü yapmak ister misin?</string>
-    <string name="modules_third_party_docs">Belgeleri gör</string>
-    <string name="modules_looks">Görünüm modülleri</string>
-    <string name="modules_looks_empty">Burada henüz bir şey yok, bir tane ekle</string>
-    <string name="modules_sources">JS ve kaynak modülleri</string>
-    <string name="modules_swipe_to_delete">Silmek için kaydır, sıralamak için çizgileri sürükle</string>
     <string name="modules_add_more">Modül ekle</string>
-    <string name="module_version">v%1$s</string>
     <string name="module_remove_short">Kaldır</string>
     <string name="module_remove_title">%1$s kaldırılsın mı?</string>
     <string name="module_remove_body">Ayarları ve ona eklediğin her şey onunla birlikte gider. İstediğin zaman tekrar ekleyebilirsin.</string>
@@ -119,7 +112,6 @@
     <string name="quality_provider_footnote">Açıp kapatmak için YouTube Music\'e, sayfasını açmak için bir modüle dokun. Sırayı değiştirmek için bir tutamacı sürükle: her şarkı, açık olan ve onu içeren ilk kaynaktan çalar. Kapattığın modüller burada listelenmez.</string>
     <string name="quality_download_footnote">YouTube\'dan indirilen şarkıların bundan sonra nasıl kaydedileceği. Hâlihazırda yapılan indirmeler olduğu gibi kalır.</string>
     <string name="quality_download_order">İndirme sırası</string>
-    <string name="quality_download_order_youtube">Diğerlerinde olmayanı indirir</string>
     <string name="quality_download_order_footnote">Her indirme, şarkıyı tek bir bütün dosya olarak bulunduran ilk sağlayıcıdan gelir. Parça parça gelen veya lisans gerektiren akışlar atlanır. Oynatmada kapalı olsa bile YouTube indirmelerde her zaman yer alır.</string>
     <string name="module_check_items">%1$s denetle</string>
     <string name="module_items_add">Dosyadan veya bağlantıdan ekle</string>

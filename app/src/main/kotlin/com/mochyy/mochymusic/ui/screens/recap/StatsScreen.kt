@@ -291,6 +291,7 @@ fun StatsScreen(navController: NavController) {
                         Text("${minutes / 60} ч ${minutes % 60} мин  ·  Треков ${s.songCount}",
                             style = statsText(16f), modifier = Modifier.padding(horizontal = PagePadding, vertical = 10.dp))
                     }
+                    item(key = "swag-calendar") { SwagCalendar(database, s, (genres as? GenreState.Ready)?.shares.orEmpty()) }
                     item(key = "total") { TotalCard(s, expanded) }
                     item(key = "genre") { GenreCard(genres, expanded) }
                     s.topArtists.firstOrNull()?.let { top -> item(key = "artist") { ArtistCard(s, top, expanded) } }

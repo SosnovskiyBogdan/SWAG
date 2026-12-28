@@ -5,10 +5,6 @@
     <string name="artists">Artiesten</string>
     <string name="albums">Albums</string>
     <string name="playlists">Afspeellijsten</string>
-    <plurals name="n_selected">
-        <item quantity="one">%d geselecteerd</item>
-        <item quantity="other">%d geselecteerd</item>
-    </plurals>
     <string name="history">Geschiedenis</string>
     <string name="stats">Statistieken</string>
     <string name="mood_and_genres">Stemmingen en genres</string>

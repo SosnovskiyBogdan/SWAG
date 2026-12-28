@@ -6,12 +6,6 @@
     <string name="artists">Исполнители</string>
     <string name="albums">Альбомы</string>
     <string name="playlists">Плейлисты</string>
-    <plurals name="n_selected">
-        <item quantity="one">%d выбран</item>
-        <item quantity="few">%d выбрано</item>
-        <item quantity="many">%d выбрано</item>
-        <item quantity="other">%d выбрано</item>
-    </plurals>
     <string name="history">История</string>
     <string name="queue_next_in_queue">Далее в очереди</string>
     <string name="stats">Статистика</string>

@@ -396,8 +396,6 @@
     <string name="widget_description">再生コントロール付きのウィジェット</string>
     <string name="queue_widget_description">再生キューを確認できる音楽プレーヤー</string>
     <string name="turntable_widget_description">再生と高評価の操作ができる円形のウィジェット</string>
-    <string name="widget_music_player">音楽プレーヤー</string>
-    <string name="widget_turntable">ターンテーブル</string>
     <string name="player_client">プレーヤークライアント</string>
     <string name="player_client_android_vr">Android VR</string>
     <string name="player_client_android_vr_desc">最速のオプションです。署名の復号を行わず、ストリームURLを直接使用します。ほとんどのユーザーにおすすめです。</string>

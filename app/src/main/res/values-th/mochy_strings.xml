@@ -396,8 +396,6 @@
     <string name="widget_description">วิดเจ็ตเครื่องเล่นเพลงพร้อมปุ่มควบคุมการเล่น</string>
     <string name="queue_widget_description">เครื่องเล่นเพลงพร้อมแสดงตัวอย่างคิว</string>
     <string name="turntable_widget_description">วิดเจ็ตเพลงแบบวงกลม พร้อมปุ่มเล่นและถูกใจ</string>
-    <string name="widget_music_player">เครื่องเล่นเพลง</string>
-    <string name="widget_turntable">เทิร์นเทเบิล</string>
     <string name="player_client">ไคลเอนต์เครื่องเล่น</string>
     <string name="player_client_android_vr">Android VR</string>
     <string name="player_client_android_vr_desc">ตัวเลือกที่เร็วที่สุด ใช้ลิงก์สตรีมโดยตรงโดยไม่ต้องถอดรหัสลายเซ็น แนะนำสำหรับผู้ใช้ส่วนใหญ่</string>

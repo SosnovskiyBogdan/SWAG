@@ -5,9 +5,6 @@
     <string name="artists">藝人</string>
     <string name="albums">專輯</string>
     <string name="playlists">播放清單</string>
-    <plurals name="n_selected">
-        <item quantity="other">已選取 %d 個項目</item>
-    </plurals>
     <string name="history">歷史記錄</string>
     <string name="stats">統計</string>
     <string name="mood_and_genres">情境與類型</string>

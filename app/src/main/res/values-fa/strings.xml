@@ -5,10 +5,6 @@
     <string name="artists">هنرمندها</string>
     <string name="albums">مجموعه‌ها</string>
     <string name="playlists">فهرست‌پخش‌ها</string>
-    <plurals name="n_selected">
-        <item quantity="one">%d انتخاب‌شده</item>
-        <item quantity="other">%d انتخاب‌شده‌اند</item>
-    </plurals>
     <string name="history">تاریخچه</string>
     <string name="stats">آمار</string>
     <string name="mood_and_genres">حالت و سبک</string>

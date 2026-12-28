@@ -45,8 +45,13 @@ internal fun FlowWheel(
     val context = LocalContext.current
     var mode by rememberSaveable { mutableIntStateOf(0) }
     var used by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    val lime = Color(0xFFCEFF49)
-    val cloud = Color(0xFFCAA7FF)
+    val cover by com.mochyy.mochymusic.ui.theme.rememberCoverThemeColor(current?.thumbnailUrl)
+    val palette = remember(cover) { cover?.let { com.mochyy.mochymusic.ui.theme.ArtworkPalette.from(it) } }
+    val lime = Color(0xFFFF5367)
+    val cloud by androidx.compose.animation.animateColorAsState(palette?.accent ?: Color(0xFFFFA18F), tween(520), label = "swag-art")
+    val prefs = remember { context.getSharedPreferences("swag_home",0) }
+    var compact by remember { mutableStateOf(prefs.getBoolean("compact",false)) }
+    val diameter by animateDpAsState(if (compact) 112.dp else 196.dp, tween(360), label = "flow-size")
     fun start() {
         val recent = history.take(24).mapTo(hashSetOf()) { it.id }
         recent.addAll(used)
@@ -99,21 +104,27 @@ internal fun FlowWheel(
 
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-            .clip(RoundedCornerShape(32.dp)).background(Color(0xFF101114)).padding(16.dp),
+            .clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(palette?.surface ?: Color(0xFF2C101C),Color(0xFF101114)))).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("FLOW", color = Color.White, fontWeight = FontWeight.Black, fontSize = 25.sp)
             Spacer(Modifier.weight(1f))
+            Text(if (compact) "Больше" else "Меньше", color = Color.White, fontSize = 12.sp,
+                modifier = Modifier.clip(CircleShape).clickable {
+                    compact = !compact
+                    prefs.edit().putBoolean("compact",compact).apply()
+                }.padding(9.dp))
             Text("Новый микс  ↻", color = lime, modifier = Modifier.clip(CircleShape)
                 .clickable(role = Role.Button) { start() }.padding(12.dp))
         }
         val path = remember { Path() }
-        val phase = rememberInfiniteTransition(label = "flow").animateFloat(
-            initialValue = 0f, targetValue = 6.2831855f,
-            animationSpec = infiniteRepeatable(tween(10000, easing = LinearEasing)), label = "orbit")
         val pause = active && playing
-        Box(Modifier.size(196.dp).clip(CircleShape).clickable(
+        val phase = if (pause) rememberInfiniteTransition(label = "flow").animateFloat(
+            initialValue = 0f, targetValue = 6.2831855f,
+            animationSpec = infiniteRepeatable(tween(11000, easing = LinearEasing)), label = "orbit")
+        else remember { mutableFloatStateOf(0f) }
+        Box(Modifier.size(diameter).clip(CircleShape).clickable(
             role = Role.Button, onClickLabel = if (pause) "Пауза" else "Запустить FLOW",
         ) { if (active) player.togglePlayPause() else start() }, contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
@@ -124,7 +135,7 @@ internal fun FlowWheel(
                 val stroke = Stroke(1.35.dp.toPx())
                 val ct = cos(t)
                 val st = sin(t)
-                repeat(9) { layer ->
+                repeat(if (compact) 5 else 9) { layer ->
                     path.reset()
                     val u = t*2 + layer*0.32f
                     val v = layer*0.17f - t

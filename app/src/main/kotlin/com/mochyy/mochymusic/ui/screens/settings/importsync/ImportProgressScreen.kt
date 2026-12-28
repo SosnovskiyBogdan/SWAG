@@ -207,6 +207,11 @@ fun ImportProgressScreen(
                 },
         )
 
+        if (!progress.isRunning && progress.source == com.mochyy.mochymusic.importer.ImportSource.YANDEX_MUSIC) {
+            Text("Проверено ${progress.processedTracks} · совпадений ${progress.matchedTracks} · без выдачи ${progress.unavailable} · отклонено ${progress.rejected} · ошибок ${progress.exceptions}")
+            YandexControls(viewModel, false, progress.unmatched)
+        }
+
         // listed once finished: re-laying out hundreds of rows on every progress tick is wasted work
         if (progress.unmatched.isNotEmpty() && !progress.isRunning) {
             val fallbackName = stringResource(R.string.import_progress_liked_songs_fallback)
