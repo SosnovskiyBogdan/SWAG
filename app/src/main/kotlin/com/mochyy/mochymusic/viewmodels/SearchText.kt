@@ -16,3 +16,34 @@ internal fun String.searchRank(key: String): Int {
     val offset = if (short.length == long.length) first+1 else first
     return if (short.regionMatches(offset, long, first+1, short.length-offset)) 3 else 4
 }
+
+private const val latinBoard = "qwertyuiop[]asdfghjkl;'zxcvbnm,."
+private const val russianBoard = "йцукенгшщзхъфывапролджэячсмитьбю"
+private val letters = "абвгдежзийклмнопрстуфхцчшщъыьэюя".zip(
+    listOf("a","b","v","g","d","e","zh","z","i","y","k","l","m","n","o","p","r","s","t","u","f","h","ts","ch","sh","shch","","y","","e","yu","ya")
+).toMap()
+internal fun String.foldMusic() = buildString {
+    for (c in this@foldMusic.searchKey()) if (c.isLetterOrDigit()) append(letters[c] ?: c.toString())
+}
+internal fun String.correctBoard(): String {
+    val key = searchKey()
+    if (key.length !in 3..64 || key.none { it.isLetter() }) return key
+    val ru = key.any { it in 'а'..'я' }
+    val from = if (ru) russianBoard else latinBoard
+    val to = if (ru) latinBoard else russianBoard
+    return buildString { key.forEach { append(to.getOrNull(from.indexOf(it)) ?: it) } }
+}
+internal class MusicNeedle(text: String) {
+    val key = text.searchKey()
+    private val fold = key.foldMusic()
+    private val switched = key.correctBoard()
+    fun rank(name: String, normalized: String): Int {
+        val direct = name.searchRank(key)
+        if (direct < 3) return direct
+        if (fold.length >= 2 && normalized == fold) return 1
+        if (switched != key && name == switched) return 1
+        if (fold.length >= 3 && normalized.contains(fold)) return 2
+        if (switched != key && name.startsWith(switched)) return 2
+        return direct
+    }
+}

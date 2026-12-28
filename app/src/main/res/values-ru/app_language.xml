@@ -20,7 +20,7 @@
     <string name="settings_youtube_plays">Учитывать прослушивания на YouTube</string>
     <string name="settings_playback_category">Воспроизведение</string>
     <string name="settings_customisation_category">Оформление</string>
-    <string name="settings_audio_lab_category">Audio Lab</string>
+    <string name="settings_audio_lab_category">Настройка звука</string>
     <string name="settings_modules_category">Менеджер модулей</string>
     <string name="settings_recommended_item">Рекомендуется для вас</string>
     <string name="settings_nothing_matches">Ничего не найдено по запросу «%1$s».</string>

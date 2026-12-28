@@ -69,4 +69,14 @@ class FlowOrderTest {
         val station = FlowOrder(artistTaste = { error("track radio must ignore artist taste") })
         assertEquals(listOf("a","b"), station.related(listOf("a","b","a")) { it })
     }
+    @Test fun duplicateEditions() {
+        assertEquals(recordingKey("Сон","Экси","1"), recordingKey("Сон (Official Audio)","ЭКСИ - Topic","2"))
+    }
+    @Test fun discoveryMix() {
+        val songs = (1..10).toList()
+        val fresh = (11..20).toList()
+        assertEquals(songs, blendDiscovery(songs, fresh, 0).take(10))
+        assertEquals(fresh, blendDiscovery(songs, fresh, 100).take(10))
+        assertEquals(4, blendDiscovery(songs, fresh, 40).take(10).count { it > 10 })
+    }
 }

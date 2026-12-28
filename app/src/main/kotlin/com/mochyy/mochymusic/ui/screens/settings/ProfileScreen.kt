@@ -898,6 +898,7 @@ fun ProfileScreen(navController: NavController) {
                         }
                         val hasUpdate = updateState is com.mochyy.mochymusic.core.updater.UpdateState.Available
 
+                        MusicPassport()
                         SectionHeading(stringResource(R.string.profile_section_what_to_do))
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1719,4 +1720,25 @@ private fun buildRoundedVertexPath(verts: Array<Offset>, cornerRatio: Float): Pa
         quadraticTo(curr.x, curr.y, pOut.x, pOut.y)
     }
     close()
+}
+
+@Composable
+private fun MusicPassport() {
+    val db = LocalDatabase.current
+    val info by androidx.compose.runtime.produceState<String?>(null, db) {
+        val now = System.currentTimeMillis()
+        val since = now - 30L * 86400000L
+        val songs = db.getUniqueSongCountInRange(since, now).first()
+        val artists = db.getUniqueArtistCountInRange(since, now).first()
+        val top = db.mostPlayedArtists(since, limit = 1).first().firstOrNull()?.title
+        if (songs > 0) value = "Треков: $songs   ·   Исполнителей: $artists" + (top?.let { "\nВ топе — $it" } ?: "")
+    }
+    info?.let { summary ->
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).background(
+            androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF541327), Color(0xFF1C1722))),
+            androidx.compose.foundation.shape.RoundedCornerShape(24.dp)).padding(18.dp)) {
+            Text("Моя музыка за 30 дней", color = Color.White, fontSize = 18.sp)
+            Text(summary, color = Color(0xFFFFCDD7), fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+    }
 }

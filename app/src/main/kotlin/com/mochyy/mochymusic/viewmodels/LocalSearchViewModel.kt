@@ -38,14 +38,21 @@ constructor(
     val query = MutableStateFlow("")
     val filter = MutableStateFlow(LocalFilter.ALL)
 
+    private class Indexed(val id: String, val title: String, val credits: String) {
+        val foldedTitle = title.foldMusic()
+        val foldedArtist = credits.foldMusic()
+    }
     private val index = database.librarySearchRows().map { rows ->
-        rows.map { Triple(it.id, it.title.searchKey(), it.credits.orEmpty().searchKey()) }
+        rows.map { Indexed(it.id, it.title.searchKey(), it.credits.orEmpty().searchKey()) }
     }.flowOn(kotlinx.coroutines.Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     private val artists = database.searchArtists("").stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private fun artistResults(text: String, limit: Int = Int.MAX_VALUE) = artists.map { rows ->
-        val key = text.searchKey()
-        rows.map { it to it.title.searchKey().searchRank(key) }.filter { it.second < 4 }
+        val needle = MusicNeedle(text)
+        rows.mapNotNull {
+            val rank = needle.rank(it.title.searchKey(), it.title.foldMusic())
+            if (rank < 4) it to rank else null
+        }
             .sortedBy { it.second }.take(limit).map { it.first }
     }.flowOn(kotlinx.coroutines.Dispatchers.Default)
 
@@ -53,8 +60,13 @@ constructor(
     private fun songResults(text: String, limit: Int = Int.MAX_VALUE) =
         combine(index, db.searchSongs(text, limit)) { rows, direct ->
             val key = text.searchKey()
-            val ids = rows.map { (id, title, credits) -> id to minOf(title.searchRank(key), credits.searchRank(key)) }
-                .filter { it.second < 4 }.sortedBy { it.second }.map { it.first }
+            val needle = MusicNeedle(key)
+            val buckets = Array(4) { ArrayList<String>() }
+            for (row in rows) {
+                val rank = minOf(needle.rank(row.title, row.foldedTitle), needle.rank(row.credits, row.foldedArtist))
+                if (rank < 4) buckets[rank].add(row.id)
+            }
+            val ids = buckets.flatMap { it }.take(limit)
             val lyrics = if (key.length >= 6 && ids.size < limit)
                 db.lyricMatches(key, key.replaceFirstChar { it.uppercase() }, key.uppercase()) else emptyList()
             val ranked = (ids + direct.map { it.id } + lyrics).distinct().take(limit)
@@ -74,6 +86,7 @@ constructor(
             if (query.isBlank()) {
                 flowOf(LocalSearchResult("", filter, emptyMap()))
             } else {
+                kotlinx.coroutines.delay(120L)
                 when (filter) {
                     LocalFilter.ALL ->
                         combine(
@@ -110,7 +123,7 @@ constructor(
             }
         }.stateIn(
             viewModelScope,
-            SharingStarted.Lazily,
+            SharingStarted.WhileSubscribed(5000),
             LocalSearchResult("", filter.value, emptyMap())
         )
 

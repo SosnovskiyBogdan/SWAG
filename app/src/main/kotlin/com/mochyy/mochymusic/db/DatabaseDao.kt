@@ -1364,6 +1364,10 @@ interface DatabaseDao {
     fun downloadedSongsByCreateDateAsc(): Flow<List<Song>>
 
     @Transaction
+    @Query("SELECT * FROM song WHERE isDownloaded = 1 ORDER BY RANDOM() LIMIT 250")
+    suspend fun flowDownloads(): List<Song>
+
+    @Transaction
     @Query("SELECT * FROM song WHERE isDownloaded = 1 ORDER BY title")
     fun downloadedSongsByNameAsc(): Flow<List<Song>>
 

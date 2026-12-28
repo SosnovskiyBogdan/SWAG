@@ -143,6 +143,8 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
     val obscured = com.mochyy.mochymusic.LocalAppContentObscured.current
 
     val (profilePicUri) = rememberPreference(ProfilePicUriKey, "")
+    var quickSetup by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (quickSetup) com.mochyy.mochymusic.ui.screens.setup.FlowSetup(false, true) { quickSetup = false }
     val (gridPicked, setGridView) = rememberPreference(SettingsGridViewKey, true)
     // a look can settle on one of the two, and the switch at the foot of the page goes away
     val front = LookControls.settings?.front ?: SettingsFront.Keep
@@ -369,6 +371,13 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
 
                 if (showContent) {
                     val steered = steeredDevice
+                    if (steered == null) item(key = "flow_personalise") {
+                        Column(contentItemModifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
+                            .clip(CategoryBubbleShape).background(Color(0xff321221)).clickable { quickSetup = true }.padding(18.dp)) {
+                            Text("Настроить FLOW и плеер   ›",fontSize = 17.sp,color = Color.White)
+                            Text("Музыка, оформление и режим поездки",fontSize = 13.sp,color = Color(0xffffbeca))
+                        }
+                    }
                     if (steered != null) {
                         item(key = "steered_categories") {
                             Column(modifier = contentItemModifier.fillMaxWidth()) {
@@ -427,11 +436,12 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                                     .padding(horizontal = 20.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                Text("Звук и воспроизведение", color = Color.White.copy(alpha = .72f), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
                                 CategoryBubble(
-                                    title = stringResource(R.string.settings_audio_lab_category),
-                                    iconRes = R.drawable.equalizer,
-                                    selected = selected == "audio_lab",
-                                    onClick = { open("audio_lab") }
+                                    title = stringResource(R.string.settings_playback_category),
+                                    iconRes = R.drawable.play,
+                                    selected = selected == PlaybackSettingsRoute,
+                                    onClick = { open(PlaybackSettingsRoute) }
                                 )
                                 CategoryBubble(
                                     title = stringResource(R.string.lab_audio_quality),
@@ -440,22 +450,17 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                                     onClick = { open("audio_quality") }
                                 )
                                 CategoryBubble(
-                                    title = stringResource(R.string.settings_playback_category),
-                                    iconRes = R.drawable.play,
-                                    selected = selected == PlaybackSettingsRoute,
-                                    onClick = { open(PlaybackSettingsRoute) }
+                                    title = stringResource(R.string.settings_audio_lab_category),
+                                    iconRes = R.drawable.equalizer,
+                                    selected = selected == "audio_lab",
+                                    onClick = { open("audio_lab") }
                                 )
+                                Text("Плеер и интерфейс", color = Color.White.copy(alpha = .72f), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
                                 CategoryBubble(
                                     title = stringResource(R.string.settings_now_playing),
                                     iconRes = R.drawable.lyrics,
                                     selected = selected == NowPlayingSettingsRoute,
                                     onClick = { open(NowPlayingSettingsRoute) }
-                                )
-                                CategoryBubble(
-                                    title = stringResource(R.string.settings_app_behaviour),
-                                    iconRes = R.drawable.settings,
-                                    selected = selected == "general_settings",
-                                    onClick = { open("general_settings") }
                                 )
                                 CategoryBubble(
                                     title = stringResource(R.string.settings_customisation_category),
@@ -464,17 +469,12 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                                     onClick = { open("customisation_settings") }
                                 )
                                 CategoryBubble(
-                                    title = stringResource(R.string.storage),
-                                    iconRes = R.drawable.storage,
-                                    selected = selected == "storage_settings",
-                                    onClick = { open("storage_settings") }
+                                    title = stringResource(R.string.settings_app_behaviour),
+                                    iconRes = R.drawable.settings,
+                                    selected = selected == "general_settings",
+                                    onClick = { open("general_settings") }
                                 )
-                                CategoryBubble(
-                                    title = stringResource(R.string.security_settings),
-                                    iconRes = R.drawable.security,
-                                    selected = selected == SecuritySettingsRoute,
-                                    onClick = { open(SecuritySettingsRoute) }
-                                )
+                                Text("Музыка и устройства", color = Color.White.copy(alpha = .72f), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
                                 CategoryBubble(
                                     title = stringResource(R.string.integrations),
                                     iconRes = R.drawable.integration,
@@ -492,6 +492,19 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                                     iconRes = R.drawable.library_add,
                                     selected = selected == "modules",
                                     onClick = { open("modules") }
+                                )
+                                Text("Хранилище и безопасность", color = Color.White.copy(alpha = .72f), fontSize = 14.sp, modifier = Modifier.padding(top = 10.dp))
+                                CategoryBubble(
+                                    title = stringResource(R.string.storage),
+                                    iconRes = R.drawable.storage,
+                                    selected = selected == "storage_settings",
+                                    onClick = { open("storage_settings") }
+                                )
+                                CategoryBubble(
+                                    title = stringResource(R.string.security_settings),
+                                    iconRes = R.drawable.security,
+                                    selected = selected == SecuritySettingsRoute,
+                                    onClick = { open(SecuritySettingsRoute) }
                                 )
                                 CategoryBubble(
                                     title = stringResource(R.string.app_manager),

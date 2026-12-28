@@ -648,6 +648,7 @@ internal fun SearchActiveContent(
         ),
     ) {
         if (query.isEmpty()) {
+            item(key = "swag_search_tools") { SearchTools(onSubmit, offlineMode) }
             var renderedEmptySection = false
             if (state.history.isNotEmpty()) {
                 item(key = "history_header") {

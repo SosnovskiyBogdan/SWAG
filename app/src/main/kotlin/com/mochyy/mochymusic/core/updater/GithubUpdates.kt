@@ -40,6 +40,9 @@ data class GithubRelease(
     val publishedAt: String,
     // marked as a prerelease on github, which is what makes it a nightly
     val isNightly: Boolean = false,
+    val deltaUrl: String? = null,
+    val deltaSize: Long = 0,
+    val sha256: String? = null,
 )
 
 sealed interface UpdateState {
@@ -173,6 +176,10 @@ private suspend fun fetchReleases(): Result<List<ParsedRelease>> = withContext(D
                 val displayVersion = if (fullVer.buildNumber > 0) "${fullVer.name} (${fullVer.buildNumber})" else fullVer.name
 
                 val assets = release.optJSONArray("assets")
+                val digests = mutableMapOf<String,String>()
+                var patch: String? = null
+                var patchSize = 0L
+                val patchName = "from-" + BuildConfig.VERSION_NAME.substringBefore(" ") + ".swagd"
                 var selectedUrl: String? = null
                 var selectedName: String? = null
                 var selectedSize = 0L
@@ -189,7 +196,12 @@ private suspend fun fetchReleases(): Result<List<ParsedRelease>> = withContext(D
                     for (a in 0 until assets.length()) {
                         val asset = assets.getJSONObject(a)
                         val name = asset.optString("name").orEmpty()
+                        if (name == patchName) {
+                            patch = asset.optString("browser_download_url")
+                            patchSize = asset.optLong("size")
+                        }
                         if (!name.endsWith(".apk", ignoreCase = true)) continue
+                        digests[asset.optString("browser_download_url")] = asset.optString("digest").removePrefix("sha256:")
                         val url = asset.optString("browser_download_url").orEmpty()
                         val size = asset.optLong("size", 0L)
 
@@ -229,6 +241,9 @@ private suspend fun fetchReleases(): Result<List<ParsedRelease>> = withContext(D
                             apkUrl = apkUrl,
                             apkName = apkName,
                             apkSizeBytes = apkSize,
+                            deltaUrl = patch,
+                            deltaSize = patchSize,
+                            sha256 = apkUrl?.let { digests[it] },
                             publishedAt = release.optString("published_at").orEmpty(),
                             isNightly = release.optBoolean("prerelease", false),
                         ),
@@ -263,6 +278,33 @@ suspend fun downloadApk(
         if (target.exists()) target.delete()
 
         val temp = File(target.parentFile, "${target.name}.part")
+        val patchUrl = release.deltaUrl
+        val hash = release.sha256
+        if (temp.length() == 0L && patchUrl != null && mirrorFor(url) != null &&
+            patchUrl.substringBeforeLast('/') == url.substringBeforeLast('/') &&
+            hash != null && hash.matches(Regex("[a-f0-9]{64}")) &&
+            release.deltaSize in 37L until release.apkSizeBytes && release.apkSizeBytes <= ApkVerifier.MaxApkBytes) {
+            val patchFile = File(target.parentFile, target.name + ".swagd")
+            val restored = File(target.parentFile, target.name + ".restored")
+            try {
+                transferApk(patchUrl, patchFile, release.deltaSize, ApkVerifier.MaxApkBytes, { onProgress(it * .9f) }) { route, offset ->
+                    ApkVerifier.openVerifiedConnection(route, connectTimeoutMs = 6000, readTimeoutMs = 10000, offset = offset)
+                }
+                restoreSwagApk(File(context.applicationInfo.sourceDir), patchFile, restored, release.apkSizeBytes, hash)
+                if (restored.renameTo(target) && isDownloaded(context, release)) {
+                    onProgress(1f)
+                    return@runCatching target
+                }
+                target.delete()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                onProgress(0f)
+            } finally {
+                patchFile.delete()
+                restored.delete()
+            }
+        }
         transferApk(url, temp, release.apkSizeBytes, ApkVerifier.MaxApkBytes, onProgress) { route, offset ->
             ApkVerifier.openVerifiedConnection(route, connectTimeoutMs = 8000, readTimeoutMs = 12000, offset = offset)
         }

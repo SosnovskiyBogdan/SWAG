@@ -925,10 +925,10 @@
     <string name="security_allow_unverified_until">До тех пор пока %1$s Каждая установка по-прежнему нуждается в одобрении.</string>
     <string name="security_section_modules">модули</string>
     <string name="settings_grid_crumb">Настройки / %1$s</string>
-    <string name="settings_grid_section_app_usage">Использование приложения</string>
-    <string name="settings_grid_section_audio">Звук</string>
-    <string name="settings_grid_section_behaviour_looks">Интерфейс и поведение</string>
-    <string name="settings_grid_section_integrations_module">Интеграции и модули</string>
+    <string name="settings_grid_section_app_usage">Память и загрузки</string>
+    <string name="settings_grid_section_audio">Звук и воспроизведение</string>
+    <string name="settings_grid_section_behaviour_looks">Плеер, оформление и управление</string>
+    <string name="settings_grid_section_integrations_module">Источники музыки и устройства</string>
     <string name="settings_grid_section_recommendations">Рекомендации</string>
     <string name="settings_haptics">Виброотклик</string>
     <string name="settings_haptics_desc">Вибрация при нажатии кнопок, вкладок и элементов управления</string>

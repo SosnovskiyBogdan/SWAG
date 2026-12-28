@@ -28,9 +28,14 @@ class YouTubeQueue(
     private fun newOrder() = if (flowRecent == null) FlowOrder()
         else FlowOrder(flowRecent, preferred, FlowTaste::artistWeight, FlowTaste::weight)
 
+    private val versions = linkedSetOf<String>()
     private fun arrange(items: List<MediaItem>) =
         if (flowRecent == null) order.related(items) { it.mediaId }
-        else order.arrange(items, { it.mediaId }, { it.metadata?.artists?.firstOrNull()?.name.orEmpty() })
+        else order.arrange(items.filter { item ->
+            val m = item.metadata
+            val key = recordingKey(m?.title.orEmpty(), m?.artists?.firstOrNull()?.name.orEmpty(), item.mediaId)
+            versions.add(key).also { if (versions.size > 400) versions.remove(versions.first()) }
+        }, { it.mediaId }, { it.metadata?.artists?.firstOrNull()?.name.orEmpty() })
 
     private var continuation: String? = null
     private var failedPageLoads = 0
@@ -108,6 +113,7 @@ class YouTubeQueue(
                     // the song you started from still plays even if you hid it or it's ai, only what youtube adds around it goes
                     val dropped = droppedFromMix()
                     if (flow && items.isNotEmpty()) {
+                        versions.clear()
                         order = newOrder()
                         val first = preloadItem?.toMediaItem() ?: items.firstOrNull { it.mediaId == seedId }
                             ?: items[index.coerceIn(items.indices)]
@@ -147,6 +153,7 @@ class YouTubeQueue(
                     }.distinctBy { it.mediaId }
                     if (combined.isNotEmpty()) {
                         if (flow) {
+                            versions.clear()
                             order = newOrder()
                             return@withContext Queue.Status("FLOW", arrange(combined.take(1)) + arrange(combined.drop(1)), 0)
                         }

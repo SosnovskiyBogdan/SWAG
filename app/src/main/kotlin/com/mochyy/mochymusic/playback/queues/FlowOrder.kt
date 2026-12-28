@@ -51,3 +51,22 @@ internal class FlowOrder(
         }
     }
 }
+
+private val edition = Regex("""(?i)\s*[\[(](?:official (?:music )?(?:video|audio)|lyrics?|remaster(?:ed)?(?: \d{4})?|sped up|slowed|radio edit)[\])]\s*""")
+internal fun recordingKey(title: String, artist: String, fallback: String): String {
+    val name = title.replace(edition, "").trim().lowercase()
+    val credit = artist.trim().lowercase().removeSuffix(" - topic")
+    return if (name.isEmpty() || credit.isEmpty()) fallback else "$credit|$name"
+}
+
+internal fun <T> blendDiscovery(known: List<T>, fresh: List<T>, percent: Int): List<T> = buildList {
+    val familiar = known.iterator()
+    val new = fresh.iterator()
+    var quota = 50
+    while (familiar.hasNext() || new.hasNext()) {
+        quota += percent.coerceIn(0, 100)
+        val discover = quota >= 100
+        if (discover) quota -= 100
+        add(if (new.hasNext() && (discover || !familiar.hasNext())) new.next() else familiar.next())
+    }
+}

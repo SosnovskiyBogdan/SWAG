@@ -4,10 +4,21 @@ import android.content.Context
 
 /** Bounded, local-only history. Read and update on IO. */
 internal object FlowTaste {
+    @Volatile var paused = false
+    @Volatile private var stamps = emptyMap<String, Long>()
     @Volatile private var weights = emptyMap<String, Int>()
     @Volatile private var artists = emptyMap<String, Long>()
     @Volatile private var session = emptyMap<String, Pair<Long, Int>>()
-    fun weight(id: String) = weights[id] ?: 0
+    fun weight(id: String): Int {
+        val score = weights[id] ?: return 0
+        val age = (System.currentTimeMillis() - (stamps[id] ?: 0L)).coerceAtLeast(0L)
+        return when {
+            age < 86400000L -> if (score >= 8) 2 else score
+            age < 7 * 86400000L -> score
+            age < 30 * 86400000L -> score * 2 / 3
+            else -> score / 3
+        }
+    }
     fun artistWeight(name: String): Int {
         val key = name.trim().lowercase().removeSuffix(" - topic").removeSuffix(" official")
         if (key.isEmpty()) return 0
@@ -20,7 +31,7 @@ internal object FlowTaste {
     }
     @Synchronized fun noteArtist(context: Context, name: String, delta: Int) {
         val key = name.trim().lowercase().removeSuffix(" - topic").removeSuffix(" official")
-        if (key.isBlank()) return
+        if (paused || key.isBlank()) return
         val now = System.currentTimeMillis()
         val signals = session.filterValues { now - it.first in 0L..1800000L }
         session = signals + (key to (now to ((signals[key]?.second ?: 0) + delta.signum()).coerceIn(-2, 2)))
@@ -35,12 +46,14 @@ internal object FlowTaste {
     private fun Int.signum() = compareTo(0)
     @Synchronized fun load(context: Context) {
         artists = context.getSharedPreferences("flow_artists", 0).all.mapValues { it.value as Long }
-        weights = context.getSharedPreferences("flow_taste", 0).all.mapValues {
+        val rows = context.getSharedPreferences("flow_taste", 0).all
+        stamps = rows.mapValues { (it.value as? Long ?: 0L) / 32 }
+        weights = rows.mapValues {
             ((it.value as? Long ?: 0L) % 32).toInt() - 10
         }
     }
     @Synchronized fun note(context: Context, id: String, delta: Int) {
-        if (id.isBlank() || delta == 0) return
+        if (paused || id.isBlank() || delta == 0) return
         val prefs = context.getSharedPreferences("flow_taste", 0)
         val old = prefs.getLong(id, 10L)
         val next = ((old % 32).toInt() + delta).coerceIn(0,20)

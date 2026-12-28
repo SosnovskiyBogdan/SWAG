@@ -5839,6 +5839,7 @@ class MusicService :
     }
 
     private fun learnFlow(id: String, delta: Int) {
+        if (com.mochyy.mochymusic.playback.queues.FlowTaste.paused) return
         if (dataStore.get(PauseListenHistoryKey, false)) return
         scope.launch(Dispatchers.IO) {
             com.mochyy.mochymusic.playback.queues.FlowTaste.note(this@MusicService, id, delta)

@@ -80,7 +80,7 @@
     <string name="playback_hires">Вывод Hi-Res</string>
     <string name="playback_hifi">Hi-Fi ресемплер</string>
     <string name="settings_app_behaviour">Поведение приложения</string>
-    <string name="settings_now_playing">Сейчас играет</string>
+    <string name="settings_now_playing">Экран плеера</string>
     <string name="settings_on_the_player">В плеере</string>
     <string name="settings_related">Похожее</string>
     <string name="settings_section_network">Сеть и данные</string>
