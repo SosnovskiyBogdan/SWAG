@@ -19,7 +19,7 @@ internal fun String.searchRank(key: String): Int {
 
 private const val latinBoard = "qwertyuiop[]asdfghjkl;'zxcvbnm,."
 private const val russianBoard = "йцукенгшщзхъфывапролджэячсмитьбю"
-private val letters = "абвгдежзийклмнопрстуфхцчшщъыьэюя".zip(
+private val letters = "абвгдежзийклмнопрстуфхцчшщъыьэюя".toList().zip(
     listOf("a","b","v","g","d","e","zh","z","i","y","k","l","m","n","o","p","r","s","t","u","f","h","ts","ch","sh","shch","","y","","e","yu","ya")
 ).toMap()
 internal fun String.foldMusic() = buildString {

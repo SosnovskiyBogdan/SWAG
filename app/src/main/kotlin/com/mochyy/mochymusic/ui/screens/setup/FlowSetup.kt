@@ -61,6 +61,7 @@ internal fun FlowSetup(auto: Boolean, existing: Boolean, dismiss: () -> Unit) {
     val prefs by store.data.collectAsState(initial = null)
     val initial = prefs ?: return
     if (!com.mochyy.mochymusic.showFlowInvite(auto, initial[FlowIntroDone] == true)) return
+    val scope = rememberCoroutineScope()
     val intro = if (auto && existing) 1 else 0
     val pager = rememberPagerState { 4 + intro }
     val step = pager.currentPage - intro
@@ -72,7 +73,6 @@ internal fun FlowSetup(auto: Boolean, existing: Boolean, dismiss: () -> Unit) {
     var travel by rememberSaveable { mutableStateOf(initial[TrainBufferKey] ?: false) }
     var cross by rememberSaveable { mutableStateOf(initial[CrossfadeEnabledKey] ?: false) }
     var hide by rememberSaveable { mutableStateOf(initial[HideExplicitKey] ?: false) }
-    val scope = rememberCoroutineScope()
     var black by rememberSaveable { mutableStateOf(initial[PureBlackKey] ?: false) }
     var swipe by rememberSaveable { mutableStateOf(initial[PlayerSwipeDownAnywhereKey] ?: false) }
     var wave by rememberSaveable { mutableStateOf(initial[SeekBarStyleKey] == "M3_EXPRESSIVE") }
@@ -226,9 +226,9 @@ private fun FlowArtwork(large: Boolean) {
 
 @Composable
 private fun StyleCarousel(selected: String, pick: (String) -> Unit) {
-    val styles = listOf(PlayerStyle.FLAGSHIP, PlayerStyle.TURNTABLE, PlayerStyle.POSTER, PlayerStyle.IPOD, PlayerStyle.BEDSIDE)
-    val labels = listOf("Обложка", "Винил", "Постер", "Классика", "Ночные часы")
-    val hints = listOf("Цвета альбома и крупная обложка", "Пластинка и тонарм для перемотки", "Постер с визуализатором", "Колесо управления и компактный экран", "Крупное время и минимум света")
+    val styles = listOf(PlayerStyle.FLAGSHIP, PlayerStyle.TURNTABLE, PlayerStyle.LYRICS, PlayerStyle.IPOD, PlayerStyle.BEDSIDE)
+    val labels = listOf("Обложка", "Винил", "Текст песни", "Классика", "Ночные часы")
+    val hints = listOf("Цвета альбома и крупная обложка", "Пластинка и тонарм для перемотки", "Слова песни на весь экран", "Колесо управления и компактный экран", "Крупное время и минимум света")
     val pager = rememberPagerState(initialPage = styles.indexOfFirst { it.name == selected }.coerceAtLeast(0)) { styles.size }
     val scope = rememberCoroutineScope()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
