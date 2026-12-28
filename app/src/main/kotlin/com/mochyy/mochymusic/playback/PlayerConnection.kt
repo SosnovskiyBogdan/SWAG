@@ -908,6 +908,11 @@ class PlayerConnection(
         toggleLikeHere()
     }
 
+    fun likeFromCover() {
+        steering()?.let { likeSteered(it, true); return }
+        service.setLiked(true)
+    }
+
     fun toggleLikeHere() {
         try {
             service.toggleLike()
@@ -917,13 +922,15 @@ class PlayerConnection(
     }
 
     // the steered device's song is liked here and there together, set to what this phone's heart showed so the two agree
-    private fun likeSteered(steer: RemoteControl) {
+    private fun likeSteered(steer: RemoteControl, desired: Boolean? = null) {
         val song = mediaMetadata.value ?: return
         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            val stored = database.getSongByIdBlocking(song.id)?.song
-            val liked = stored?.liked != true
-            database.transaction {
-                if (stored == null) insert(song) { it.toggleLike() } else update(stored.toggleLike())
+            var liked = true
+            database.withTransaction {
+                insert(song.copy(liked = false, likedDate = null))
+                val stored = checkNotNull(getSongById(song.id)).song
+                liked = com.mochyy.mochymusic.requestedLike(stored.liked, desired)
+                if (stored.liked != liked) update(stored.toggleLike())
             }
             steer.like(liked)
         }

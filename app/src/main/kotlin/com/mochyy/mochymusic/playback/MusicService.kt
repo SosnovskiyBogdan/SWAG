@@ -3544,17 +3544,42 @@ class MusicService :
         }
     }
 
-    fun toggleLike() {
+    private val likeWrites = kotlinx.coroutines.sync.Mutex()
+    fun toggleLike() = writeLike(null)
+    fun setLiked(liked: Boolean) = writeLike(liked)
+
+    private fun writeLike(desired: Boolean?) {
+        val target = player.currentMetadata ?: currentMediaMetadata.value?.takeIf {
+            it.id == player.currentMediaItem?.mediaId
+        } ?: return
         scope.launch {
-            val songToToggle = currentSong.first()
-            songToToggle?.let {
-                val song = it.song.toggleLike()
-                database.query {
-                    update(song)
-                    syncUtils.likeSong(song)
-
-                    if (dataStore.get(AutoDownloadOnLikeKey, false) && song.liked) {
-
+            likeWrites.withLock {
+                var changed: com.mochyy.mochymusic.db.entities.SongEntity? = null
+                try {
+                    database.withTransaction {
+                        insert(target.copy(liked = false, likedDate = null))
+                        val row = checkNotNull(getSongById(target.id)).song
+                        if (row.liked != com.mochyy.mochymusic.requestedLike(row.liked, desired)) {
+                            val next = row.toggleLike()
+                            update(next)
+                            changed = next
+                        }
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Timber.e(e, "Like save failed")
+                    android.widget.Toast.makeText(this@MusicService, "Не удалось сохранить отметку", android.widget.Toast.LENGTH_SHORT).show()
+                    return@withLock
+                }
+                val song = changed ?: return@withLock
+                if (player.currentMediaItem?.mediaId == target.id) {
+                    currentMediaMetadata.value = (player.currentMetadata ?: target).copy(
+                        liked = song.liked, likedDate = song.likedDate, inLibrary = song.inLibrary)
+                }
+                kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    runCatching { syncUtils.likeSong(song) }.onFailure { Timber.w(it, "Like sync failed") }
+                    if (song.liked && dataStore.get(AutoDownloadOnLikeKey, false)) runCatching {
                         val downloadRequest =
                             androidx.media3.exoplayer.offline.DownloadRequest
                                 .Builder(song.id, song.id.toUri())
@@ -3567,17 +3592,9 @@ class MusicService :
                             downloadRequest,
                             false
                         )
-                    }
+                    }.onFailure { Timber.w(it, "Like download failed") }
                 }
-                currentMediaMetadata.value = player.currentMetadata
             }
-        }
-    }
-
-    // a heart that says which way it wants the song (vivo's music card) only flips it when it isn't that way yet
-    fun setLiked(liked: Boolean) {
-        scope.launch {
-            if (currentSong.first()?.song?.let { it.liked != liked } == true) toggleLike()
         }
     }
 

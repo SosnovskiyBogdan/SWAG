@@ -1005,7 +1005,7 @@ private fun PlayerSheet(
                     } else Modifier,
                     onDoubleTapCover = { position ->
                         if (!studioEngaged) {
-                            likeBurst.likeFromDoubleTap(position, trackInfoState.value.liked, playerConnection::toggleLike)
+                            likeBurst.likeFromDoubleTap(position, trackInfoState.value.liked, playerConnection::likeFromCover)
                         }
                     },
                     onTapCover = if (playerStyle.flagshipFamily && !isTurntable && !landscapeFlagship) {
@@ -1172,7 +1172,7 @@ private fun PlayerSheet(
                     onSwitchLyricsSource = { showLyricsSource = true },
                     onDoubleTapCover = { position ->
                         if (!studioEngaged) {
-                            likeBurst.likeFromDoubleTap(position, trackInfoState.value.liked, playerConnection::toggleLike)
+                            likeBurst.likeFromDoubleTap(position, trackInfoState.value.liked, playerConnection::likeFromCover)
                         }
                     },
                     studioParts = if (playerStyle.hasFullEditor) studioParts else null,

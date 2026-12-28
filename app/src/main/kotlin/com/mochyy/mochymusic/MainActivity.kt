@@ -902,6 +902,8 @@ class MainActivity : ComponentActivity() {
                 var forceShowSetup by remember { mutableStateOf(false) }
                 // seeded once per process since a restored backup can say setup is done on an install that never showed the wizard, kept as state so finishing the wizard dismisses it right away
                 var onboardedHere by remember { mutableStateOf(hasOnboardedOnThisInstall(context)) }
+                val alreadyHere = remember { onboardedHere }
+                var flowClosed by remember { mutableStateOf(false) }
                 // with more than one profile, who's listening is asked before the intro plays
                 var choosingProfile by remember { mutableStateOf(com.mochyy.mochymusic.ui.screens.profiles.ProfileGate.needed(context)) }
                 val profileSheet = remember { com.mochyy.mochymusic.ui.screens.profiles.ProfileSheetController() }
@@ -1589,6 +1591,11 @@ class MainActivity : ComponentActivity() {
                     // rain, snow and the like, in front of the app and out of the way of anything that opens
                     com.mochyy.mochymusic.ui.utils.OwnScope {
                         val inSetup = !setupCompleted || !onboardedHere || forceShowSetup || finishingSetup || showModulePackPrompt
+                        if (!flowClosed && !inSetup && modulePackPrompted && !choosingProfile && launchIntro.done &&
+                            !specialOffer.holds && !packOpening.showing && popupStates.none { it.isVisible } &&
+                            intent?.action == Intent.ACTION_MAIN) {
+                            com.mochyy.mochymusic.ui.screens.setup.FlowSetup(auto = true, existing = alreadyHere) { flowClosed = true }
+                        }
                         com.mochyy.mochymusic.ui.overlay.OverlayHost(
                             sheet = playerBottomSheetState,
                             miniPill = miniPill,

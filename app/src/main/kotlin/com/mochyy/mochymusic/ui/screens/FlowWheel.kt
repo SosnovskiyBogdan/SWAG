@@ -5,6 +5,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import kotlinx.coroutines.launch
+import com.mochyy.mochymusic.utils.dataStore
+import com.mochyy.mochymusic.ui.screens.setup.FlowSetup
+import com.mochyy.mochymusic.ui.screens.setup.FlowArtists
+import com.mochyy.mochymusic.ui.screens.setup.starterArtists
+import com.mochyy.mochymusic.module.catalog.SearchFilter
+import com.mochyy.mochymusic.module.catalog.SongItem
+import com.mochyy.mochymusic.backend.CatalogBackend
+import com.mochyy.mochymusic.constants.HideExplicitKey
 import kotlinx.coroutines.flow.first
 import com.mochyy.mochymusic.models.toMediaMetadata
 import androidx.compose.foundation.background
@@ -63,11 +71,18 @@ internal fun FlowWheel(
     val offlineDb = com.mochyy.mochymusic.LocalDatabase.current
     val offlineScope = rememberCoroutineScope()
     var offlineJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    fun begin(network: Boolean, downloads: List<MediaMetadata>) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    if (editing) FlowSetup(auto = false, existing = true) { editing = false }
+    var preparing by remember { mutableStateOf(false) }
+    val settings by context.dataStore.data.collectAsState(initial = null)
+    val favoriteNames = settings?.get(FlowArtists).orEmpty().map { it.trim().lowercase() }.toSet()
+    val clean = settings?.get(HideExplicitKey) == true
+    fun chosen(item: MediaMetadata) = item.artists.any { it.name.trim().lowercase().removeSuffix(" - topic") in favoriteNames }
+    fun begin(network: Boolean, downloads: List<MediaMetadata>, starters: List<MediaMetadata> = emptyList()) {
         val recent = history.take(24).mapTo(hashSetOf()) { it.id }
         recent.addAll(used)
         val known = (favorites + history).distinctBy { it.id }
-        val preferred = if (mode != 1) known.filter { it.liked }.mapTo(hashSetOf()) { it.id } else emptySet<String>()
+        val preferred = if (mode != 1) (known + discovery + starters + downloads).filter { it.liked || chosen(it) }.mapTo(hashSetOf()) { it.id } else emptySet<String>()
         if (mode == 1) recent.addAll(known.map { it.id })
         val candidates = when (mode) {
             1 -> discovery.shuffled() + known.shuffled()
@@ -75,15 +90,15 @@ internal fun FlowWheel(
             else -> (known + discovery).shuffled()
         }
         val hideAi = AiMusicFilter.isOn
-        val pool = (candidates + listOfNotNull(current)).distinctBy { it.id }.filter {
-            it.id.isNotBlank() && !RecommendationFilter.unwanted(it.toMediaItem()) &&
+        val pool = (starters + candidates.sortedByDescending { chosen(it) } + listOfNotNull(current)).distinctBy { it.id }.filter {
+            it.id.isNotBlank() && (!clean || !it.explicit) && !RecommendationFilter.unwanted(it.toMediaItem()) &&
                 (!hideAi || !AiMusicFilter.looksAi(it))
         }
         val playable = if (network) pool else (pool.filter { it.localUri != null || it.id.startsWith("LOCAL_") } +
-            downloads.filter { !RecommendationFilter.unwanted(it.toMediaItem()) && (!hideAi || !AiMusicFilter.looksAi(it)) }).distinctBy { it.id }
+            downloads.filter { (!clean || !it.explicit) && !RecommendationFilter.unwanted(it.toMediaItem()) && (!hideAi || !AiMusicFilter.looksAi(it)) }).distinctBy { it.id }
         val choices = playable.filter { it.id !in used && it.id != current?.id }
         val candidatesForMode = when (mode) {
-            2 -> choices.filter { it.liked && it.id !in recent }.ifEmpty { choices.filter { it.liked } }
+            2 -> choices.filter { (it.liked || chosen(it)) && it.id !in recent }.ifEmpty { choices.filter { it.liked } }
             else -> choices.filterNot { it.id in recent }
         }.ifEmpty { choices }
         val currentArtist = current?.artists?.firstOrNull()?.name?.trim()?.lowercase()
@@ -115,7 +130,31 @@ internal fun FlowWheel(
 
     fun start() {
         offlineJob?.cancel()
-        if (online && !OfflineMode.isOn && player.service.flowConnected) begin(true, emptyList())
+        preparing = false
+        if (online && !OfflineMode.isOn && player.service.flowConnected) {
+            val names = settings?.let { starterArtists(it) }.orEmpty()
+            if (names.isEmpty() || (history.size >= 12 && mode != 2) ||
+                (favorites + discovery).any { chosen(it) && it.id !in used }) {
+                begin(true, emptyList())
+            } else offlineJob = offlineScope.launch {
+                val before = player.mediaMetadata.value?.id
+                preparing = true
+                try {
+                    val matches = mutableListOf<MediaMetadata>()
+                    for (artist in names.take(2)) {
+                        val result = kotlinx.coroutines.withTimeoutOrNull(2400L) {
+                            CatalogBackend.search(artist, SearchFilter.FILTER_SONG).getOrNull()
+                        }
+                        matches += result?.items.orEmpty().filterIsInstance<SongItem>().filter { song ->
+                            song.artists.any { it.name.trim().lowercase().removeSuffix(" - topic") == artist.lowercase() } &&
+                                (!clean || !song.explicit) && !RecommendationFilter.unwanted(song)
+                        }.shuffled().take(6).map { it.toMediaMetadata() }
+                        if (matches.any { it.id !in used }) break
+                    }
+                    if (before == player.mediaMetadata.value?.id && !OfflineMode.isOn) begin(true, emptyList(), matches)
+                } finally { preparing = false }
+            }
+        }
         else offlineJob = offlineScope.launch {
             val rows = offlineDb.downloadedSongsByCreateDateAsc().first()
             begin(false, rows.shuffled().take(250).map { it.toMediaMetadata() })
@@ -138,6 +177,10 @@ internal fun FlowWheel(
             Text("Новый микс  ↻", color = lime, modifier = Modifier.clip(CircleShape)
                 .clickable(role = Role.Button) { start() }.padding(12.dp))
         }
+        Text(if (preparing) "Подбираем музыку…" else "Настроить FLOW и плеер", color = Color.White,
+            modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = .09f))
+                .clickable(role = Role.Button) { offlineJob?.cancel(); tap(); editing = true }
+                .padding(horizontal = 16.dp, vertical = 11.dp))
         val path = remember { Path() }
         val pause = active && playing
         val bands = remember { FloatArray(9) }
