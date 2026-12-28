@@ -4,7 +4,7 @@
 
 Пакет Android — `com.bogdash.swag`. Для установки рядом с оригинальным приложением используется отдельный идентификатор. При запуске SWAG проверяет [GitHub Releases](https://github.com/SosnovskiyBogdan/SWAG/releases), если автопроверка включена. Установку подтверждает пользователь.
 
-[Скачать 11.2.0](https://github.com/SosnovskiyBogdan/SWAG/releases/download/v11.2.0/SWAG-11.2.0.apk) · [Все APK и инструкция](apk/)
+[Скачать 11.3.0](https://github.com/SosnovskiyBogdan/SWAG/releases/download/v11.3.0/SWAG-11.3.0.apk) · [Все APK и инструкция](apk/)
 
 ## SWAG Connect и Яндекс Станция
 
