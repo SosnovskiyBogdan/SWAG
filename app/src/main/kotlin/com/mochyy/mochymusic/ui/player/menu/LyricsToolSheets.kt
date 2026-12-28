@@ -645,7 +645,7 @@ fun LyricsTranslationSheet(onDismiss: () -> Unit) {
 @Composable
 private fun rememberYouTubeTranslationLanguages(): Set<String> {
     val playerConnection = LocalPlayerConnection.current
-    val (enabled) = rememberPreference(YouTubeCaptionTranslationKey, defaultValue = true)
+    val (enabled) = rememberPreference(YouTubeCaptionTranslationKey, defaultValue = false)
     var languages by remember { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(enabled) {
         languages = emptySet()

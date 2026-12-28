@@ -124,7 +124,6 @@ class App : Application(), SingletonImageLoader.Factory {
                 val prefs = dataStore.data.first()
                 if (prefs[CrossmixDefaultMovedKey] != true) {
                     dataStore.edit { p ->
-                        if (p[CrossmixModeKey] == CrossmixMode.AUTO_CROSSFADE.name) p[CrossmixModeKey] = CrossmixMode.CROSSMIX.name
                         p[CrossmixDefaultMovedKey] = true
                     }
                 }

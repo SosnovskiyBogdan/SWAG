@@ -20,3 +20,14 @@ internal fun autoFade(bpm: Float?, length: Long, tailAt: Long?, introMs: Long?):
     val silence = if (tailAt != null && tailAt > 0) (length-tailAt).coerceIn(0L,2000L) else 0L
     return FadePlan((bars+silence).coerceAtMost(8000L), (introMs ?: 0L).coerceIn(0L,3000L))
 }
+
+/** One shared envelope for both decks. The overlap has some headroom for correlated transients. */
+internal fun fadeLevel(progress: Float): Float {
+    val t = progress.coerceIn(0f,1f)
+    val eased = t*t*(3f-2f*t)
+    val headroom = 1f - 0.48f * eased * (1f-eased)
+    return (kotlin.math.sin(eased * Math.PI * .5) * headroom).toFloat()
+}
+
+internal fun fadeStep(elapsed: Long, playing: Boolean, duration: Long): Long =
+    if (!playing) 0L else elapsed.coerceIn(0L, (duration / 25L).coerceIn(16L, 48L))

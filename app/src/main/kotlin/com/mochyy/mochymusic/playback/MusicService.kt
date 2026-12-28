@@ -557,17 +557,28 @@ class MusicService :
     lateinit var playerVolume: MutableStateFlow<Float>
     val isMuted = MutableStateFlow(false)
 
+    private var deckFading = false
+    private var incomingGain = 1f
+    private var outgoingGain = 0f
+
+    private fun applyDeckVolume(level: Float) {
+        if (deckFading) {
+            fadingPlayer?.volume = level * outgoingGain
+            player.volume = level * incomingGain
+        } else player.volume = level
+    }
+
     fun toggleMute() {
         val newMutedState = !isMuted.value
         isMuted.value = newMutedState
 
-        player.volume = if (newMutedState) 0f else playerVolume.value
+        applyDeckVolume(targetVolume())
     }
 
     fun setMuted(muted: Boolean) {
         isMuted.value = muted
 
-        player.volume = if (muted) 0f else playerVolume.value
+        applyDeckVolume(targetVolume())
     }
 
     /** audio pass's "turn these off": every setting that keeps songs off the exclusive output goes back to neutral, remembering how it was */
@@ -1504,9 +1515,9 @@ class MusicService :
             if (muted) 0f else volume
         }.collectLatest(scope) {
             // fades set the volume themselves each frame scaled by this, setting it mid-blend made the new song jump to full
-            if (!transport.isFading && !isCrossfading) player.volume = it
+            if (deckFading || (!transport.isFading && !isCrossfading)) applyDeckVolume(targetVolume())
             // guard with crossmixDirectorInit so startup doesn't eagerly boot crossmix when unused
-            if (crossmixDirectorInit && crossmixDirector.isTransitioning) fadingPlayer?.volume = it
+            if (!deckFading && crossmixDirectorInit && crossmixDirector.isTransitioning) fadingPlayer?.volume = targetVolume()
         }
 
         // block audio recording in security & privacy: app-wide for every player made from now on, and the playing one is moved over straight away
@@ -1716,7 +1727,7 @@ class MusicService :
                 length = prefs[CrossmixLengthKey].toEnum(CrossmixLength.MEDIUM),
                 tempoMatch = prefs[CrossmixTempoMatchKey].toEnum(CrossmixTempoMatch.FULL),
                 style = prefs[CrossmixStyleKey]?.takeIf { it != CrossmixStyleAuto }?.let { name -> CrossmixStyle.entries.firstOrNull { it.name == name } },
-                stunts = prefs[CrossmixStuntsKey] ?: true,
+                stunts = prefs[CrossmixStuntsKey] ?: false,
                 alwaysMix = prefs[CrossmixAlwaysMixKey] ?: true,
             )
         }
@@ -2116,7 +2127,7 @@ class MusicService :
                     }
                 }
 
-                player.volume = if (isMuted.value) 0f else playerVolume.value
+                applyDeckVolume(if (isMuted.value) 0f else playerVolume.value)
                 lastAudioFocusState = focusChange
             }
 
@@ -2142,14 +2153,14 @@ class MusicService :
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 hasAudioFocus = false
                 if (player.playWhenReady) {
-                    player.volume = if (isMuted.value) 0f else (playerVolume.value * 0.2f)
+                    applyDeckVolume(if (isMuted.value) 0f else playerVolume.value * 0.2f)
                 }
                 lastAudioFocusState = focusChange
             }
 
             AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK -> {
                 hasAudioFocus = true
-                player.volume = if (isMuted.value) 0f else playerVolume.value
+                applyDeckVolume(if (isMuted.value) 0f else playerVolume.value)
                 lastAudioFocusState = focusChange
             }
         }
@@ -2198,7 +2209,7 @@ class MusicService :
         hasAudioFocus = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
         // focus granted straight back after a duck sends no gain callback, the player stayed at a fifth of its volume for good
         if (hasAudioFocus && lastAudioFocusState == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
-            player.volume = if (isMuted.value) 0f else playerVolume.value
+            applyDeckVolume(if (isMuted.value) 0f else playerVolume.value)
             lastAudioFocusState = AudioManager.AUDIOFOCUS_GAIN
         }
         return hasAudioFocus
@@ -2221,7 +2232,7 @@ class MusicService :
         abandonAudioFocus()
         wasPlayingBeforeAudioFocusLoss = false
         if (lastAudioFocusState == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
-            player.volume = if (isMuted.value) 0f else playerVolume.value
+            applyDeckVolume(if (isMuted.value) 0f else playerVolume.value)
         }
         lastAudioFocusState = AudioManager.AUDIOFOCUS_NONE
         callWatcher.start()
@@ -6096,6 +6107,9 @@ class MusicService :
         val currentPlayer = player
 
         fadingPlayer = currentPlayer
+        incomingGain = 0f
+        outgoingGain = if (targetVolume() > 0f) (currentPlayer.volume / targetVolume()).coerceIn(0f, 1f) else 1f
+        deckFading = true
         player = nextPlayer
         _playerFlow.value = player
         secondaryPlayer = null
@@ -6154,6 +6168,7 @@ class MusicService :
             try {
                 rampCrossfade(durationMs, skipCurve, incomingFx)
             } finally {
+                deckFading = false
                 runCatching {
                     fadingPlayer?.volume = 0f
                     player.volume = targetVolume()
@@ -6169,7 +6184,7 @@ class MusicService :
 
     // the two volume ramps of a crossfade, stepped every frame by the time the new song has really played; [incomingFx] is the new song's layered effect, armed before it started
     private suspend fun rampCrossfade(durationMs: Long, skipCurve: Boolean, incomingFx: CrossmixTransitionAudioProcessor?) {
-        val startVolume = runCatching { fadingPlayer?.volume ?: 1f }.getOrDefault(1f)
+        val startGain = outgoingGain
         // the old song carries on until the new one is really heard, and a new song that never starts only gets so long
         val started = withTimeoutOrNull(CrossfadeStartWaitMs) {
             while (currentCoroutineContext().isActive && !player.isPlaying) delay(CrossfadeFrameMs)
@@ -6182,10 +6197,9 @@ class MusicService :
         if (inFx == null) incomingFx?.clear()
         // the old song's effect starts the moment the new one is heard, so both sides move on one clock for the whole length
         val outFx = fadingPlayer?.takeIf { skipCurve }?.let { armBlend(it, CrossmixRole.Outgoing, durationMs) }
-        // stepped every frame by the new song's own position, fixed steps sounded like the volume jumping and the wall clock started before audio did
+        // Use a bounded playback clock so a position discontinuity cannot jump the envelope.
         var heardMs = 0L
         var lastClock = android.os.SystemClock.elapsedRealtime()
-        var lastPosition = player.currentPosition
         while (currentCoroutineContext().isActive && heardMs < durationMs) {
             if (player.playbackState == Player.STATE_ENDED || player.playbackState == Player.STATE_IDLE ||
                 player.playerError != null) break
@@ -6193,41 +6207,31 @@ class MusicService :
                 // resume the ramp from the same gains even if the listener sought during a long pause
                 isPlayingFlow.first { it && player.isPlaying }
                 lastClock = android.os.SystemClock.elapsedRealtime()
-                lastPosition = player.currentPosition
             }
             delay(CrossfadeFrameMs)
             val now = android.os.SystemClock.elapsedRealtime()
-            val position = player.currentPosition
-            val wallMs = now - lastClock
-            val movedMs = position - lastPosition
-            val speed = player.playbackParameters.speed.takeIf { it > 0f } ?: 1f
-            heardMs += when {
-                // the ordinary case: as far as the song really got, at the speed it plays at
-                movedMs in 0..(wallMs * 4 + 250) -> (movedMs / speed).toLong()
-                // a seek or another song picked mid-fade: the clock carries it on; a pause holds both songs where they are
-                player.isPlaying -> wallMs
-                else -> 0L
-            }
+            // Media positions can jump on seeks, silence skipping or batched Bluetooth updates.
+            heardMs += fadeStep(now - lastClock, player.isPlaying, durationMs)
             lastClock = now
-            lastPosition = position
             val progress = (heardMs.toFloat() / durationMs).coerceIn(0f, 1f)
             val angle = progress * Math.PI / 2.0
             // a skip's own effect does the fading on its side; without one a skip eases on equal-gain s-curves, the end-of-song crossfade on equal-power ramps
             val inGain = when {
                 inFx != null -> 1.0
                 skipCurve -> kotlin.math.sin(angle).let { it * it }
-                else -> kotlin.math.sin(angle)
+                else -> fadeLevel(progress).toDouble()
             }
             val outGain = when {
                 // held so the effect is heard, then the volume takes its last echoes away
                 outFx != null -> tailFade(progress).toDouble()
                 skipCurve -> kotlin.math.cos(angle).let { it * it }
-                else -> kotlin.math.cos(angle)
+                else -> fadeLevel(1f - progress).toDouble()
             }
             try {
                 // the new song fades up to the volume it should have now, starting from the old one's ended at 0 or a fifth when muted or ducked
-                player.volume = targetVolume() * inGain.toFloat()
-                fadingPlayer?.volume = startVolume * outGain.toFloat()
+                incomingGain = inGain.toFloat()
+                outgoingGain = startGain * outGain.toFloat()
+                applyDeckVolume(targetVolume())
             } catch (e: Exception) {
                 break
             }

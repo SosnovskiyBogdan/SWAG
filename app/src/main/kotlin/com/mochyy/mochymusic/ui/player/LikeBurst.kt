@@ -250,8 +250,8 @@ private fun HeartFlight(
             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
             launch { redness.animateTo(1f, tween(110)) }
             launch { burst.animateTo(1f, tween(620, easing = LinearOutSlowInEasing)) }
-            scale.animateTo(1.32f, tween(110, easing = LinearOutSlowInEasing))
-            launch { scale.animateTo(1f, spring(dampingRatio = 0.3f, stiffness = 360f)) }
+            scale.animateTo(1.18f, tween(150, easing = LinearOutSlowInEasing))
+            launch { scale.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 295f)) }
 
             // Float: bobs and wobbles while the red drains back to white.
             launch {
@@ -265,8 +265,8 @@ private fun HeartFlight(
             haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
             bounceScope.launch {
                 state.landing.snapTo(1f)
-                state.landing.animateTo(1.3f, tween(90, easing = LinearOutSlowInEasing))
-                state.landing.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 520f))
+                state.landing.animateTo(1.16f, tween(125, easing = LinearOutSlowInEasing))
+                state.landing.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 380f))
             }
         }
         onDone()

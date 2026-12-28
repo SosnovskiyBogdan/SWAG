@@ -191,7 +191,7 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
     // keep the fade handle deferred to graphics layers so tapping search skips full page recomposition
     val contentAlpha = animateFloatAsState(
         targetValue = if (isSearching) 0f else 1f,
-        animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
         label = "contentAlpha"
     )
     // flips only at the ends of the fade, so the page isn't recomposed on every frame of it
@@ -253,8 +253,8 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                                 Box(
                                     modifier = Modifier
                                         .animateItem(
-                                            fadeInSpec = tween(160, easing = FastOutSlowInEasing),
-                                            fadeOutSpec = tween(120, easing = FastOutSlowInEasing),
+                                            fadeInSpec = tween(240, easing = FastOutSlowInEasing),
+                                            fadeOutSpec = tween(180, easing = FastOutSlowInEasing),
                                         )
                                         .fillMaxWidth()
                                         .padding(horizontal = 20.dp, vertical = 5.dp)
@@ -319,8 +319,8 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                             Box(
                                 modifier = Modifier
                                     .animateItem(
-                                        fadeInSpec = tween(160, easing = FastOutSlowInEasing),
-                                        fadeOutSpec = tween(120, easing = FastOutSlowInEasing),
+                                        fadeInSpec = tween(240, easing = FastOutSlowInEasing),
+                                        fadeOutSpec = tween(180, easing = FastOutSlowInEasing),
                                     )
                                     .fillMaxWidth()
                                     .padding(horizontal = 20.dp, vertical = 5.dp)
@@ -371,6 +371,7 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
 
                 if (showContent) {
                     val steered = steeredDevice
+                    if (steered == null) item(key = "listening_shortcuts") { QuickListening(open,contentItemModifier) }
                     if (steered == null) item(key = "flow_personalise") {
                         Column(contentItemModifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
                             .clip(CategoryBubbleShape).background(Color(0xff321221)).clickable { quickSetup = true }.padding(18.dp)) {

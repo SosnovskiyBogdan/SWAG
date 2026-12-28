@@ -101,6 +101,7 @@ fun CrossmixSettingsScreen(navController: NavController) {
         onBack = { navController.navigateUp() },
     ) {
         TransitionHeading(stringResource(R.string.transition_music_heading))
+        TransitionGuide()
         LabCard(padding = 10.dp) {
             LabToggleRow(
                 title = stringResource(R.string.transition_gapless),
@@ -215,7 +216,7 @@ private fun CrossmixControls() {
     val (styleName, onStyleNameChange) = rememberPreference(CrossmixStyleKey, defaultValue = CrossmixStyleAuto)
     val (length, onLengthChange) = rememberEnumPreference(CrossmixLengthKey, defaultValue = CrossmixLength.MEDIUM)
     val (tempoMatch, onTempoMatchChange) = rememberEnumPreference(CrossmixTempoMatchKey, defaultValue = CrossmixTempoMatch.FULL)
-    val (stunts, onStuntsChange) = rememberPreference(CrossmixStuntsKey, defaultValue = true)
+    val (stunts, onStuntsChange) = rememberPreference(CrossmixStuntsKey, defaultValue = false)
     val (alwaysMix, onAlwaysMixChange) = rememberPreference(CrossmixAlwaysMixKey, defaultValue = true)
     val pinned = PinnableStyles.indexOfFirst { it.name == styleName }
     val (engineId, onEngineIdChange) = rememberPreference(CrossmixEngineKey, defaultValue = "")

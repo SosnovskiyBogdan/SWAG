@@ -133,6 +133,13 @@ object LyricsTranslationHelper {
     fun languageTag(sourceLanguage: String, targetLanguage: String): String =
         if (sourceLanguage.isBlank() || sourceLanguage == "auto") targetLanguage else "$sourceLanguage>$targetLanguage"
 
+    fun hideForSession() {
+        translationJob?.cancel()
+        _translationOn.value = false
+        _hasActiveTranslations.value = false
+        _status.value = TranslationStatus.Idle
+    }
+
     fun triggerManualTranslation() {
         _translationOn.value = true
         _manualTrigger.tryEmit(Unit)

@@ -251,12 +251,23 @@ internal fun FlowWheel(
         val pulse = remember { mutableFloatStateOf(0f) }
         LaunchedEffect(animate, compact, player) {
             pulse.floatValue = 0f
+            var lastSample = 0L
+            var lastFrame = 0L
+            var target = 0f
+            var period = 50_000_000L
             while (animate && !compact) {
-                val engine = player.player
-                val available = player.service.spectrumOf(engine)?.read(engine.currentPosition, bands) == true
-                val bass = if (available) ((bands[0] + bands[1] + bands[2]) / 3f).coerceIn(0f, 1f) else 0f
-                pulse.floatValue += (bass - pulse.floatValue) * .38f
-                kotlinx.coroutines.delay(if (available) 50L else 250L)
+                val now = withFrameNanos { it }
+                if (now - lastSample >= period) {
+                    val engine = player.player
+                    val available = player.service.spectrumOf(engine)?.read(engine.currentPosition, bands) == true
+                    target = if (available) ((bands[0] + bands[1] + bands[2]) / 3f).coerceIn(0f,1f) else 0f
+                    period = if (available) 50_000_000L else 250_000_000L
+                    lastSample = now
+                }
+                val delta = (now - lastFrame).coerceIn(0L,50_000_000L)
+                lastFrame = now
+                val tau = if (target > pulse.floatValue) 70_000_000.0 else 155_000_000.0
+                pulse.floatValue += (target - pulse.floatValue) * (1.0 - exp(-delta / tau)).toFloat()
             }
         }
         val phase = if (animate && !compact) rememberInfiniteTransition(label = "flow").animateFloat(

@@ -330,10 +330,10 @@ enum class CrossmixMode {
     CROSSMIX,
 }
 
-// crossmix unless someone picked otherwise: the old default was a plain 5 s crossfade that never mixed anything
-val DefaultTransitionMode = CrossmixMode.CROSSMIX
+// Start with an adaptive fade. Explicit choices have priority.
+val DefaultTransitionMode = CrossmixMode.AUTO_CROSSFADE
 
-// the transition that really plays: the saved pick, then the old crossfade switch for those who set it before modes existed, then crossmix
+// the transition that really plays: the saved pick, then the old crossfade switch for those who set it before modes existed, then the adaptive fade
 fun transitionModeOf(prefs: Preferences): CrossmixMode =
     prefs[CrossmixModeKey]?.let { saved -> runCatching { CrossmixMode.valueOf(saved) }.getOrNull() }
         ?: if (prefs[CrossfadeEnabledKey] == true) CrossmixMode.MANUAL_CROSSFADE else DefaultTransitionMode
@@ -1076,7 +1076,7 @@ val LyricsReadingScriptKey = stringPreferencesKey("lyricsReadingScript")
 fun defaultReadingScript(): String = if (java.util.Locale.getDefault().language == "ko") "hangul" else "latin"
 
 // a language's readings switch before anyone touches it: on, except korean for someone using the app in korean, who reads hangul already
-fun defaultRomanize(key: Preferences.Key<Boolean>): Boolean = !(key == LyricsRomanizeKoreanKey && java.util.Locale.getDefault().language == "ko")
+fun defaultRomanize(@Suppress("UNUSED_PARAMETER") key: Preferences.Key<Boolean>): Boolean = false
 
 // extra wishes added to the AI's translation prompt, like "casual speech" or "keep it singable"
 val TranslateInstructionsKey = stringPreferencesKey("translateInstructions")

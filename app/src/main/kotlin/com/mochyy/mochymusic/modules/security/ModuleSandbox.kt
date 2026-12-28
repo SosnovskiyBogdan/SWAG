@@ -22,6 +22,7 @@ import com.mochyy.mochymusic.constants.CarLyricsKey
 import com.mochyy.mochymusic.constants.ChromeGlassStyle
 import com.mochyy.mochymusic.constants.ChromeGlassStyleKey
 import com.mochyy.mochymusic.constants.CrossmixMode
+import com.mochyy.mochymusic.constants.DefaultTransitionMode
 import com.mochyy.mochymusic.constants.CrossmixModeKey
 import com.mochyy.mochymusic.constants.DataSaverKey
 import com.mochyy.mochymusic.constants.DataSaverMobileOnlyKey
@@ -404,7 +405,7 @@ internal object SafeAppSettings {
         Toggle("carlyrics", "lyrics", "Car lyrics", "Show sung lyric line on Android Auto", CarLyricsKey, default = true),
         Toggle("romanizeasmain", "lyrics", "Romanisation as main line", "Show romanised text as the primary lyric line", LyricsRomanizeAsMainKey, default = false),
         Toggle("translatelyrics", "lyrics", "Translate lyrics", "Show translated lines below lyrics", TranslateLyricsKey, default = false),
-        Toggle("youtubecaptiontranslation", "lyrics", "Translations from YouTube", "Use uploaded YouTube caption translations", YouTubeCaptionTranslationKey, default = true),
+        Toggle("youtubecaptiontranslation", "lyrics", "Translations from YouTube", "Use uploaded YouTube caption translations", YouTubeCaptionTranslationKey, default = false),
         Toggle("synclyricstovideo", "lyrics", "Sync lyrics to music videos", "Align lyric timestamps with video intros", SyncLyricsToVideoKey, default = false),
         Toggle("formatbadge", "now_playing", "Audio format badge", "Show codec badge beside the song title", ShowFormatBadgeKey, default = true),
         Toggle("formatsamplerate", "now_playing", "Show sample rate", "Include sample rate in the format badge", ShowFormatSampleRateKey, default = true),
@@ -444,7 +445,7 @@ internal object SafeAppSettings {
         Toggle("keepscreenon", "playback", "Keep screen on", "Prevent sleep while the player is open", KeepScreenOn, default = false),
         Choice(
             "crossmixmode", "playback", "Transition mode", "Crossmix or crossfade between tracks", CrossmixModeKey,
-            default = CrossmixMode.CROSSMIX.name,
+            default = DefaultTransitionMode.name,
             options = listOf(
                 CrossmixMode.CROSSMIX.name to "Crossmix",
                 CrossmixMode.AUTO_CROSSFADE.name to "Auto crossfade",
