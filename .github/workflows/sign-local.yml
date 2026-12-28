@@ -12,7 +12,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/unsigned.apk?ref=0ee47335fc60f30e9e3be62b2ba53df0daf2305c" > unsigned.apk
+          curl -fsSL --retry 4 --retry-all-errors "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/0ee47335fc60f30e9e3be62b2ba53df0daf2305c/unsigned.apk" -o unsigned.apk
           echo '84032ddbeaab726bbb760f6e6c01d9cd314f082549e258be2f08957683b2b89e  unsigned.apk' | sha256sum -c -
           tools="$ANDROID_HOME/build-tools/35.0.0"
           "$tools/aapt" dump badging unsigned.apk > info
