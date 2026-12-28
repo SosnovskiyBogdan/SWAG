@@ -67,7 +67,8 @@ object ApkVerifier {
         }
         if (host == "raw.githubusercontent.com") {
             val version = parsed.pathSegments.getOrNull(2)?.removePrefix("v") ?: return false
-            return mirrorFor("https://github.com/$GithubOwner/$GithubRepo/releases/download/v$version/SWAG-$version.apk") == url
+            val apk = "https://github.com/$GithubOwner/$GithubRepo/releases/download/v$version/SWAG-$version.apk"
+            return mirrorFor(apk) == url || deltaMirror(apk, com.mochyy.mochymusic.BuildConfig.VERSION_NAME.substringBefore(" ")) == url
         }
         if (host in GithubReleaseHosts) return true
         if (allowNightlyLink) {

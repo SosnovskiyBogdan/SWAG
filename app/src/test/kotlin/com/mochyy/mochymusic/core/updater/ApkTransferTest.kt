@@ -8,6 +8,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ApkTransferTest {
+    @Test fun deltaPath() {
+        val apk = "https://github.com/SosnovskiyBogdan/SWAG/releases/download/v11.2.0/SWAG-11.2.0.apk"
+        check(deltaMirror(apk, "11.1.0") == "https://raw.githubusercontent.com/SosnovskiyBogdan/SWAG/v11.2.0/apk/from-11.1.0.swagd")
+        check(deltaMirror(apk, "../x") == null)
+        check(deltaMirror(apk.replace("github.com","example.org"), "11.1.0") == null)
+    }
     private val url = "https://github.com/SosnovskiyBogdan/SWAG/releases/download/v10.5.5/SWAG-10.5.5.apk"
     private val bytes = ByteArray(4096) { it.toByte() }
     private fun response(payload: ByteArray, range: String? = null) = object : HttpURLConnection(URL(this@ApkTransferTest.url)) {

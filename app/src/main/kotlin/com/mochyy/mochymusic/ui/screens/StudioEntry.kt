@@ -1,6 +1,9 @@
 package com.mochyy.mochymusic.ui.screens
 
 import android.widget.Toast
+import com.mochyy.mochymusic.constants.AudioNormalizationKey
+import com.mochyy.mochymusic.constants.TrainBufferKey
+import com.mochyy.mochymusic.constants.AutoDownloadOnLikeKey
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,7 +45,10 @@ internal fun StudioEntry(current: MediaMetadata?, active: Boolean, clean: Boolea
     val tabs = listOf("Вкусы", "Rewind", "SWAG DJ", "В дорогу", "Умный микс")
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         tabs.forEachIndexed { i, label ->
-            TextButton(onClick = { panel = i }) { Text(label, color = Color(0xFFFFADB8), fontWeight = FontWeight.Bold) }
+            TextButton(onClick = { panel = i }, colors=ButtonDefaults.textButtonColors(
+                containerColor=if (i==2) Color(0xFFAF1238) else Color.White.copy(alpha=.08f))) {
+                Text(label, color=Color.White, fontWeight=FontWeight.SemiBold)
+            }
         }
     }
     if (panel < 0) return
@@ -82,6 +88,17 @@ internal fun StudioEntry(current: MediaMetadata?, active: Boolean, clean: Boolea
                         hidden = FlowTaste.excluded
                     }) { Text("Исключить из следующих подборок") }
                 }
+                var confirm by remember { mutableStateOf(false) }
+                TextButton(onClick={ confirm=true }) { Text("Сбросить обучение FLOW") }
+                if (confirm) AlertDialog(onDismissRequest={ confirm=false },title={ Text("Сбросить профиль?") },
+                    text={ Text("Обучение и исключения будут удалены. История, лайки и выбранные при настройке исполнители сохранятся.") },
+                    confirmButton={ TextButton(onClick={
+                        FlowTaste.reset(context)
+                        ranks=emptyList()
+                        hidden=emptySet()
+                        confirm=false
+                    }) { Text("Сбросить") } },
+                    dismissButton={ TextButton(onClick={confirm=false}) { Text("Отмена") } })
                 Text("Профиль по прослушиваниям",fontWeight=FontWeight.Bold)
                 if (ranks.isEmpty()) Text("Включи FLOW и слушай музыку, чтобы настроить рекомендации.")
                 ranks.forEach { (name,score) ->
@@ -141,7 +158,7 @@ internal fun StudioEntry(current: MediaMetadata?, active: Boolean, clean: Boolea
                                         (tab == 1 || !FlowTaste.blocked(song.artists.map { it.name }))
                                 }
                             when(tab) {
-                                2 -> djSequence(allowed,hour)
+                                2 -> djSequence(allowed,hour,player::cachedTrackAnalysis)
                                 3 -> {
                                     var seconds = 0
                                     allowed.takeWhile { song ->
@@ -168,8 +185,16 @@ internal fun StudioEntry(current: MediaMetadata?, active: Boolean, clean: Boolea
                             Text("$count разных треков",color=Color.White)
                         }
                     }
-                    2 -> Text("Микс по времени суток. Чередуем артистов и подбираем близкие по длительности песни с учётом твоих вкусов.")
+                    2 -> {
+                        Text("Учитываем время суток, твои вкусы и темп. Если есть анализ звука, подбираем близкие BPM и тональность.")
+                        val (norm, setNorm) = rememberPreference(AudioNormalizationKey, true)
+                        StudioSwitch("Выравнивать громкость в плеере",norm,setNorm)
+                    }
                     3 -> {
+                        val (train,setTrain) = rememberPreference(TrainBufferKey,false)
+                        val (auto,setAuto) = rememberPreference(AutoDownloadOnLikeKey,false)
+                        StudioSwitch("Длинный буфер в поездке",train,setTrain)
+                        StudioSwitch("Скачивать новые лайки автоматически",auto,setAuto)
                         Text("Скачать из понравившихся. Уже скачанные пропускаем. Возможен расход мобильного трафика.")
                         Row { listOf(1,2,4).forEach { n ->
                             TextButton(onClick={hours=n}) { Text((if(hours==n) "✓ " else "")+"$n ч") }
@@ -182,7 +207,13 @@ internal fun StudioEntry(current: MediaMetadata?, active: Boolean, clean: Boolea
                         }
                     }
                 }
-                if (busy) LinearProgressIndicator()
+                if (busy) Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    repeat(3) { row ->
+                        Spacer(Modifier.fillMaxWidth(1f-row*.15f).height(22.dp)
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha=.08f),RoundedCornerShape(10.dp)))
+                    }
+                }
                 else if (items.isEmpty()) Text(if (tab==3) "Нет новых треков для скачивания" else "Нет доступных треков")
                 else {
                     items.take(5).forEachIndexed { i,s -> Text("${i+1}   ${s.title}  ·  ${s.artists.firstOrNull()?.name.orEmpty()}",maxLines=1) }
@@ -205,22 +236,36 @@ internal fun StudioEntry(current: MediaMetadata?, active: Boolean, clean: Boolea
     }
 }
 
-private fun djSequence(source: List<MediaMetadata>, hour: Int): List<MediaMetadata> {
+private fun djSequence(source: List<MediaMetadata>, hour: Int,
+    cached: (String) -> com.mochyy.mochymusic.crossmix.TrackAnalysis?): List<MediaMetadata> {
     val pool = source.take(120).toMutableList()
     var duration = when(hour) { in 6..11 -> 170; in 12..20 -> 205; else -> 260 }
+    val cues = pool.associate { song -> song.id to cached(song.id)?.let { a ->
+        com.mochyy.mochymusic.playback.DjCue(a.bpm.takeIf { a.isBeatReliable },a.key.takeIf { a.keyConfidence >= .5f })
+    } }
+    var previous: com.mochyy.mochymusic.playback.DjCue? = null
     val recent = ArrayDeque<String>()
     return buildList {
         while (pool.isNotEmpty() && size < 50) {
             val best = pool.minBy { song ->
                 val name = song.artists.firstOrNull()?.name.orEmpty().lowercase()
-                kotlin.math.abs(song.duration.coerceIn(100,360) - duration) +
+                com.mochyy.mochymusic.playback.djDistance(previous,cues[song.id],song.duration,duration) +
                     (if (name in recent) 100 else 0) - FlowTaste.artistWeight(name)*4 - FlowTaste.weight(song.id)
             }
             add(best)
             pool.remove(best)
+            previous = cues[best.id]
             duration = best.duration.coerceIn(100,360)
             recent.addLast(best.artists.firstOrNull()?.name.orEmpty().lowercase())
             if (recent.size > 3) recent.removeFirst()
         }
+    }
+}
+
+@Composable
+private fun StudioSwitch(label: String, value: Boolean, change: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+        Text(label,Modifier.weight(1f))
+        Switch(value,change)
     }
 }

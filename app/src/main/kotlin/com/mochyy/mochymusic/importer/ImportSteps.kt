@@ -260,7 +260,7 @@ internal class ImportSteps(
     suspend fun pendingTracks(playlistId: String, tracks: List<ImportedTrack>): List<ImportedTrack> {
         // Old versions recorded misses too. Recheck Yandex rows lacking a verified match.
         return if (source == ImportSource.YANDEX_MUSIC) {
-            val present = database.playlistSongs(playlistId).first().mapTo(hashSetOf()) { it.map.songId }
+            val present = database.songMapsFlow(playlistId).first().mapTo(hashSetOf()) { it.songId }
             val memory = ImportMatches.get(context)
             tracks.filter { track ->
                 val id = memory.pinned(track)?.songId ?: memory.cachedYandex(track)?.id
@@ -451,6 +451,8 @@ internal class ImportSteps(
                     val rows = pending.awaitAll().filterNotNull()
                     val unique = rows.filter { saved.add(it.item.id) }
                     if (unique.isNotEmpty()) save(unique)
+                    // Save the source mapping after each four committed batches, not just at the end of 350.
+                    if (yandex && saved.size / 96 != (saved.size - unique.size) / 96) matcher.flush()
                     progress.update { it.copy(matchedTracks = it.matchedTracks + rows.size) }
                     if (yandex && pending.size == 24 && rows.isEmpty() && failures.get() - failedBefore >= 20) {
                         matcher.flush()

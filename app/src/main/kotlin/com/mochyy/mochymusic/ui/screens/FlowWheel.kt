@@ -95,6 +95,7 @@ internal fun FlowWheel(
     fun begin(network: Boolean, downloads: List<MediaMetadata>, starters: List<MediaMetadata> = emptyList()) {
         val recent = history.take(24).mapTo(hashSetOf()) { it.id }
         recent.addAll(used)
+        recent.addAll(FlowTaste.recentIds())
         val known = (favorites + history).distinctBy { it.id }
         val preferred = if (mode != 1) (known + discovery + starters + downloads).filter { it.liked || chosen(it) }.mapTo(hashSetOf()) { it.id } else emptySet<String>()
         if (mode == 1) recent.addAll(known.map { it.id })
@@ -146,7 +147,7 @@ internal fun FlowWheel(
         used = ArrayList((used + seed.id).takeLast(12))
         if (network && seed.localUri == null && !seed.id.startsWith("LOCAL_")) {
             val target = when (mode) { 1 -> 100; 2 -> 0; else -> novelty.toInt() }
-            player.playQueue(YouTubeQueue.flow(seed, recent, preferred, target, known.mapTo(hashSetOf()) { it.id }))
+            player.playQueue(YouTubeQueue.flow(seed, recent, preferred, target, known.mapTo(hashSetOf()) { it.id } + FlowTaste.knownIds()))
         } else {
             val order = FlowOrder(recent, preferred, FlowTaste::artistWeight, taste = FlowTaste::weight)
             val pick = listOf(seed) + distinct.filter { it.id != seed.id }
@@ -243,7 +244,9 @@ internal fun FlowWheel(
         val pause = active && playing
         val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
         val lifecycleState by lifecycle.currentStateFlow.collectAsState()
-        val animate = pause && lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        val reduced = remember { (context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true) ||
+            (android.os.Build.VERSION.SDK_INT >= 26 && !android.animation.ValueAnimator.areAnimatorsEnabled()) }
+        val animate = pause && !reduced && lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
         val bands = remember { FloatArray(9) }
         val pulse = remember { mutableFloatStateOf(0f) }
         LaunchedEffect(animate, compact, player) {
@@ -253,7 +256,7 @@ internal fun FlowWheel(
                 val available = player.service.spectrumOf(engine)?.read(engine.currentPosition, bands) == true
                 val bass = if (available) ((bands[0] + bands[1] + bands[2]) / 3f).coerceIn(0f, 1f) else 0f
                 pulse.floatValue += (bass - pulse.floatValue) * .38f
-                kotlinx.coroutines.delay(50L)
+                kotlinx.coroutines.delay(if (available) 50L else 250L)
             }
         }
         val phase = if (animate && !compact) rememberInfiniteTransition(label = "flow").animateFloat(
@@ -317,15 +320,15 @@ internal fun FlowWheel(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(if (tuning) "Свернуть" else "Параметры микса", color = lime, fontSize = 13.sp,
                 modifier = Modifier.clickable { tuning = !tuning }.padding(10.dp))
-            if (active && reason.isNotEmpty()) Text("Почему играет?", color = Color.White, fontSize = 13.sp,
+            if (active) Text("Почему играет?", color = Color.White, fontSize = 13.sp,
                 modifier = Modifier.clickable { explanation = !explanation }.padding(10.dp))
         }
-        androidx.compose.animation.AnimatedVisibility(explanation && active && reason.isNotBlank()) {
+        androidx.compose.animation.AnimatedVisibility(explanation && active) {
             current?.let { song ->
                 val session = player.service.flowSession
                 val explanationText = when {
                     session == null -> "Из музыки на устройстве"
-                    session.seed == song.id -> reason
+                    session.seed == song.id -> reason.takeIf { it.endsWith(" · ${song.title}") } ?: "Старт подборки по настроению"
                     song.id in session.familiar -> "Знакомая музыка из истории и избранного"
                     FlowTaste.artistWeight(song.artists.firstOrNull()?.name.orEmpty()) > 0 -> "Похожая музыка • любимый исполнитель"
                     else -> "Открытие из похожих песен каталога"

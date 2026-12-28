@@ -193,6 +193,16 @@ fun DeviceOutputSheet(onDismiss: () -> Unit) {
             }
 
             Spacer(modifier = Modifier.height(22.dp))
+            SectionLabel("SWAG Connect · Chromecast и DLNA")
+            androidx.compose.material3.Text("Подключи устройства к одной сети Wi-Fi. Для Алисы открой Яндекс Музыку или подключись по Bluetooth.",
+                color=androidx.compose.ui.graphics.Color.LightGray)
+            androidx.compose.material3.TextButton(onClick={
+                val launch = context.packageManager.getLaunchIntentForPackage("ru.yandex.music")
+                    ?: android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://music.yandex.ru/"))
+                runCatching { context.startActivity(launch) }.onFailure {
+                    android.widget.Toast.makeText(context,"Не удалось открыть Яндекс Музыку",android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }) { androidx.compose.material3.Text("Открыть Яндекс Музыку") }
             SectionLabel(stringResource(R.string.ps_device_play_on))
 
             Column(modifier = Modifier.animateContentSize(tween()), verticalArrangement = Arrangement.spacedBy(8.dp)) {

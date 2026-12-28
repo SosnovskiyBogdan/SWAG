@@ -233,6 +233,14 @@ private fun ColumnScope.UpdateSheetContent(
         )
 
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = room)) {
+            var wifi by remember { mutableStateOf(com.mochyy.mochymusic.core.updater.WifiUpdates.enabled(context)) }
+            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.Text("Загружать по Wi-Fi в фоне\nУстановку подтверждаешь ты",modifier=Modifier.weight(1f),color=Color.White)
+                androidx.compose.material3.Switch(wifi, { enabled ->
+                    com.mochyy.mochymusic.core.updater.WifiUpdates.set(context,enabled)
+                    wifi=enabled
+                })
+            }
             Spacer(Modifier.height(6.dp))
             Box(
                 modifier = Modifier

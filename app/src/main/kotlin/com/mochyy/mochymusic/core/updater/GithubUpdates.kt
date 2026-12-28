@@ -278,16 +278,23 @@ suspend fun downloadApk(
         if (target.exists()) target.delete()
 
         val temp = File(target.parentFile, "${target.name}.part")
-        val patchUrl = release.deltaUrl
+        val mirror = deltaMirror(url, BuildConfig.VERSION_NAME.substringBefore(" "))
+        val patchUrl = release.deltaUrl ?: mirror
+        val patchSize = if (release.deltaUrl != null) release.deltaSize else if (
+            mirror != null && temp.length() == 0L && release.sha256 != null
+        ) runCatching {
+            val probe = ApkVerifier.openVerifiedConnection(mirror, connectTimeoutMs = 2500, readTimeoutMs = 3500)
+            try { if (probe.responseCode == 200) probe.contentLengthLong else 0L } finally { probe.disconnect() }
+        }.getOrDefault(0L) else 0L
         val hash = release.sha256
         if (temp.length() == 0L && patchUrl != null && mirrorFor(url) != null &&
-            patchUrl.substringBeforeLast('/') == url.substringBeforeLast('/') &&
+            (patchUrl == mirror || patchUrl.substringBeforeLast('/') == url.substringBeforeLast('/')) &&
             hash != null && hash.matches(Regex("[a-f0-9]{64}")) &&
-            release.deltaSize in 37L until release.apkSizeBytes && release.apkSizeBytes <= ApkVerifier.MaxApkBytes) {
+            patchSize in 37L until release.apkSizeBytes && release.apkSizeBytes <= ApkVerifier.MaxApkBytes) {
             val patchFile = File(target.parentFile, target.name + ".swagd")
             val restored = File(target.parentFile, target.name + ".restored")
             try {
-                transferApk(patchUrl, patchFile, release.deltaSize, ApkVerifier.MaxApkBytes, { onProgress(it * .9f) }) { route, offset ->
+                transferApk(patchUrl, patchFile, patchSize, patchSize, { onProgress(it * .9f) }) { route, offset ->
                     ApkVerifier.openVerifiedConnection(route, connectTimeoutMs = 6000, readTimeoutMs = 10000, offset = offset)
                 }
                 restoreSwagApk(File(context.applicationInfo.sourceDir), patchFile, restored, release.apkSizeBytes, hash)
@@ -301,7 +308,7 @@ suspend fun downloadApk(
             } catch (_: Exception) {
                 onProgress(0f)
             } finally {
-                if (patchFile.length() >= release.deltaSize) patchFile.delete()
+                if (patchFile.length() >= patchSize) patchFile.delete()
                 restored.delete()
             }
         }

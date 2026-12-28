@@ -5924,12 +5924,22 @@ class MusicService :
         val outgoing = player
         val speed = outgoing.playbackParameters.speed.coerceAtLeast(0.1f)
         fun remainingMs() = ((outgoing.duration - outgoing.currentPosition) / speed).toLong()
-        val fadeMs = effectiveDuration.toLong()
-        if (fadeMs <= 0 || remainingMs() < 350L) return
+        if (effectiveDuration <= 0 || remainingMs() < 350L) return
 
         // Decode the incoming track while the current player still owns the session.
         // If it is late, leave Media3's already buffered automatic transition intact.
         crossfadeTriggerJob = scope.launch {
+            val plan = if (effectiveMode == CrossmixMode.AUTO_CROSSFADE && currentId != null && nextId != null) {
+                val duration = outgoing.duration
+                withContext(Dispatchers.IO) {
+                    val from = cachedTrackAnalysis(currentId)
+                    val to = cachedTrackAnalysis(nextId)
+                    autoFade(from?.takeIf { it.isBeatReliable }?.bpm, duration,
+                        from?.takeIf { it.complete }?.trailingSilenceStartMs, to?.leadingSilenceEndMs)
+                }
+            } else FadePlan(effectiveDuration.toLong(), 0L)
+            val fadeMs = plan.duration
+            if (outgoing !== player || outgoing.duration <= fadeMs) return@launch
             delay((remainingMs() - fadeMs - 5_000L).coerceAtLeast(0L))
             fun valid() = player === outgoing && outgoing.isPlaying && outgoing.nextMediaItemIndex == nextIdx &&
                 outgoing.currentMediaItem?.mediaId == currentId && outgoing.getMediaItemAt(nextIdx).mediaId == nextId &&
@@ -5943,7 +5953,7 @@ class MusicService :
                 incoming.playbackParameters = outgoing.playbackParameters
                 incoming.repeatMode = outgoing.repeatMode
                 incoming.shuffleModeEnabled = outgoing.shuffleModeEnabled
-                incoming.setMediaItems(List(outgoing.mediaItemCount) { outgoing.getMediaItemAt(it) }, nextIdx, 0L)
+                incoming.setMediaItems(List(outgoing.mediaItemCount) { outgoing.getMediaItemAt(it) }, nextIdx, plan.skipIntro)
                 copyPlayOrder(outgoing, incoming)
                 incoming.prepare()
                 while (isActive && valid() && incoming.playerError == null) {

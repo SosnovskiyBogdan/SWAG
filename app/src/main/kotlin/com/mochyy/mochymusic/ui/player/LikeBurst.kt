@@ -78,8 +78,8 @@ private val ButtonGlyphWidth = 18.dp
 private val ParticleWidth = 14.dp
 private const val ParticleCount = 8
 
-private const val TravelMs = 460
-private const val FloatMs = 640
+private const val TravelMs = 390
+private const val FloatMs = 520
 private const val HomeMs = 540
 
 /** Shoots a touch past the centre and settles back: the flight in. */
@@ -89,7 +89,7 @@ private val PopEasing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
 private val HomeEasing = CubicBezierEasing(0.5f, -0.18f, 0.7f, 1f)
 
 /** Double taps in quick succession each get a heart, up to this many in the air at once. */
-private const val MaxFlights = 4
+private const val MaxFlights = 3
 
 private const val LabelHoldMs = 2_600L
 

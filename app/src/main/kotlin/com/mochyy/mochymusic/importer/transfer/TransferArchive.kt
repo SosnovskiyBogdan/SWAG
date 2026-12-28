@@ -71,6 +71,12 @@ internal object TransferArchive {
 
     // every shared preferences file of the app's own worth keeping, by its name in the zip and on this phone; logins, tv pairings, module storage and caches stay behind
     val PrefsToCarry = mapOf(
+        "flow_taste" to "flow_taste",
+        "flow_rules" to "flow_rules",
+        "flow_artists" to "flow_artists",
+        "flow_period" to "flow_period",
+        "swag_home" to "swag_home",
+
         "audio_lab" to "audio_lab",
         "nanosonic_eq_profiles" to "nanosonic_eq_profiles",
         "listening_signals" to "listening_signals",

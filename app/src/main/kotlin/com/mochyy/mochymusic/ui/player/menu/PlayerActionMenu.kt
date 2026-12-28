@@ -293,7 +293,7 @@ fun PlayerActionMenu(
                     }
 
                     MenuGroupGap(SectionGap)
-
+                    MoodPicker(onDismiss)
                     MenuRow(
                         icon = R.drawable.radio,
                         title = stringResource(R.string.track_flow),
@@ -391,6 +391,7 @@ fun PlayerActionMenu(
                     MenuGroupGap(SectionGap)
                 }
 
+                MoodPicker(onDismiss)
                 // what people open this menu for most, as a two by two grid of big cards
                 SheetActionCardRow {
                     // the song keeps playing and everything after it becomes songs like it, as spotify and apple music do; a file on the phone has no station

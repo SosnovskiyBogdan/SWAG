@@ -19,6 +19,17 @@ internal object FlowTaste {
     @Volatile private var weights = emptyMap<String, Int>()
     @Volatile private var artists = emptyMap<String, Long>()
     @Volatile private var session = emptyMap<String, Pair<Long, Int>>()
+    @Volatile private var periods = emptyMap<String, Int>()
+    private fun slot() = java.time.LocalTime.now().hour / 6
+    fun recentIds() = stamps.entries.sortedByDescending { it.value }.take(32).mapTo(hashSetOf()) { it.key }
+    fun knownIds() = stamps.keys.toSet()
+    @Synchronized fun reset(context: Context) {
+        listOf("flow_taste","flow_artists","flow_rules","flow_period").forEach {
+            context.getSharedPreferences(it,0).edit().clear().apply()
+        }
+        session = emptyMap()
+        load(context)
+    }
     fun weight(id: String): Int {
         val score = weights[id] ?: return 0
         val age = (System.currentTimeMillis() - (stamps[id] ?: 0L)).coerceAtLeast(0L)
@@ -37,7 +48,7 @@ internal object FlowTaste {
         val days = (now - record / 32).coerceAtLeast(0) / 86400000L
         val longTerm = ((record % 32).toInt() - 10) / (if (days < 7) 2 else if (days < 60) 4 else 10)
         val current = session[key]?.takeIf { now - it.first in 0L..1800000L }?.second ?: 0
-        return (longTerm + current).coerceIn(-4, 4)
+        return (longTerm + current + (periods["${slot()}:$key"] ?: 0).coerceIn(-2,2)).coerceIn(-4, 4)
     }
     @Synchronized fun noteArtist(context: Context, name: String, delta: Int) {
         val key = name.trim().lowercase().removeSuffix(" - topic").removeSuffix(" official")
@@ -51,12 +62,20 @@ internal object FlowTaste {
         val edit = prefs.edit().putLong(key, now * 32 + (score + delta.signum()).coerceIn(0, 20))
         if (artists.size >= 200 && key !in artists) artists.minByOrNull { it.value }?.let { edit.remove(it.key) }
         edit.apply()
-        artists = prefs.all.mapValues { it.value as Long }
+        artists = prefs.all.mapNotNull { (k,v) -> (v as? Long)?.let { k to it } }.toMap()
+        val bucket = "${slot()}:$key"
+        val next = ((periods[bucket] ?: 0) + delta.signum()).coerceIn(-4,4)
+        val periodEdit = context.getSharedPreferences("flow_period",0).edit().putInt(bucket,next)
+        val stale = periods.keys.filter { it.substringAfter(':') !in artists }
+        stale.forEach { periodEdit.remove(it) }
+        periods = (periods - stale.toSet()) + (bucket to next)
+        periodEdit.apply()
     }
     private fun Int.signum() = compareTo(0)
     @Synchronized fun load(context: Context) {
         excluded = context.getSharedPreferences("flow_rules", 0).getStringSet("hidden", emptySet()).orEmpty().toSet()
-        artists = context.getSharedPreferences("flow_artists", 0).all.mapValues { it.value as Long }
+        artists = context.getSharedPreferences("flow_artists", 0).all.mapNotNull { (k,v) -> (v as? Long)?.let { k to it } }.toMap()
+        periods = context.getSharedPreferences("flow_period",0).all.mapNotNull { (k,v) -> (v as? Int)?.let { k to it } }.toMap()
         val rows = context.getSharedPreferences("flow_taste", 0).all
         stamps = rows.mapValues { (it.value as? Long ?: 0L) / 32 }
         weights = rows.mapValues {
@@ -68,11 +87,12 @@ internal object FlowTaste {
         val prefs = context.getSharedPreferences("flow_taste", 0)
         val old = prefs.getLong(id, 10L)
         val next = ((old % 32).toInt() + delta).coerceIn(0,20)
-        val edit = prefs.edit().putLong(id, System.currentTimeMillis() * 32 + next)
-        if (!prefs.contains(id) && weights.size >= 400) {
-            prefs.all.minByOrNull { it.value as Long }?.let { edit.remove(it.key) }
-        }
+        val now = System.currentTimeMillis()
+        val edit = prefs.edit().putLong(id, now * 32 + next)
+        val stale = if (id !in weights && weights.size >= 400) stamps.minByOrNull { it.value }?.key else null
+        if (stale != null) edit.remove(stale)
         edit.apply()
-        load(context)
+        weights = (if (stale == null) weights else weights - stale) + (id to (next - 10))
+        stamps = (if (stale == null) stamps else stamps - stale) + (id to now)
     }
 }

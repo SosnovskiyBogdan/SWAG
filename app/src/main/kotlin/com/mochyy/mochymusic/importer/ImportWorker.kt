@@ -84,10 +84,14 @@ class ImportWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 val minutes = ((p.totalTracks - p.processedTracks) * seconds / count + 59) / 60
                 " · ≈ $minutes мин · ${count * 60L / seconds} тр/мин"
             } else ""
-            val text = "${p.processedTracks}/${p.totalTracks} · найдено ${p.matchedTracks}$estimate"
+            val text = "${p.processedTracks}/${p.totalTracks} · найдено ${p.matchedTracks} · пропуски ${p.unmatched.size}$estimate"
             if (previous != text) {
                 val n = NotificationCompat.Builder(ctx, channel).setSmallIcon(R.drawable.mochy_notification)
                     .setContentTitle("SWAG · Яндекс Музыка").setContentText(text).setOngoing(true)
+                    .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+                    .setContentIntent(ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)?.let { intent ->
+                        android.app.PendingIntent.getActivity(ctx,4260,intent,android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+                    })
                     .setOnlyAlertOnce(true).setProgress(p.totalTracks, p.processedTracks, p.totalTracks == 0).build()
                 try {
                     setForeground(if (Build.VERSION.SDK_INT >= 29) ForegroundInfo(4260,n,ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)

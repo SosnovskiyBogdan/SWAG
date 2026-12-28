@@ -79,3 +79,9 @@ internal suspend fun transferApk(
         }
     }
 }
+
+internal fun deltaMirror(apk: String, base: String): String? {
+    if (!Regex("""\d+\.\d+\.\d+""").matches(base)) return null
+    val folder = mirrorFor(apk)?.substringBeforeLast('/') ?: return null
+    return "$folder/from-$base.swagd"
+}

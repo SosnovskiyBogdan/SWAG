@@ -392,12 +392,12 @@ val DeviceEqKey = booleanPreferencesKey("deviceEq")
 val SmartLimitKey = intPreferencesKey("playedStorageLimitGB")
 val SavePlayedKey = booleanPreferencesKey("savePlayedOffline")
 // Two starts on an unmetered connection, one on mobile or data saver.
-const val PreloadAheadDefault = 2
+const val PreloadAheadDefault = 3
 val PreloadAheadKey = intPreferencesKey("preloadAhead")
-const val PreloadAheadMax = 4
+const val PreloadAheadMax = 5
 // how many seconds of each of them are saved, mobile data saves half as much
 val PreloadSecondsKey = intPreferencesKey("preloadSeconds")
-const val PreloadSecondsDefault = 20
+const val PreloadSecondsDefault = 25
 const val PreloadSecondsMin = 5
 const val PreloadSecondsMax = 60
 

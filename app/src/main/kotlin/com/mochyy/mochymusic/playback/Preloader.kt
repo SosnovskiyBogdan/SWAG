@@ -276,9 +276,12 @@ class Preloader(
             host.awaitPlaying()
             pausedByBattery()?.let { return show(it) }
             if (song != next && (connectivity.isActiveNetworkMetered || NetworkBudget.limited(connectivity) || DataSaver.isActive(context))) break
+            val savingData = DataSaver.isActive(context)
             val seconds = when {
-                DataSaver.isActive(context) -> minOf(6, amount.seconds)
+                savingData -> minOf(6, amount.seconds)
                 settings.train && song == next && !settings.cacheOff -> maxOf(45, amountNow().seconds)
+                (lean || NetworkBudget.limited(connectivity)) && song == next && !settings.cacheOff ->
+                    amount.seconds.coerceIn(12, 25)
                 lean || NetworkBudget.limited(connectivity) -> minOf(6, amount.seconds)
                 song != next -> minOf(10, amount.seconds)
                 else -> amountNow().seconds
@@ -291,7 +294,7 @@ class Preloader(
                 host.awaitPlaying()
                 if (!OfflineMode.isOn && (settings.train || !NetworkBudget.limited(connectivity)) && !DataSaver.isActive(context) &&
                     pausedByBattery() == null && !host.isOnPhone(song.id)) {
-                    result = saveStart(song, minOf(seconds, amountNow().seconds), askModules)
+                    result = saveStart(song, if (settings.train) seconds else minOf(seconds, amountNow().seconds), askModules)
                 }
             }
             if (song.id == next?.id) show(result)
