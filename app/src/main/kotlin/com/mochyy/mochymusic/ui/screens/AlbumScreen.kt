@@ -143,8 +143,7 @@ fun AlbumScreen(
             filteredSongs
         } else {
             filteredSongs.filter { song ->
-                song.song.title.contains(typed, ignoreCase = true) ||
-                    song.artists.any { it.name.contains(typed, ignoreCase = true) }
+                song.matchesMetadata(typed)
             }
         }
     }

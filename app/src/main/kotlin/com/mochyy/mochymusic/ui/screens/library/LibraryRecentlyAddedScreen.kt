@@ -93,7 +93,7 @@ private fun addedRows(songs: List<Song>, query: String, resources: Resources): L
     val visible = if (q.isEmpty()) {
         songs
     } else {
-        songs.filter { song -> song.song.title.contains(q, true) || song.artists.any { it.name.contains(q, true) } }
+        songs.filter { song -> song.matchesMetadata(q) }
     }
     val today = LocalDate.now()
     val now = System.currentTimeMillis()
@@ -160,6 +160,7 @@ fun LibraryRecentlyAddedScreen(
     }
 
     GeneratedPlaylistPage(
+        songFilters = true,
         title = title,
         coverUrl = songs.firstOrNull { !it.song.thumbnailUrl.isNullOrEmpty() }?.song?.thumbnailUrl,
         stats = stringResource(

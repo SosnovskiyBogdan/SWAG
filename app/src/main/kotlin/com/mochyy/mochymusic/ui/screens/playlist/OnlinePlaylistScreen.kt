@@ -161,11 +161,11 @@ fun OnlinePlaylistScreen(
 
     val downloadState = rememberSongsDownloadState(remember(songs) { songs.map { it.id } })
 
-    val filteredSongs = remember(songs, query) {
-        if (query.text.isEmpty()) songs.mapIndexed { i, s -> i to s }
-        else songs.mapIndexed { i, s -> i to s }.filter {
-            it.second.title.contains(query.text, true) ||
-                    it.second.artists.fastAny { a -> a.name.contains(query.text, true) }
+    val filteredSongs = remember(songs, query.text) {
+        val filter = com.mochyy.mochymusic.db.entities.SongQuery(query.text)
+        songs.mapIndexedNotNull { i, track ->
+            if (query.text.isBlank() || filter.matches(track.title, track.artists.map { it.name },
+                    track.album?.name, null, null, track.duration, track.explicit, track.isVideoSong)) i to track else null
         }
     }
 
@@ -238,6 +238,7 @@ fun OnlinePlaylistScreen(
         topBarOverride = if (isSearching) {
             {
                 PlaylistSearchBar(
+                    online = true,
                     query = query,
                     onQueryChange = { query = it },
                     placeholder = stringResource(R.string.search_in_playlist),

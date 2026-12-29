@@ -63,7 +63,7 @@ fun LibraryGenreScreen(navController: NavController) {
     val totalSeconds = remember(songs) { songs.sumOf { it.song.duration.coerceAtLeast(0) } }
     val shown = remember(songs, query.text) {
         val q = query.text.trim()
-        if (q.isEmpty()) songs else songs.filter { song -> song.song.title.contains(q, true) || song.artists.any { it.name.contains(q, true) } }
+        if (q.isEmpty()) songs else songs.filter { song -> song.matchesMetadata(q) }
     }
     val isThisQueue = currentQueue == title
 
@@ -80,6 +80,7 @@ fun LibraryGenreScreen(navController: NavController) {
     }
 
     GeneratedPlaylistPage(
+        songFilters = true,
         title = title,
         coverUrl = songs.firstOrNull { !it.song.thumbnailUrl.isNullOrEmpty() }?.song?.thumbnailUrl,
         stats = stringResource(

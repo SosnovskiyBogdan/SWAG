@@ -91,8 +91,7 @@ fun HistoryScreen(
         } else {
             eventsMap.mapValues { (_, events) ->
                 events.filter { event ->
-                    event.song.song.title.contains(q, ignoreCase = true) ||
-                        event.song.artists.any { it.name.contains(q, ignoreCase = true) }
+                    event.song.matchesMetadata(q)
                 }
             }.filterValues { it.isNotEmpty() }.toList()
         }
@@ -113,6 +112,7 @@ fun HistoryScreen(
     }
 
     GeneratedPlaylistPage(
+        songFilters = true,
         title = title,
         coverUrl = allSongs.firstOrNull { !it.song.thumbnailUrl.isNullOrEmpty() }?.song?.thumbnailUrl,
         stats = generatedStats(allSongs.size, totalSeconds),

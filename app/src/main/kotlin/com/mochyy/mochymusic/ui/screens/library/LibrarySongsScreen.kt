@@ -101,8 +101,8 @@ private fun songLayout(songs: List<Song>, query: String, sort: PlaylistSongSortT
     }
     var totalSeconds = 0
     var coverUrl: String? = null
-    for (i in 0 until songs.size) {
-        val entity = songs[i].song
+    for (i in visible.indices) {
+        val entity = visible[i].song
         if (entity.duration > 0) totalSeconds += entity.duration
         if (coverUrl == null && !entity.thumbnailUrl.isNullOrEmpty()) coverUrl = entity.thumbnailUrl
     }
@@ -157,7 +157,7 @@ fun LibrarySongsScreen(
     val isPlaying = playerConnection.isEffectivelyPlaying.collectAsState()
     val currentQueue by playerConnection.queueTitle.collectAsState()
 
-    var query by remember { mutableStateOf(TextFieldValue()) }
+    var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     val listState = rememberLazyListState()
     val glide = rememberIndexGlide(listState, landing = indexLandingUnderBar())
     // stage track rows and index rail by one frame so opening all songs paints the header immediately
@@ -172,7 +172,7 @@ fun LibrarySongsScreen(
     var sort by rememberSaveable { mutableStateOf(PlaylistSongSortType.NAME) }
     var descending by rememberSaveable { mutableStateOf(false) }
     val initialLayout = remember(songs, query.text, sort, descending) { LibrarySongsLayoutCache.get(songs, query.text, sort, descending) }
-    val layout by produceState<SongLayout?>(initialLayout, songs, query.text, sort, descending) {
+    val layout = androidx.compose.runtime.key(query.text) { produceState<SongLayout?>(initialLayout, songs, query.text, sort, descending) {
         val hit = LibrarySongsLayoutCache.get(songs, query.text, sort, descending)
         if (hit != null) {
             value = hit
@@ -185,7 +185,7 @@ fun LibrarySongsScreen(
             LibrarySongsLayoutCache.put(input, text, order, reversed, built)
             value = built
         }
-    }
+    }.value }
     val totalSeconds = layout?.totalSeconds ?: remember(songs) { songs.sumOf { it.song.duration.coerceAtLeast(0) } }
     val coverUrl = layout?.coverUrl ?: remember(songs) { songs.firstOrNull { !it.song.thumbnailUrl.isNullOrEmpty() }?.song?.thumbnailUrl }
     val isThisQueue = currentQueue == title
@@ -203,11 +203,12 @@ fun LibrarySongsScreen(
     }
 
     GeneratedPlaylistPage(
+        songFilters = true,
         title = title,
         coverUrl = coverUrl,
         stats = stringResource(
             R.string.lib_stats_in_library_time,
-            pluralStringResource(R.plurals.n_song, songs.size, songs.size),
+            (layout?.ordered?.size ?: songs.size).let { pluralStringResource(R.plurals.n_song, it, it) },
             listeningTime(totalSeconds),
         ),
         lazyListState = listState,
@@ -215,9 +216,9 @@ fun LibrarySongsScreen(
             .union(WindowInsets.ime).asPaddingValues(),
         isPlaying = isThisQueue && isPlaying.value,
         onPlayClick = {
-            if (isThisQueue) playerConnection.togglePlayPause() else play(layout?.ordered ?: songs, null, shuffle = false)
+            if (isThisQueue && query.text.isBlank()) playerConnection.togglePlayPause() else play(layout?.ordered ?: if (query.text.isBlank()) songs else emptyList(), null, shuffle = false)
         },
-        onShuffleClick = { play(layout?.ordered ?: songs, null, shuffle = true) },
+        onShuffleClick = { play(layout?.ordered ?: if (query.text.isBlank()) songs else emptyList(), null, shuffle = true) },
         query = query,
         onQueryChange = { query = it },
         searchPlaceholder = stringResource(R.string.lib_songs_search),

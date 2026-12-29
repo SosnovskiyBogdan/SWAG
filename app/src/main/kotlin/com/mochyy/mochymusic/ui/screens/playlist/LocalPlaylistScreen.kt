@@ -271,18 +271,9 @@ fun LocalPlaylistScreen(
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
 
     val queryText = query.text.trim()
-    val terms = remember(queryText) { com.mochyy.mochymusic.viewmodels.playlistTerms(queryText) }
-    val filteredSongs = if (terms.isEmpty()) songs else androidx.compose.runtime.key(songs, terms) {
-        produceState(initialValue = songs.take(0), songs, terms) {
-            value = withContext(Dispatchers.Default) {
-                songs.filter { row ->
-                    val song = row.song
-                    val text = listOfNotNull(song.title, song.artists.joinToString(" ") { it.name },
-                        song.song.albumName, song.album?.title, song.song.genre, song.song.year ?: song.album?.year)
-                        .joinToString(" ").lowercase().replace('ё', 'е')
-                    terms.all { it in text }
-                }
-            }
+    val filteredSongs = if (queryText.isEmpty()) songs else androidx.compose.runtime.key(songs, queryText) {
+        produceState(initialValue = songs.take(0), songs, queryText) {
+            value = withContext(Dispatchers.Default) { songs.filter { it.song.matchesMetadata(queryText) } }
         }.value
     }
 

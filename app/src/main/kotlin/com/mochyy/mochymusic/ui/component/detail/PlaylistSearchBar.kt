@@ -63,6 +63,7 @@ fun PlaylistSearchBar(
     onClose: () -> Unit,
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
+    online: Boolean = false,
     jumpToCurrent: (() -> Unit)? = null,
 ) {
     val focusManager = LocalFocusManager.current
@@ -73,7 +74,7 @@ fun PlaylistSearchBar(
         modifier = modifier
             .fillMaxWidth()
             .stableStatusBarsPadding()
-            .padding(start = 28.dp, end = 22.dp, top = 6.dp, bottom = 12.dp),
+            .padding(start = 10.dp, end = 8.dp, top = 6.dp, bottom = 12.dp),
     ) {
         Box(
             contentAlignment = Alignment.CenterStart,
@@ -82,7 +83,7 @@ fun PlaylistSearchBar(
                 .height(BarHeight)
                 .clip(RoundedCornerShape(50))
                 .background(BarFill)
-                .padding(horizontal = 18.dp),
+                .padding(horizontal = 10.dp),
         ) {
             if (query.text.isEmpty()) {
                 Text(
@@ -105,6 +106,7 @@ fun PlaylistSearchBar(
                     .focusRequester(focusRequester),
             )
         }
+        SongFilters(query, onQueryChange, online)
         if (jumpToCurrent != null) {
             androidx.compose.material3.TextButton(onClick = {
                 focusManager.clearFocus()

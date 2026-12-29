@@ -75,6 +75,7 @@ fun GeneratedPlaylistPage(
     query: TextFieldValue,
     onQueryChange: (TextFieldValue) -> Unit,
     searchPlaceholder: String,
+    songFilters: Boolean = false,
     onBackClick: () -> Unit,
     onBackLongClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -124,6 +125,7 @@ fun GeneratedPlaylistPage(
                         query = query,
                         onQueryChange = onQueryChange,
                         placeholder = searchPlaceholder,
+                        songFilters = songFilters,
                         focusRequester = searchFocus,
                     )
                 },
@@ -140,6 +142,7 @@ fun GeneratedSearchCapsule(
     onQueryChange: (TextFieldValue) -> Unit,
     placeholder: String,
     modifier: Modifier = Modifier,
+    songFilters: Boolean = false,
     focusRequester: FocusRequester = remember { FocusRequester() },
 ) {
     val focusManager = LocalFocusManager.current
@@ -178,6 +181,7 @@ fun GeneratedSearchCapsule(
                     .onFocusChanged { focused = it.isFocused },
             )
         }
+        if (songFilters) com.mochyy.mochymusic.ui.component.detail.SongFilters(query, onQueryChange)
         if (query.text.isNotEmpty()) {
             Spacer(Modifier.width(8.dp))
             Box(
