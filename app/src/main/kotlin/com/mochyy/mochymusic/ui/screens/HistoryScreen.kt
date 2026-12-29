@@ -1,6 +1,13 @@
 package com.mochyy.mochymusic.ui.screens
 
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import com.mochyy.mochymusic.viewmodels.HistoryRange
+import com.mochyy.mochymusic.db.entities.Event
+import com.mochyy.mochymusic.db.entities.EventWithSong
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -29,7 +36,6 @@ import androidx.navigation.NavController
 import com.mochyy.mochymusic.LocalPlayerAwareWindowInsets
 import com.mochyy.mochymusic.LocalPlayerConnection
 import com.mochyy.mochymusic.R
-import com.mochyy.mochymusic.db.entities.Song
 import com.mochyy.mochymusic.extensions.toMediaItem
 import com.mochyy.mochymusic.playback.queues.ListQueue
 import com.mochyy.mochymusic.ui.component.LocalMenuState
@@ -66,7 +72,7 @@ fun HistoryScreen(
     navController: NavController,
     historyViewModel: HistoryViewModel = hiltViewModel()
 ) {
-    val loadedEvents by historyViewModel.events.collectAsState()
+    val loadedEvents by historyViewModel.historyRows.collectAsState()
     val eventsMap = loadedEvents.orEmpty()
     val playerConnection = LocalPlayerConnection.current ?: return
     val menuState = LocalMenuState.current
@@ -74,38 +80,62 @@ fun HistoryScreen(
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val queueTitle by playerConnection.queueTitle.collectAsState()
+    val queueIndex by playerConnection.currentMediaItemIndex.collectAsState()
 
 
     val title = stringResource(R.string.history)
-    var query by remember { mutableStateOf(TextFieldValue()) }
+    var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     val lazyListState = rememberLazyListState()
     val revealSeen = rememberRevealSeenState()
 
-    // the whole history in the order it's shown, which is what a tap plays from
-    val allSongs = remember(eventsMap) { eventsMap.values.flatten().map { it.song } }
-    val totalSeconds = remember(allSongs) { allSongs.sumOf { it.song.duration } }
-    val groups = remember(eventsMap, query.text) {
+    var range by rememberSaveable(stateSaver = androidx.compose.runtime.saveable.listSaver<HistoryRange, String>(
+        save = { listOf(it.first?.toString().orEmpty(), it.last?.toString().orEmpty()) },
+        restore = { HistoryRange(it[0].takeIf(String::isNotEmpty)?.let(LocalDate::parse), it[1].takeIf(String::isNotEmpty)?.let(LocalDate::parse)) },
+    )) { mutableStateOf(HistoryRange(null, null)) }
+    var repeats by rememberSaveable { mutableStateOf(false) }
+    var oldest by rememberSaveable { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<List<Event>?>(null) }
+    val notice by historyViewModel.notice.collectAsState()
+    val matching = remember(eventsMap, range, query.text) {
         val q = query.text.trim()
-        if (q.isEmpty()) {
-            eventsMap.toList()
-        } else {
-            eventsMap.mapValues { (_, events) ->
-                events.filter { event ->
-                    event.song.matchesMetadata(q)
-                }
-            }.filterValues { it.isNotEmpty() }.toList()
-        }
+        eventsMap.filterKeys { it in range }.mapValues { (_, rows) ->
+            if (q.isEmpty()) rows else rows.filter { it.song.matchesMetadata(q) }
+        }.filterValues { it.isNotEmpty() }
     }
-    val isThisQueue = queueTitle == title
+    val raw = remember(matching) { matching.values.flatten() }
+    val groups = remember(matching, repeats, oldest) {
+        matching.map { (day, rows) ->
+            val selected = if (repeats) rows else rows.distinctBy { it.song.id }
+            day to if (oldest) selected.reversed() else selected
+        }.let { if (oldest) it.reversed() else it }
+    }
+    val visible = remember(groups) { groups.flatMap { it.second } }
+    val allSongs = remember(visible) { visible.map { it.song } }
+    val totalSeconds = remember(allSongs) { allSongs.sumOf { it.song.duration.coerceAtLeast(0) } }
+    val restricted = query.text.isNotBlank() || range.first != null || range.last != null || repeats || oldest
+    val isThisQueue = queueTitle == title && !restricted
+    val currentEvent = visible.getOrNull(queueIndex)?.takeIf { queueTitle == title && it.song.id == mediaMetadata?.id }?.event?.id
+    val clock = remember { DateTimeFormatter.ofPattern("HH:mm") }
+    androidx.compose.runtime.LaunchedEffect(range, repeats, oldest, query.text) { lazyListState.scrollToItem(0) }
 
-    fun playFrom(song: Song?, shuffled: Boolean = false) {
+    pending?.let { snapshot ->
+        AlertDialog(
+            onDismissRequest = { pending = null },
+            title = { Text("Удалить записи из истории?") },
+            text = { Text("Записей — ${snapshot.size}, включая повторы. Период с ${snapshot.last().timestamp.toLocalDate()} по ${snapshot.first().timestamp.toLocalDate()}. Удаление только на этом устройстве. Лайки и плейлисты сохранятся. Можно отменить последнее удаление до выхода с экрана.") },
+            confirmButton = { TextButton(onClick = { pending = null; historyViewModel.editHistory(snapshot) }) { Text("Удалить") } },
+            dismissButton = { TextButton(onClick = { pending = null }) { Text("Отмена") } },
+        )
+    }
+
+    fun playFrom(row: EventWithSong?, shuffled: Boolean = false) {
         if (allSongs.isEmpty()) return
         val items = if (shuffled) allSongs.shuffled() else allSongs
         playerConnection.playQueue(
             ListQueue(
                 title = title,
                 items = items.map { it.toMediaItem() },
-                startIndex = song?.let { items.indexOf(it).coerceAtLeast(0) } ?: 0,
+                startIndex = row?.let { selected -> visible.indexOfFirst { it.event.id == selected.event.id }.coerceAtLeast(0) } ?: 0,
                 position = 0L,
             )
         )
@@ -113,6 +143,13 @@ fun HistoryScreen(
 
     GeneratedPlaylistPage(
         songFilters = true,
+        sortControl = {
+            HistoryTools(range, repeats, oldest, raw,
+                change = { r, show, asc -> range = r; repeats = show; oldest = asc },
+                clear = { pending = raw.map { it.event } },
+                reset = { query = TextFieldValue(); range = HistoryRange(null, null); repeats = false; oldest = false },
+            )
+        },
         title = title,
         coverUrl = allSongs.firstOrNull { !it.song.thumbnailUrl.isNullOrEmpty() }?.song?.thumbnailUrl,
         stats = generatedStats(allSongs.size, totalSeconds),
@@ -128,13 +165,33 @@ fun HistoryScreen(
         onBackClick = { navController.navigateUp() },
         onBackLongClick = { navController.backToMain() },
     ) {
+        if (range.first != null || range.last != null) {
+            item(key = "history_range") {
+                TextButton(onClick = { range = HistoryRange(null, null) }) {
+                    Text("${range.first ?: "Начало"} — ${range.last ?: "сейчас"} · Сбросить период")
+                }
+            }
+        }
+        if (notice.isNotBlank()) {
+            item(key = "history_notice") {
+                androidx.compose.foundation.layout.Column {
+                    Text(notice)
+                    if (historyViewModel.undoAvailable) {
+                        TextButton(onClick = { historyViewModel.editHistory() }) { Text("Вернуть записи") }
+                    }
+                }
+            }
+        }
+        if (groups.isEmpty() && loadedEvents != null && query.text.isBlank()) {
+            item(key = "history_empty") { Text(if (restricted) "За этот период записей нет" else "История пока пуста") }
+        }
         if (groups.isEmpty() && query.text.isNotBlank()) {
             item(key = "no_results") { GeneratedNoResults(query.text) }
         }
 
         groups.forEach { (day, events) ->
             item(key = "header_$day", contentType = "group_header") {
-                GeneratedGroupHeader(historyDayHeading(day), modifier = Modifier.animateItem())
+                GeneratedGroupHeader(historyDayHeading(day) + " · " + events.size, modifier = Modifier.animateItem())
             }
 
             items(items = events, key = { it.event.id }, contentType = { "track" }) { eventWithSong ->
@@ -144,17 +201,17 @@ fun HistoryScreen(
                     library = { librarySwipeAction(song.song) },
                     queue = { queueSwipeAction { song.toMediaItem() } },
                 ) {
-                    val active = song.id == mediaMetadata?.id
+                    val active = if (currentEvent != null) eventWithSong.event.id == currentEvent else song.id == mediaMetadata?.id
                     PlaylistTrackRow(
                         thumbnailUrl = song.song.thumbnailUrl,
                         songId = song.id,
                         title = song.song.title,
-                        subtitle = "${song.artists.joinToString { it.name }} • ${makeTimeString(song.song.duration * 1000L)}",
+                        subtitle = "${eventWithSong.event.timestamp.format(clock)} • ${song.artists.joinToString { it.name }} • ${if (song.song.duration > 0) makeTimeString(song.song.duration * 1000L) else "—"}",
                         isActive = active,
                         isPlaying = active && isPlaying,
                         modifier = Modifier.revealOnAppear(key = "event_${eventWithSong.event.id}", seenState = revealSeen),
                         onClick = {
-                            if (song.id == mediaMetadata?.id) playerConnection.togglePlayPause() else playFrom(song)
+                            if (eventWithSong.event.id == currentEvent) playerConnection.togglePlayPause() else playFrom(eventWithSong)
                         },
                         onLongClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -172,7 +229,7 @@ fun HistoryScreen(
             }
         }
 
-        if (query.text.isBlank() && allSongs.isNotEmpty()) {
+        if (allSongs.isNotEmpty()) {
             item(key = "end_of_line") {
                 PlaylistEndOfLine(songCount = allSongs.size, totalSeconds = totalSeconds)
             }

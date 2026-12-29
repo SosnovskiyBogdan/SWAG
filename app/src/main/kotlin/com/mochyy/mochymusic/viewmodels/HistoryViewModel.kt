@@ -3,6 +3,7 @@
 package com.mochyy.mochymusic.viewmodels
 
 import android.content.Context
+import com.mochyy.mochymusic.db.entities.Event
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mochyy.mochymusic.backend.CatalogBackend
@@ -51,7 +52,7 @@ constructor(
         }
     }
 
-    val events =
+    val historyRows =
         context.dataStore.data
             .map { it[HideVideoSongsKey] ?: false }
             .distinctUntilChanged()
@@ -65,12 +66,45 @@ constructor(
                             // one group per day, newest first, each headed by its own date
                             .groupBy { it.event.timestamp.toLocalDate() }
                             .toSortedMap(compareByDescending { it })
-                            .mapValues { entry ->
-                                entry.value.distinctBy { it.song.id }
-                            }
+                            .mapValues { entry -> entry.value.sortedByDescending { it.event.timestamp } }
                     }
             // null until the first read, so a page can tell loading from never played
             }.flowOn(Dispatchers.Default).stateIn<Map<LocalDate, List<com.mochyy.mochymusic.db.entities.EventWithSong>>?>(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val events = historyRows.map { days ->
+        days?.mapValues { entry -> entry.value.distinctBy { it.song.id } }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val notice = MutableStateFlow("")
+    private var removed = emptyList<Event>()
+    private var writing = false
+    val undoAvailable get() = removed.isNotEmpty() && !writing
+
+    fun editHistory(snapshot: List<Event>? = null) {
+        if (writing) return
+        val records = snapshot ?: removed
+        if (records.isEmpty()) return
+        writing = true
+        notice.value = "Сохранение…"
+        viewModelScope.launch {
+            try {
+                database.withTransaction {
+                    if (snapshot == null) restoreHistoryRecords(records)
+                    else records.forEach {
+                        check(removeHistoryRecord(it.id, it.songId, it.timestamp, it.playTime) == 1)
+                    }
+                }
+                removed = if (snapshot == null) emptyList() else records
+                notice.value = if (snapshot == null) "Восстановлено — ${records.size}" else "Удалено — ${records.size}"
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice.value = "Не удалось изменить историю. Обновите список и повторите."
+            } finally {
+                writing = false
+            }
+        }
+    }
 
     // only fetch remote YouTube history on demand; HistoryScreen reads local synced events directly
     fun fetchRemoteHistory() {

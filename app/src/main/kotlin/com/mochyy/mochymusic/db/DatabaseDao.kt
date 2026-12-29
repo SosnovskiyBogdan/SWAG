@@ -2305,6 +2305,12 @@ interface DatabaseDao {
     @Delete
     fun delete(event: Event)
 
+    @Query("DELETE FROM event WHERE id = :id AND songId = :song AND timestamp = :stamp AND playTime = :played")
+    fun removeHistoryRecord(id: Long, song: String, stamp: java.time.LocalDateTime, played: Long): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    fun restoreHistoryRecords(records: List<Event>)
+
     @Transaction
     @Query("SELECT * FROM playlist_song_map WHERE songId = :songId")
     fun playlistSongMaps(songId: String): List<PlaylistSongMap>

@@ -84,6 +84,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.media3.common.Player
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
@@ -1430,6 +1432,7 @@ fun MorphingCover(
             ) {
                 val miniHaptics = LocalMochyHaptics.current
                 MiniPlayerButton(
+                    label = when { playbackState == Player.STATE_ENDED -> "Повторить"; isPlaying -> "Пауза"; else -> "Воспроизвести" },
                     progressProvider = progressProvider,
                     onClick = {
                         miniHaptics.play(if (isPlaying && playbackState != Player.STATE_ENDED) HapticCue.PAUSE else HapticCue.PLAY)
@@ -1471,6 +1474,7 @@ fun MorphingCover(
                 val skipHaptics = LocalMochyHaptics.current
                 val skipCycle = remember { SkipCycleState() }
                 MiniPlayerButton(
+                    label = "Следующий трек",
                     progressProvider = progressProvider,
                     onClick = {
                         skipHaptics.play(HapticCue.SKIP)
@@ -1514,6 +1518,7 @@ private fun MiniPreviousButton(progressProvider: () -> Float, endpointsPx: Morph
             }
     ) {
         MiniPlayerButton(
+                    label = "Предыдущий трек",
             progressProvider = progressProvider,
             onClick = {
                 haptics.play(HapticCue.SKIP)
@@ -1545,6 +1550,7 @@ private val MiniIconSwap = (fadeIn(tween(160)) + scaleIn(tween(220, easing = Fas
 // one of the mini player's buttons: a round highlight comes up under the finger and the button squishes with it
 @Composable
 private fun MiniPlayerButton(
+    label: String,
     progressProvider: () -> Float,
     onClick: () -> Unit,
     icon: @Composable () -> Unit,
@@ -1556,7 +1562,9 @@ private fun MiniPlayerButton(
         modifier = Modifier
             .fillMaxSize()
             .pressBounce(interactionSource)
+            .semantics { if (tappable) contentDescription = label }
             .clickable(
+                role = androidx.compose.ui.semantics.Role.Button,
                 interactionSource = interactionSource,
                 indication = MiniButtonHighlight,
                 enabled = tappable,
