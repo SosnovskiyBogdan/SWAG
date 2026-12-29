@@ -23,6 +23,7 @@ class YouTubeQueue(
     private val preferred: Set<String> = emptySet(),
     private val novelty: Int? = null,
     private val familiar: Set<String> = emptySet(),
+    private val cleanFlow: Boolean = false,
 ) : Queue {
     internal val session = if (flowRecent != null && preloadItem != null) FlowSession(preloadItem.id, familiar, novelty ?: 40) else null
     private val flow = isSongRadioEndpoint(endpoint)
@@ -37,7 +38,8 @@ class YouTubeQueue(
         else order.arrange(items.filter { item ->
             val m = item.metadata
             val key = recordingKey(m?.title.orEmpty(), m?.artists?.firstOrNull()?.name.orEmpty(), item.mediaId)
-            !FlowTaste.blocked(m?.artists.orEmpty().map { it.name }) && versions.add(key).also { if (versions.size > 400) versions.remove(versions.first()) }
+            flowAllowed(m?.explicit == true, cleanFlow, FlowTaste.mutedUntil(item.mediaId), System.currentTimeMillis()) &&
+                !FlowTaste.blocked(m?.artists.orEmpty().map { it.name }) && versions.add(key).also { if (versions.size > 400) versions.remove(versions.first()) }
         }, { it.mediaId }, { it.metadata?.artists?.firstOrNull()?.name.orEmpty() })
 
     private var continuation: String? = null
@@ -275,8 +277,8 @@ class YouTubeQueue(
         fun radio(videoId: String): YouTubeQueue =
             YouTubeQueue(radioWatchEndpoint(videoId))
 
-        fun flow(song: MediaMetadata, recent: Set<String>, preferred: Set<String> = emptySet(), novelty: Int? = null, familiar: Set<String> = emptySet()): YouTubeQueue =
-            YouTubeQueue(radioWatchEndpoint(song.id), song, recent, preferred, novelty, familiar)
+        fun flow(song: MediaMetadata, recent: Set<String>, preferred: Set<String> = emptySet(), novelty: Int? = null, familiar: Set<String> = emptySet(), clean: Boolean = false): YouTubeQueue =
+            YouTubeQueue(radioWatchEndpoint(song.id), song, recent, preferred, novelty, familiar, clean)
 
         fun radio(song: MediaMetadata): YouTubeQueue {
             return YouTubeQueue(

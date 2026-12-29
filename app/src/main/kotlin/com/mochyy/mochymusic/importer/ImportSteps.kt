@@ -119,10 +119,11 @@ internal class ImportSteps(
         matchAll(matcher, tracks, null, context.getString(R.string.import_progress_liked_songs_fallback)) { batch ->
             val dates = sourceDates(batch, previous)
             previous = dates[batch.last().item.id]
+            var addedCount = 0
             database.withTransaction {
                 batch.forEach { insert(it.item.toMediaMetadata()) }
                 val ids = batch.map { it.item.id }
-                fileIntoLibrary(ids, dates)
+                addedCount = fileIntoLibrary(ids, dates)
                 getSongsByIds(ids).forEach { row ->
                     val song = row.song
                     if (!song.liked) {
@@ -132,6 +133,7 @@ internal class ImportSteps(
                     }
                 }
             }
+            progress.update { it.copy(libraryAdded = it.libraryAdded + addedCount) }
             progress.update { it.copy(likedAdded = newlyLiked.size) }
         }
         if (newlyLiked.isEmpty()) return
@@ -163,13 +165,15 @@ internal class ImportSteps(
     /** an account's whole song library: into the library's songs, and nowhere else */
     private suspend fun importLibrarySongs(matcher: TrackMatcher, tracks: List<ImportedTrack>) {
         var previous: LocalDateTime? = null
-        matchAll(matcher, tracks, null, context.getString(R.string.msg_library_songs)) { batch ->
+        matchAll(matcher, tracks, null, context.getString(R.string.msg_library_songs), libraryOnly = true) { batch ->
             val dates = sourceDates(batch, previous)
             previous = dates[batch.last().item.id]
+            var addedCount = 0
             database.withTransaction {
                 batch.forEach { insert(it.item.toMediaMetadata()) }
-                fileIntoLibrary(batch.map { it.item.id }, dates)
+                addedCount = fileIntoLibrary(batch.map { it.item.id }, dates)
             }
+            progress.update { it.copy(libraryAdded = it.libraryAdded + addedCount) }
         }
     }
 
@@ -220,6 +224,7 @@ internal class ImportSteps(
         )
         var position = 0
         suspend fun append(batch: List<Matched>) {
+            var addedCount = 0
             database.withTransaction {
                 if (position == 0) {
                     insert(playlist)
@@ -234,12 +239,13 @@ internal class ImportSteps(
                     insert(item.toMediaMetadata())
                     insert(PlaylistSongMap(songId = item.id, playlistId = playlist.id, position = position++))
                 }
-                fileIntoLibrary(batch.map { it.item.id }, metadata = batch.associate { it.item.id to it.item })
+                addedCount = fileIntoLibrary(batch.map { it.item.id }, metadata = batch.associate { it.item.id to it.item })
             }
+            progress.update { it.copy(libraryAdded = it.libraryAdded + addedCount) }
             if (position == batch.size) progress.update { it.copy(playlistsCreated = it.playlistsCreated + 1) }
         }
         if (tracks.isEmpty()) append(emptyList())
-        else matchAll(matcher, tracks, name, name, ::append)
+        else matchAll(matcher, tracks, name, name, save = ::append)
         if (position == 0 && tracks.isNotEmpty()) return
         record.remember(source, playlist.id, confirmedTracks(tracks), origin)
         if (mirror) mirrorPlaylist(playlist.id, name)
@@ -263,7 +269,7 @@ internal class ImportSteps(
             val present = database.songMapsFlow(playlistId).first().mapTo(hashSetOf()) { it.songId }
             val memory = ImportMatches.get(context)
             tracks.filter { track ->
-                val id = memory.pinned(track)?.songId ?: memory.cachedYandex(track)?.id
+                val id = memory.pinned(track, source)?.songId ?: memory.cachedYandex(track)?.id
                 id == null || id !in present
             }
         } else record.newTracks(playlistId, tracks)
@@ -273,12 +279,12 @@ internal class ImportSteps(
     fun confirmedTracks(tracks: List<ImportedTrack>): List<ImportedTrack> {
         if (source != ImportSource.YANDEX_MUSIC) return tracks
         val memory = ImportMatches.get(context)
-        return tracks.filter { memory.pinned(it) != null || memory.cachedYandex(it) != null }
+        return tracks.filter { memory.pinned(it, source) != null || memory.cachedYandex(it) != null }
     }
 
     private fun countAsDone(tracks: Int) {
         if (tracks <= 0) return
-        progress.update { it.copy(processedTracks = it.processedTracks + tracks, matchedTracks = it.matchedTracks + tracks) }
+        progress.update { it.copy(processedTracks = it.processedTracks + tracks, matchedTracks = it.matchedTracks + tracks, alreadyLinked = it.alreadyLinked + tracks) }
     }
 
     /** finds tracks on youtube music and adds them to the end of playlist, skipping any it has. returns the ids added */
@@ -294,8 +300,11 @@ internal class ImportSteps(
         val added = mutableListOf<String>()
         matchAll(matcher, tracks, playlist.name, playlist.name) { batch ->
             val ids = batch.map { it.item.id }
+            var linked = 0
+            var addedCount = 0
             database.withTransaction {
                 val already = playlistDuplicates(playlist.id, ids).toSet()
+                linked = already.size
                 batch.forEach { (_, item) ->
                     insert(item.toMediaMetadata())
                     if (item.id !in already) {
@@ -303,8 +312,10 @@ internal class ImportSteps(
                         added += item.id
                     }
                 }
-                if (intoLibrary) fileIntoLibrary(ids, metadata = batch.associate { it.item.id to it.item })
+                if (intoLibrary) addedCount = fileIntoLibrary(ids, metadata = batch.associate { it.item.id to it.item })
             }
+            progress.update { it.copy(libraryAdded = it.libraryAdded + addedCount) }
+            progress.update { it.copy(alreadyLinked = it.alreadyLinked + linked) }
         }
 
         // already linked to youtube: keep both sides in step and record setVideoIds for later deletes/reorders
@@ -334,8 +345,9 @@ internal class ImportSteps(
     }
 
     /** files imported songs into the library (it only lists inLibrary songs) and tags them with source for the imported from cards and the youtube sync, local only, see mirrorToYouTube for youtube */
-    suspend fun fileIntoLibrary(songIds: List<String>, addedAt: Map<String, LocalDateTime> = emptyMap(), metadata: Map<String, SongItem> = emptyMap()) {
-        if (songIds.isEmpty()) return
+    suspend fun fileIntoLibrary(songIds: List<String>, addedAt: Map<String, LocalDateTime> = emptyMap(), metadata: Map<String, SongItem> = emptyMap()): Int {
+        if (songIds.isEmpty()) return 0
+        var inserted = 0
         val now = LocalDateTime.now()
         val from = source.key
         val session = sessionId
@@ -345,6 +357,7 @@ internal class ImportSteps(
                 val song = row.song
                 val id = song.id
                 val adding = song.inLibrary == null
+                if (adding) inserted++
                 // imported on purpose, so its album shows in Albums even when a like put it in first
                 val missing = song.title.isBlank() || song.thumbnailUrl.isNullOrBlank()
                 val verified = if (missing) metadata[id] else null
@@ -359,6 +372,7 @@ internal class ImportSteps(
                 }
             }
         }
+        return inserted
     }
 
     private suspend fun mirrorPlaylist(playlistId: String, name: String) {
@@ -377,6 +391,7 @@ internal class ImportSteps(
         tracks: List<ImportedTrack>,
         playlistName: String?,
         label: String,
+        libraryOnly: Boolean = false,
         save: suspend (List<Matched>) -> Unit,
     ) = coroutineScope {
         val yandex = source == ImportSource.YANDEX_MUSIC
@@ -402,11 +417,13 @@ internal class ImportSteps(
                 progress.update { it.copy(currentLabel = prefix + "Пауза перед поиском") }
                 delay(4500L)
             }
-            part.chunked(120).forEach { batch ->
+            part.chunked(120).forEachIndexed { windowIndex, batch ->
                 val failedBefore = failures.get()
-                batch.map { track ->
+                batch.mapIndexed { rowIndex, track ->
+                    val position = index * partSize + windowIndex * 120 + rowIndex + 1
                     async(kotlinx.coroutines.Dispatchers.IO) {
                         semaphore.withPermit {
+                            var reason = "Нет точного совпадения"
                             val item = try {
                                 if (yandex) {
                                     circuit.lock()
@@ -423,6 +440,7 @@ internal class ImportSteps(
                                     if (it == null) rejected.incrementAndGet()
                                 }
                             } catch (e: CatalogSearchUnavailable) {
+                                reason = "Каталог недоступен"
                                 failures.incrementAndGet()
                                 if (yandex && streak.incrementAndGet() >= 10) {
                                     resumeAt.set(android.os.SystemClock.elapsedRealtime() + 20000L)
@@ -432,6 +450,7 @@ internal class ImportSteps(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: Exception) {
+                                reason = "Ошибка поиска"
                                 errors.incrementAndGet()
                                 Timber.w("Import lookup failed (%s)", e.javaClass.simpleName)
                                 null
@@ -441,7 +460,7 @@ internal class ImportSteps(
                                     processedTracks = p.processedTracks + 1,
 
                                     currentLabel = "$prefix$label - ${track.title}",
-                                    unmatched = if (item == null) p.unmatched + UnmatchedTrack(track, playlistName) else p.unmatched,
+                                    unmatched = if (item == null) p.unmatched + UnmatchedTrack(track, playlistName, position, reason, libraryOnly) else p.unmatched,
                                 )
                             }
                             item?.let { Matched(track, it) }
@@ -453,7 +472,10 @@ internal class ImportSteps(
                     if (unique.isNotEmpty()) save(unique)
                     // Save the source mapping after each four committed batches, not just at the end of 350.
                     if (yandex && saved.size / 96 != (saved.size - unique.size) / 96) matcher.flush()
-                    progress.update { it.copy(matchedTracks = it.matchedTracks + rows.size) }
+                    progress.update { it.copy(
+                        matchedTracks = it.matchedTracks + rows.size,
+                        duplicateMatches = it.duplicateMatches + rows.size - unique.size,
+                    ) }
                     if (yandex && pending.size == 24 && rows.isEmpty() && failures.get() - failedBefore >= 20) {
                         matcher.flush()
                         progress.update { it.copy(unavailable = it.unavailable + failures.get(), rejected = it.rejected + rejected.get(),

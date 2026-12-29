@@ -55,10 +55,12 @@ class ImportMatches private constructor(private val file: File) {
     private fun all(): HashMap<String, TrackMatch> =
         loaded ?: load().also { loaded = it }
 
-    /** the song the user picked for this track, older imports saved picks by title and artist so that is checked too */
-    fun pinned(track: ImportedTrack): TrackMatch? = synchronized(lock) {
-        all()[track.matchKey()]?.takeIf { it.pinned }
-            ?: all()[track.trackKey()]?.takeIf { it.pinned }
+    /** A stable source ID must never fall back to another recording with the same title. */
+    fun pinned(track: ImportedTrack, source: ImportSource): TrackMatch? = synchronized(lock) {
+        all()[track.matchKey()]?.takeIf {
+            it.pinned && it.source == source.key && (track.sourceId != null ||
+                (it.album == track.album && it.durationMs == track.durationMs && it.title == track.title && it.artist == track.artist))
+        }
     }
 
     fun orderedIds(keys: List<String>): List<String> = synchronized(lock) {

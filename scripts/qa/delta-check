@@ -1,0 +1,43 @@
+#!/bin/bash
+set -euo pipefail
+base=$(realpath "$1")
+candidate=$(realpath "$2")
+cd "$(dirname "$0")/../.."
+work=$(mktemp -d)
+trap 'rm -r "$work"' EXIT
+jar=$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/wrapper/dists" -name 'kotlin-compiler-embeddable-*.jar' -print -quit)
+lib=${jar%/*}
+cp=$(printf '%s:' "$lib"/kotlin-stdlib-*.jar "$lib"/kotlinx-coroutines-core-jvm-*.jar)
+cat >"$work/RoundTrip.kt" <<'KT'
+package com.mochyy.mochymusic.core.updater
+import java.io.File
+import kotlinx.coroutines.runBlocking
+fun main(args: Array<String>) = runBlocking {
+    val base = File(args[0])
+    val delta = File(args[1])
+    val expected = File(args[2])
+    val out = File.createTempFile("swag-verify", ".apk")
+    try {
+        restoreSwagApk(base, delta, out, expected.length(), args[3])
+        check(java.nio.file.Files.mismatch(out.toPath(),expected.toPath()) == -1L)
+        println("Verified byte-for-byte")
+        check(runCatching { restoreSwagApk(expected,delta,out,expected.length(),args[3]) }.isFailure)
+        check(runCatching { restoreSwagApk(base,delta,out,expected.length(),"0".repeat(64)) }.isFailure)
+        println("Rejected wrong source and digest")
+        val corrupt = File(delta.parentFile,"corrupt.swagd")
+        delta.copyTo(corrupt)
+        java.io.RandomAccessFile(corrupt,"rw").use { f ->
+            val p = f.length()-1
+            f.seek(p)
+            val byte = f.read()
+            f.seek(p)
+            f.write(byte xor 1)
+        }
+        check(runCatching { restoreSwagApk(base,corrupt,out,expected.length(),args[3]) }.isFailure)
+        println("Rejected corrupt delta")
+    } finally { out.delete() }
+}
+KT
+python3 scripts/swag-delta.py "$base" "$candidate" "$work/update.swagd"
+java -Xmx330m -XX:ActiveProcessorCount=1 -cp "$lib/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -cp "$cp" app/src/main/kotlin/com/mochyy/mochymusic/core/updater/SwagDelta.kt "$work/RoundTrip.kt" -d "$work/check.jar"
+java -Djava.io.tmpdir="$work" -Xmx120m -cp "$cp$work/check.jar" com.mochyy.mochymusic.core.updater.RoundTripKt "$base" "$work/update.swagd" "$candidate" "$(sha256sum "$candidate"|cut -d' ' -f1)"

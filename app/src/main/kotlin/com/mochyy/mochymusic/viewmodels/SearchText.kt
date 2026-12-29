@@ -72,3 +72,33 @@ internal fun String.artistAlternatives(): List<String> {
     result += key.replace(Regex("""(.)\1+"""), "$1")
     return result.filter { it.isNotBlank() && it != key }.take(3)
 }
+
+/** Suggestions are opt-in. Do not look up handles, links or mixed-script artist names. */
+internal fun layoutSuggestion(input: String): String? {
+    val raw = input.trim()
+    if (raw.length !in 3..64 || raw.none(Char::isLetter) || raw.contains("://") ||
+        raw.startsWith("www.", ignoreCase = true) || '@' in raw) return null
+    val key = raw.lowercase()
+    if (key.any { it !in latinBoard && !it.isDigit() && it != ' ' }) return null
+    return key.correctBoard().takeIf { it != key }
+}
+
+
+internal class SearchCredit(val id: String, title: String, artist: String) {
+    val title = title.searchKey()
+    val artist = artist.searchKey()
+    val titleKey = title.foldMusic()
+    val artistKey = artist.foldMusic()
+}
+
+/** Stable order inside each rank. Only retain enough ids to fill the preview. */
+internal fun List<SearchCredit>.previewIds(query: String, limit: Int): List<String> {
+    val needle = MusicNeedle(query)
+    val grouped = Array(4) { mutableListOf<String>() }
+    for (row in this) {
+        val rank = minOf(needle.rank(row.title, row.titleKey), needle.rank(row.artist, row.artistKey))
+        if (rank < grouped.size && grouped[rank].size < limit) grouped[rank].add(row.id)
+        if (grouped[0].size == limit) break
+    }
+    return grouped.flatMap { it }.take(limit)
+}

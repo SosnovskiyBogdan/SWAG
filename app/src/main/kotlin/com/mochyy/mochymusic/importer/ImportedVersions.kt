@@ -44,8 +44,8 @@ object ImportedVersions {
 
     /** makes song match's track from now on: saved for later imports, and swapped in now */
     suspend fun choose(context: Context, database: MusicDatabase, match: TrackMatch, song: SongItem) {
-        withContext(Dispatchers.IO) { ImportMatches.get(context).pin(match, song) }
         replace(context, database, match.songId, song)
+        withContext(Dispatchers.IO) { ImportMatches.get(context).pin(match, song) }
     }
 
     /** refetch for an imported song: forgets a hand-picked version and searches again, returns the new song or null if nothing changed so the caller can say so */

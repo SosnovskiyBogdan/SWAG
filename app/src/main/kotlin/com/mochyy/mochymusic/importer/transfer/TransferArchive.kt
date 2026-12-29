@@ -72,6 +72,13 @@ internal object TransferArchive {
     // every shared preferences file of the app's own worth keeping, by its name in the zip and on this phone; logins, tv pairings, module storage and caches stay behind
     val PrefsToCarry = mapOf(
         "flow_taste" to "flow_taste",
+        "flow_taste_alt" to "flow_taste_alt",
+        "flow_rules_alt" to "flow_rules_alt",
+        "flow_artists_alt" to "flow_artists_alt",
+        "flow_period_alt" to "flow_period_alt",
+        "flow_snooze" to "flow_snooze",
+        "flow_snooze_alt" to "flow_snooze_alt",
+        "swag_profiles" to "swag_profiles",
         "flow_rules" to "flow_rules",
         "flow_artists" to "flow_artists",
         "flow_period" to "flow_period",
@@ -118,7 +125,7 @@ internal object TransferArchive {
     val SongFolders = setOf(StoredKind.Downloads.folder, "shared_audio")
 
     /** true for a top-level name in the files folder that goes into the zip */
-    fun carriesFile(name: String): Boolean = name !in FilesLeftBehind &&
+    fun carriesFile(name: String): Boolean = name !in FilesLeftBehind && !BackupPolicy.sensitive(name) &&
         !name.startsWith("changelog_cache_") &&
         !name.startsWith("profileinstaller") &&
         !name.endsWith(".tmp")
@@ -127,7 +134,7 @@ internal object TransferArchive {
     fun preferencesToJson(preferences: Preferences, skip: Set<String>): JSONObject {
         val out = JSONObject()
         for ((key, value) in preferences.asMap()) {
-            if (key.name in skip) continue
+            if (key.name in skip || BackupPolicy.exclude(key.name, value)) continue
             out.put(key.name, typedValue(value) ?: continue)
         }
         return out
@@ -137,6 +144,7 @@ internal object TransferArchive {
     fun sharedPreferencesToJson(prefs: SharedPreferences): JSONObject {
         val out = JSONObject()
         for ((key, value) in prefs.all) {
+            if (key in LoginKeys || BackupPolicy.exclude(key, value)) continue
             out.put(key, typedValue(value ?: continue) ?: continue)
         }
         return out
@@ -145,9 +153,9 @@ internal object TransferArchive {
     /** puts typed json back into settings, skipping logins in case an older zip still has them */
     fun jsonIntoPreferences(json: JSONObject, into: MutablePreferences) {
         for (name in json.keys()) {
-            if (name in LoginKeys) continue
             val entry = json.optJSONObject(name) ?: continue
             val value = entry.opt("v") ?: continue
+            if (name in LoginKeys || BackupPolicy.exclude(name, if (value is JSONArray) value.strings() else value)) continue
             when (entry.optString("t")) {
                 "b" -> into[booleanPreferencesKey(name)] = value as? Boolean ?: continue
                 "i" -> into[intPreferencesKey(name)] = (value as? Number)?.toInt() ?: continue
@@ -166,6 +174,7 @@ internal object TransferArchive {
         for (name in json.keys()) {
             val entry = json.optJSONObject(name) ?: continue
             val value = entry.opt("v") ?: continue
+            if (name in LoginKeys || BackupPolicy.exclude(name, if (value is JSONArray) value.strings() else value)) continue
             when (entry.optString("t")) {
                 "b" -> into.putBoolean(name, value as? Boolean ?: continue)
                 "i" -> into.putInt(name, (value as? Number)?.toInt() ?: continue)

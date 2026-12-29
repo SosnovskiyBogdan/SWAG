@@ -25,6 +25,7 @@ import com.mochyy.mochymusic.importer.YouTubeAccountSwitch
 import com.mochyy.mochymusic.importer.YouTubeSyncManager
 import com.mochyy.mochymusic.importer.YtSyncState
 import com.mochyy.mochymusic.importer.parseImportCsv
+import com.mochyy.mochymusic.importer.readImportCsv
 import com.mochyy.mochymusic.module.catalog.CatalogAccount
 import com.mochyy.mochymusic.module.catalog.extractBrandPageId
 import com.mochyy.mochymusic.utils.SyncState
@@ -100,7 +101,7 @@ class ImportSyncViewModel @Inject constructor(
                 if (size != null && size > MAX_CSV_BYTES) {
                     PendingImport.Failed(context.getString(R.string.sweep_ui1_file_too_big))
                 } else {
-                    val text = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    val text = context.contentResolver.openInputStream(uri)?.use { it.readImportCsv() }
                         ?: throw IllegalStateException(context.getString(R.string.sweep_ui1_couldnt_open_file))
                     val fileName = queryColumn(uri, OpenableColumns.DISPLAY_NAME)
                         ?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: context.getString(R.string.imported_playlist)
@@ -143,11 +144,19 @@ class ImportSyncViewModel @Inject constructor(
 
     fun clearFinishedImport() = importService.clearFinished()
 
-    fun export(uri: Uri) {
+    fun export(uri: Uri, m3u: Boolean = false) {
+        if (_exporting.value) return
         _exporting.value = true
         _exportMessage.value = context.getString(R.string.import_sync_exporting)
         viewModelScope.launch(Dispatchers.IO) {
             try {
+                if (m3u) {
+                    val skipped = checkNotNull(context.contentResolver.openOutputStream(uri)).use {
+                        MochyCsvExporter.exportPlaylists(database, it)
+                    }
+                    _exportMessage.value = "Плейлисты сохранены. Ссылки на файлы телефона работают только при наличии доступа. Без переносимой ссылки · $skipped"
+                    return@launch
+                }
                 val (csv, summary) = MochyCsvExporter.build(database)
                 context.contentResolver.openOutputStream(uri)?.use { out ->
                     // the BOM makes Excel read names in any script correctly; our reader skips it

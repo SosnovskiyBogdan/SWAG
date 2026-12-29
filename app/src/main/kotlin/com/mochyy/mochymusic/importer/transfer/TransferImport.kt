@@ -97,6 +97,15 @@ class TransferImporter @Inject constructor(
             throw TransferException(context.getString(R.string.s3_transfer_import_no_library))
         }
 
+        try {
+            SQLiteDatabase.openDatabase(library.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+                if (db.version != manifest.databaseVersion) throw TransferException("Версия базы не совпадает с описанием копии")
+                if (!db.isDatabaseIntegrityOk) throw TransferException("База в копии повреждена")
+            }
+        } catch (e: Exception) {
+            downloadsStage?.deleteRecursively()
+            throw e
+        }
         val moveToHere = pathMover(manifest)
         val missingLocal = convertLibrary(library, File(staging, TransferArchive.LocalSongsEntry), moveToHere)
         rewriteSettings(File(staging, TransferArchive.SettingsEntry), moveToHere)
@@ -203,7 +212,8 @@ class TransferImporter @Inject constructor(
             JSONObject(readCappedBytes(zip, MaxManifestBytes).toString(Charsets.UTF_8))
         }
         val manifest = TransferManifest.fromJson(json) ?: throw NotAnExport()
-        if (manifest.formatVersion > TransferArchive.FormatVersion || manifest.databaseVersion > MusicDatabaseVersion) {
+        if (manifest.formatVersion < 1 || manifest.databaseVersion < 1 || manifest.bytes < 0) throw NotAnExport()
+        if (!BackupPolicy.supported(manifest.formatVersion, TransferArchive.FormatVersion, manifest.databaseVersion, MusicDatabaseVersion)) {
             throw TransferException(context.getString(R.string.s3_transfer_import_newer))
         }
         // without a path room would fall back to an empty library, so refuse before touching anything

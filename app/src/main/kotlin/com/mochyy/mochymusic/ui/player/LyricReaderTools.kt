@@ -1,0 +1,80 @@
+package com.mochyy.mochymusic.ui.player
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.unit.dp
+import com.mochyy.mochymusic.lyrics.*
+
+@Composable
+internal fun LyricReaderTools(
+    lines: List<LyricsEntry>,
+    size: Float,
+    changeSize: (Float) -> Unit,
+    resume: (() -> Unit)?,
+    jump: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var show by remember(lines) { mutableStateOf(false) }
+    Surface(modifier, shape = RoundedCornerShape(24.dp), color = Color.Black.copy(alpha = .8f)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (resume != null) TextButton(onClick = resume) { Text("К песне", color = Color.White) }
+            TextButton(
+                onClick = { show = true },
+                modifier = Modifier.semantics { contentDescription = "Поиск и размер текста песни" },
+            ) { Text("Аа", color = Color.White) }
+        }
+    }
+    if (!show) return
+    var query by remember { mutableStateOf("") }
+    val original = remember(lines) { lines.map { it.text } }
+    val hits = remember(original, query) { lyricHits(original, query) }
+    var cursor by remember(hits) { mutableIntStateOf(0) }
+    val hit = hits.getOrNull(cursor)
+    AlertDialog(
+        onDismissRequest = { show = false },
+        title = { Text("Текст песни") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Размер букв · ${size.toInt()}")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { changeSize((size - 2f).coerceAtLeast(14f)) }) { Text("А−") }
+                    TextButton(onClick = { changeSize(32f) }) { Text("Сбросить") }
+                    TextButton(onClick = { changeSize((size + 2f).coerceAtMost(44f)) }) { Text("А+") }
+                }
+                OutlinedTextField(
+                    value = query, onValueChange = { query = it.take(160) }, singleLine = true,
+                    label = { Text("Найти в оригинале") }, modifier = Modifier.fillMaxWidth(),
+                )
+                if (hit != null) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                        TextButton(onClick = { cursor = nextLyricHit(cursor, -1, hits.size) },
+                            modifier = Modifier.semantics { contentDescription = "Предыдущее совпадение" }) { Text("↑") }
+                        Text("${cursor + 1} из ${hits.size}")
+                        TextButton(onClick = { cursor = nextLyricHit(cursor, 1, hits.size) },
+                            modifier = Modifier.semantics { contentDescription = "Следующее совпадение" }) { Text("↓") }
+                    }
+                    val highlight = SpanStyle(background = MaterialTheme.colorScheme.primary, color = MaterialTheme.colorScheme.onPrimary)
+                    Text(buildAnnotatedString {
+                        append(original[hit.line])
+                        addStyle(highlight, hit.start, hit.end)
+                    })
+                } else if (query.isNotBlank()) Text("Совпадений нет")
+            }
+        },
+        confirmButton = {
+            if (hit != null) TextButton(onClick = { show = false; jump(hit.line) }) { Text("К строке") }
+        },
+        dismissButton = { TextButton(onClick = { show = false }) { Text("Закрыть") } },
+    )
+}

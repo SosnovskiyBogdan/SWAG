@@ -4,6 +4,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import com.mochyy.mochymusic.eq.AudioFxService
+import com.mochyy.mochymusic.playback.PlaybackGain
 import com.mochyy.mochymusic.eq.audio.ReplayGainTags
 import com.mochyy.mochymusic.eq.audio.TrackLevel
 import com.mochyy.mochymusic.eq.audio.VolumeCurve
@@ -61,7 +62,9 @@ class CrossmixClockSink(
         appliedReplayGain = replayGainFactor()
         appliedTrackNormalization = trackNormalizationFactor()
         appliedMatch = matchFactor()
-        super.setVolume((curve?.gain(requestedVolume) ?: requestedVolume) * appliedReplayGain * appliedTrackNormalization * appliedMatch)
+        super.setVolume(PlaybackGain.output(
+            requestedVolume, curve, appliedReplayGain, appliedTrackNormalization, appliedMatch,
+        ))
     }
 
     private fun replayGainFactor(): Float {

@@ -192,6 +192,30 @@ fun LocalPlaylistScreen(
     val imported by viewModel.imported.collectAsState()
     val songs by viewModel.playlistSongs.collectAsState()
     val transitions by viewModel.transitions.collectAsState()
+    // Playlist rows have unique IDs even when the song repeats. Keep that identity
+    // through queue filtering and shuffle, without changing the song/cache key.
+    val queuePosition = playerConnection.currentMediaItemIndex.collectAsState()
+    val queueSnapshot = playerConnection.queueSnapshot.collectAsState()
+    val occurrence = remember(playerConnection, songs) {
+        androidx.compose.runtime.derivedStateOf {
+            val playing = mediaMetadataState.value?.id
+            val index = queuePosition.value
+            val snapshot = queueSnapshot.value
+            if (playing == null || snapshot.items.isEmpty()) return@derivedStateOf null
+            val player = playerConnection.player
+            val extras = player.currentMediaItem?.requestMetadata?.extras
+            val rowId = extras?.getInt("swag.row", -1)
+            if (extras?.getString("swag.list") == viewModel.playlistId && rowId != null &&
+                songs.any { it.map.id == rowId && it.song.id == playing }) {
+                rowId
+            } else if (activePlaylistIdState.value == viewModel.playlistId &&
+                songs.getOrNull(index)?.song?.id == playing && queueMatchesPlaylistOrder(playerConnection, songs)) {
+                songs[index].map.id
+            } else {
+                songs.singleOrNull { it.song.id == playing }?.map?.id
+            }
+        }
+    }
     val mutableSongs = remember { mutableStateListOf<com.mochyy.mochymusic.db.entities.PlaylistSong>() }
     val playlistLength = remember(songs) { songs.fastSumBy { it.song.song.duration } }
     val (sortType, onSortTypeChange) = rememberEnumPreference(PlaylistSongSortTypeKey, PlaylistSongSortType.CUSTOM)
@@ -489,7 +513,15 @@ fun LocalPlaylistScreen(
         playerConnection.playQueue(
             ListQueue(
                 title = current.playlist.name,
-                items = items.map { it.song.toMediaItem() },
+                items = items.map { row ->
+                    row.song.toMediaItem().buildUpon().setRequestMetadata(
+                        androidx.media3.common.MediaItem.RequestMetadata.Builder()
+                            .setExtras(android.os.Bundle().apply {
+                                putString("swag.list", row.map.playlistId)
+                                putInt("swag.row", row.map.id)
+                            }).build()
+                    ).build()
+                },
                 startIndex = startIndex,
                 playlistId = if (shuffled) null else current.id,
                 disableShuffle = !shuffled && current.playlist.mixItEnabled,
@@ -737,6 +769,12 @@ fun LocalPlaylistScreen(
                             )
                         },
                     )
+                    if (!isMixItMode && !inSelectMode && occurrence.value != null && tracksReady) {
+                        TextButton(onClick = {
+                            val position = songs.indexOfFirst { it.map.id == occurrence.value }
+                            if (position >= 0) coroutineScope.launch { lazyListState.scrollToItem(position + 1) }
+                        }) { Text("К текущему треку") }
+                    }
                     if (mixItEnabled && !isMixItMode && !inSelectMode && songs.size >= 2) {
                         MixItActiveBanner(
                             customCount = activeCustomCount,
@@ -829,7 +867,7 @@ fun LocalPlaylistScreen(
                 }
 
                 val content: @Composable () -> Unit = {
-                    val active = song.song.id == mediaMetadataState.value?.id
+                    val active = occurrence.value == song.map.id
                     val baseSubtitle = remember(song.song.artists, song.song.song.duration) {
                         "${song.song.artists.joinToString { it.name }} • ${makeTimeString(song.song.song.duration * 1000L)}"
                     }
@@ -837,7 +875,8 @@ fun LocalPlaylistScreen(
                     PlaylistTrackRow(
                         thumbnailUrl = song.song.song.thumbnailUrl,
                         songId = song.song.id,
-                        title = song.song.song.title,
+                        title = if (isSearching && queryText.isNotBlank())
+                            "${song.map.position + 1} · ${song.song.song.title}" else song.song.song.title,
                         subtitle = "$baseSubtitle$bpmSuffix",
                         isActive = active,
                         isPlaying = active && isPlayingState.value,
@@ -860,7 +899,7 @@ fun LocalPlaylistScreen(
                                     existing = existing,
                                 )
                             } else if (
-                                song.song.id == mediaMetadataState.value?.id &&
+                                active &&
                                 (!mixItEnabled || (activePlaylistIdState.value == currentPlaylist.id && queueMatchesPlaylistOrder(playerConnection, songs)))
                             ) {
                                 playerConnection.togglePlayPause()

@@ -263,6 +263,7 @@ fun QueueScreen(
                     .clickable { if (immersive) immersive = false else onClose() },
             )
             Spacer(modifier = Modifier.weight(1f))
+            if (!awaitingCommit && draggingSection == null) SaveQueue(queueItems, queueTitle, Color.White)
             PressScaleActionButton(
                 icon = if (trackInfo.liked) R.drawable.ic_untitled_heart else R.drawable.ic_untitled_heart_unfill,
                 tint = if (trackInfo.liked) Color.White else Color.White.copy(alpha = 0.85f),

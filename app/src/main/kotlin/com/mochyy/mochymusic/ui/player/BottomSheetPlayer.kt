@@ -260,7 +260,9 @@ private fun PlayerSheet(
         }
     }
     val (infiniteQueue) = rememberPreference(InfiniteQueueKey, defaultValue = true)
-    val (showPlayerBottomCard) = rememberPreference(ShowPlayerBottomCardKey, defaultValue = true)
+    val (bottomCardPreference) = rememberPreference(ShowPlayerBottomCardKey, defaultValue = true)
+    val (minimalPlayer) = rememberPreference(androidx.datastore.preferences.core.booleanPreferencesKey("swag_minimal_player"), false)
+    val showPlayerBottomCard = bottomCardPreference && !minimalPlayer
 
     // the player studio, the selector the player shrinks into and the flagship's in place editor, with the looks that are on first in each column
     val onTv = com.mochyy.mochymusic.ui.utils.isTvLayout()
@@ -400,7 +402,7 @@ private fun PlayerSheet(
         lifted = { studioPieces.lifted },
     )
     val showDeck = showPlayerBottomCard && barStyle == PlayerBottomBarStyle.STACK
-    val showVolumeBar = barStyle == PlayerBottomBarStyle.VOLUME
+    val showVolumeBar = !minimalPlayer && barStyle == PlayerBottomBarStyle.VOLUME
     val pillMorph = showVolumeBar
     val pageLook = if (pillMorph) FlagshipPillLook else cardLook
 
@@ -1388,7 +1390,7 @@ private fun PlayerSheet(
             }
 
             com.mochyy.mochymusic.ui.utils.OwnScope {
-            if ((showVolumeBar || barLiftedState.value) && deckMountedState.value) {
+            if (!minimalPlayer && (showVolumeBar || barLiftedState.value) && deckMountedState.value) {
                 val volumeBarModifier = Modifier
                     .align(Alignment.BottomCenter)
                     .widthIn(max = 600.dp)

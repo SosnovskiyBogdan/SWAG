@@ -1,6 +1,13 @@
 package com.mochyy.mochymusic.ui.screens.settings.importsync
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.rememberCoroutineScope
+import com.mochyy.mochymusic.importer.writeMissedCsv
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -40,6 +47,23 @@ fun ImportProgressScreen(
     val progress by viewModel.importProgress.collectAsState()
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
+
+    val scope = rememberCoroutineScope()
+    val saveMisses = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val misses = progress.unmatched
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    require(misses.isNotEmpty())
+                    checkNotNull(context.contentResolver.openOutputStream(uri)).bufferedWriter().use {
+                        it.write(writeMissedCsv(misses))
+                    }
+                }
+            }
+            Toast.makeText(context, if (result.isSuccess) "Строк в CSV · ${misses.size}" else "Не удалось записать CSV", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     fun leave() {
         if (!navController.popBackStack(ImportSyncRoute, inclusive = false)) navController.navigateUp()
@@ -179,6 +203,14 @@ fun ImportProgressScreen(
                         )
                     }
                     if (progress.unmatched.isNotEmpty()) {
+                        if (!progress.isRunning) add(
+                            SettingsItem(
+                                title = { Text("Сохранить пропуски с причинами · CSV") },
+                                icon = painterResource(R.drawable.backup),
+                                iconShape = CircleShape,
+                                onClick = { saveMisses.launch("SWAG-retry.csv") },
+                            ),
+                        )
                         add(
                             SettingsItem(
                                 title = { Text(stringResource(R.string.import_progress_copy_not_found)) },
@@ -208,6 +240,8 @@ fun ImportProgressScreen(
         )
 
         if (!progress.isRunning && progress.source == com.mochyy.mochymusic.importer.ImportSource.YANDEX_MUSIC) {
+            Text("Новых в композициях · ${progress.libraryAdded}   Новых лайков · ${progress.likedAdded}")
+            Text("Уже в плейлистах · ${progress.alreadyLinked}   Повторов внутри списков · ${progress.duplicateMatches}")
             Text("Проверено ${progress.processedTracks} · совпадений ${progress.matchedTracks} · без выдачи ${progress.unavailable} · отклонено ${progress.rejected} · ошибок ${progress.exceptions}")
             YandexControls(viewModel, false, progress.unmatched)
         }

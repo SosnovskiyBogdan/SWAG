@@ -45,6 +45,34 @@ object MochyCsvExporter {
         writeMochyCsv(rows) to Summary(liked.size, playlists.size, playlistSongs)
     }
 
+    suspend fun exportPlaylists(database: MusicDatabase, output: java.io.OutputStream): Int = withContext(Dispatchers.IO) {
+        var skipped = 0
+        java.util.zip.ZipOutputStream(output.buffered()).use { zip ->
+            fun write(index: Int, name: String, songs: List<Song>) {
+                val safeName = name.map { if (it.isLetterOrDigit() || it in " _-") it else '_' }.joinToString("").take(80)
+                zip.putNextEntry(java.util.zip.ZipEntry("$index-$safeName.m3u8"))
+                val writer = zip.bufferedWriter(Charsets.UTF_8)
+                writer.write("#EXTM3U\n")
+                for (song in songs) {
+                    val row = song.song
+                    val entry = playlistEntry(row.id, row.localUri, row.duration, row.title, song.artists.joinToString(", ") { it.name })
+                    if (entry == null) skipped++ else writer.write(entry)
+                }
+                writer.flush()
+                zip.closeEntry()
+            }
+            write(0, "Понравившиеся", database.likedSongsByCreateDateAsc().first().asReversed())
+            database.playlistsByNameAsc().first().forEachIndexed { index, p ->
+                val id = p.playlist.id
+                if (id != PlaylistEntity.LIKED_PLAYLIST_ID && id != PlaylistEntity.DOWNLOADED_PLAYLIST_ID) {
+                    val songs = database.playlistSongs(id).first().sortedBy { it.map.position }
+                    write(index + 1, p.playlist.name, songs.map { it.song })
+                }
+            }
+        }
+        skipped
+    }
+
     private fun Song.toRow(playlistName: String?) = CsvExportRow(
         playlistName = playlistName,
         title = song.title,

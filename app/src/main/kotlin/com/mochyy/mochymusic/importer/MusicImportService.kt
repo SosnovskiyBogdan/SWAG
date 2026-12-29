@@ -63,13 +63,15 @@ class MusicImportService @Inject constructor(
 
     private fun remaining(parsed: ParsedImport): ParsedImport {
         val misses = progress.value.unmatched.groupBy { it.playlistName }.mapValues { e -> e.value.map { it.track }.toSet() }
-        val loose = misses[null].orEmpty()
+        val loose = progress.value.unmatched.filter { it.playlistName == null }
+        val favorites = loose.filterNot { it.libraryOnly }.mapTo(hashSetOf()) { it.track }
+        val library = loose.filter { it.libraryOnly }.mapTo(hashSetOf()) { it.track }
         return parsed.copy(originalOrder = if (parsed.provider != ImportSource.YANDEX_MUSIC) emptyMap() else
                 parsed.playlists.filterKeys { it in misses }.mapValues { (name, tracks) ->
                     parsed.originalOrder[name] ?: tracks.map { it.matchKey() }
                 },
-            likedSongs = parsed.likedSongs.filter { it in loose },
-            librarySongs = parsed.librarySongs.filter { it in loose },
+            likedSongs = parsed.likedSongs.filter { it in favorites },
+            librarySongs = parsed.librarySongs.filter { it in library },
             playlists = parsed.playlists.mapValues { (name, tracks) ->
                 val wanted = misses[name].orEmpty()
                 tracks.filter { it in wanted }
@@ -85,6 +87,7 @@ class MusicImportService @Inject constructor(
     /** re-syncs waiting behind the one running, and whether a re-sync run is going (guarded by the queue) */
     private val resyncQueue = ArrayDeque<ResyncRequest>()
     private var resyncing = false
+    private val scheduledIds = hashSetOf<String>()
 
     val isRunning: Boolean get() = runningJob?.isCompleted == false
 
@@ -133,21 +136,27 @@ class MusicImportService @Inject constructor(
     @Synchronized fun startResync(requests: List<ResyncRequest>): Boolean {
         val first = requests.firstOrNull() ?: return true
         synchronized(resyncQueue) {
+            if (!resyncing && isRunning) return false
+            val fresh = requests.filter { scheduledIds.add(it.playlistId) }
+            if (fresh.isEmpty()) return true
+            resyncQueue.addAll(fresh)
             if (resyncing) {
-                resyncQueue.addAll(requests)
-                _progress.update { it.copy(resync = it.resync?.copy(playlists = it.resync.playlists + requests.size)) }
+                _progress.update { it.copy(resync = it.resync?.copy(playlists = it.resync.playlists + fresh.size)) }
                 return true
             }
-            if (isRunning) return false
-            resyncQueue.addAll(requests)
             resyncing = true
+            _progress.value = ImportProgress(isRunning = true, source = first.source, resync = ResyncSummary(first.playlistName, playlists = fresh.size))
         }
-        _progress.value = ImportProgress(isRunning = true, source = first.source, resync = ResyncSummary(first.playlistName, playlists = requests.size))
         runningJob = importScope.launch {
             try {
                 while (true) {
                     val next = synchronized(resyncQueue) {
-                        resyncQueue.removeFirstOrNull().also { if (it == null) resyncing = false }
+                        resyncQueue.removeFirstOrNull().also {
+                            if (it == null) {
+                                scheduledIds.clear()
+                                resyncing = false
+                            }
+                        }
                     } ?: break
                     resyncOne(next)
                 }
@@ -156,6 +165,7 @@ class MusicImportService @Inject constructor(
             } catch (e: CancellationException) {
                 synchronized(resyncQueue) {
                     resyncQueue.clear()
+                    scheduledIds.clear()
                     resyncing = false
                 }
                 _progress.update { it.copy(isRunning = false, isDone = true, cancelled = true, currentLabel = "") }

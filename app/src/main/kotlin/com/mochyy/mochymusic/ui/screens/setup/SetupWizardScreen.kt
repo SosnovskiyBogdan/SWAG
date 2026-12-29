@@ -191,9 +191,7 @@ fun SetupWizardScreen(
     var importError by remember { mutableStateOf<String?>(null) }
     fun importCsv(uri: Uri) {
         scope.launch {
-            val error = vm.importBackup(uri)
-            importError = error
-            if (error == null) go(Step.Profile)
+            importError = vm.importBackup(uri)
         }
     }
     val csvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -217,7 +215,7 @@ fun SetupWizardScreen(
             startRestoring(uri)
         }
     }
-    // one button for both kinds of file: a playlist .csv imports right away, anything else is checked as a backup zip
+    // one button for both kinds of file: a playlist .csv opens a preview, anything else is checked as a backup zip
     val localPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
@@ -344,12 +342,28 @@ fun SetupWizardScreen(
         }
     }
 
-    // the picked playlists are read: the importer takes them from here, onboarding moves on
-    LaunchedEffect(readyImport) {
-        val parsed = readyImport ?: return@LaunchedEffect
-        vm.startImport(parsed)
-        session?.consumeReady()
-        go(Step.Profile)
+    val csv = vm.pendingCsv
+    (csv ?: readyImport)?.let { parsed ->
+        fun dismissReview() {
+            if (csv != null) vm.dismissCsv() else {
+                session?.consumeReady()
+                session?.cancelReading()
+            }
+        }
+        com.mochyy.mochymusic.ui.screens.settings.importsync.ImportReviewDialog(
+            parsed = parsed,
+            sourceLabel = if (csv != null) "Файл CSV" else session?.service?.label ?: parsed.provider?.label.orEmpty(),
+            signedIn = false, // Keep onboarding local, as before.
+            onDismiss = { dismissReview() },
+            onImport = {
+                if (vm.startImport(parsed)) {
+                    dismissReview()
+                    go(Step.Profile)
+                } else {
+                    android.widget.Toast.makeText(context, R.string.import_component_already_running, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            },
+        )
     }
 
     // the account's own name and picture start the profile, once

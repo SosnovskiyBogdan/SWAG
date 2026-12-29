@@ -36,8 +36,8 @@ internal class QualityUpgradeDirector(private val scope: () -> CoroutineScope, p
         fun canSwap(): Boolean
         // the end of the song that belongs to crossfade or crossmix, which the swap keeps clear of
         fun tailReservedMs(): Long
-        // the player volume that plays this share of the song's level, through the volume curve
-        fun volumeFor(share: Float): Float
+        // One owner writes both volumes, including when mute or focus changes between frames.
+        fun applyUpgradeShare(share: Float)
         // how long the copy gets to load, Audio Quality's provider wait
         fun waitMs(): Long
         // the better copy, asked of the providers ahead of youtube, off the main thread; null when none has it
@@ -354,8 +354,7 @@ internal class QualityUpgradeDirector(private val scope: () -> CoroutineScope, p
             last = now
             val progress = (heardMs.toFloat() / FadeMs).coerceIn(0f, 1f)
             val share = ((1.0 - cos(PI * progress)) / 2.0).toFloat()
-            copy.volume = host.volumeFor(share)
-            outgoing.volume = host.volumeFor(1f - share)
+            host.applyUpgradeShare(share)
         }
     }
 

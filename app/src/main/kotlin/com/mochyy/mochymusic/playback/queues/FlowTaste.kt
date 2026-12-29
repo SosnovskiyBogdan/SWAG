@@ -4,6 +4,27 @@ import android.content.Context
 
 /** Bounded, local-only history. Read and update on IO. */
 internal object FlowTaste {
+    @Volatile var second = false
+        private set
+    @Volatile var privateSession = false
+    @Volatile private var muted = emptyMap<String, Long>()
+    private fun prefix(name: String) = if (second) name + "_alt" else name
+    fun mutedUntil(id: String) = muted[id] ?: 0L
+    @Synchronized fun mute(context: Context, id: String, until: Long) {
+        val now = System.currentTimeMillis()
+        val updated = (muted + (id to until)).filterValues { it > now }
+        val editor = context.getSharedPreferences(prefix("flow_snooze"), 0).edit()
+        (muted.keys - updated.keys).forEach { editor.remove(it) }
+        if (until > now) editor.putLong(id, until)
+        editor.apply()
+        muted = updated
+    }
+    @Synchronized fun switchProfile(context: Context, alternate: Boolean) {
+        if (alternate == second) return
+        context.getSharedPreferences("swag_profiles", 0).edit().putBoolean("second", alternate).apply()
+        session = emptyMap()
+        load(context)
+    }
     @Volatile var excluded = emptySet<String>()
         private set
     fun blocked(names: List<String>) = names.any { it.trim().lowercase() in excluded }
@@ -11,7 +32,7 @@ internal object FlowTaste {
         val key = artist.trim().lowercase()
         if (key.isBlank()) return
         excluded = if (hide) excluded + key else excluded - key
-        context.getSharedPreferences("flow_rules", 0).edit().putStringSet("hidden", excluded).apply()
+        context.getSharedPreferences(prefix("flow_rules"), 0).edit().putStringSet("hidden", excluded).apply()
     }
     fun profile() = artists.keys.map { it to artistWeight(it) }.sortedByDescending { it.second }.take(8)
     @Volatile var paused = false
@@ -24,8 +45,8 @@ internal object FlowTaste {
     fun recentIds() = stamps.entries.sortedByDescending { it.value }.take(32).mapTo(hashSetOf()) { it.key }
     fun knownIds() = stamps.keys.toSet()
     @Synchronized fun reset(context: Context) {
-        listOf("flow_taste","flow_artists","flow_rules","flow_period").forEach {
-            context.getSharedPreferences(it,0).edit().clear().apply()
+        listOf("flow_taste","flow_artists","flow_rules","flow_period","flow_snooze").forEach {
+            context.getSharedPreferences(prefix(it),0).edit().clear().apply()
         }
         session = emptyMap()
         load(context)
@@ -41,7 +62,7 @@ internal object FlowTaste {
         }
     }
     fun artistWeight(name: String): Int {
-        val key = name.trim().lowercase().removeSuffix(" - topic").removeSuffix(" official")
+        val key = flowArtistKey(name)
         if (key.isEmpty()) return 0
         val now = System.currentTimeMillis()
         val record = artists[key] ?: 10L
@@ -51,12 +72,12 @@ internal object FlowTaste {
         return (longTerm + current + (periods["${slot()}:$key"] ?: 0).coerceIn(-2,2)).coerceIn(-4, 4)
     }
     @Synchronized fun noteArtist(context: Context, name: String, delta: Int) {
-        val key = name.trim().lowercase().removeSuffix(" - topic").removeSuffix(" official")
-        if (paused || key.isBlank()) return
+        val key = flowArtistKey(name)
+        if (privateSession || paused || key.isBlank()) return
         val now = System.currentTimeMillis()
         val signals = session.filterValues { now - it.first in 0L..1800000L }
         session = signals + (key to (now to ((signals[key]?.second ?: 0) + delta.signum()).coerceIn(-2, 2)))
-        val prefs = context.getSharedPreferences("flow_artists", 0)
+        val prefs = context.getSharedPreferences(prefix("flow_artists"), 0)
         val old = prefs.getLong(key, 10L)
         val score = if (now - old / 32 > 60L * 86400000L) 10 else (old % 32).toInt()
         val edit = prefs.edit().putLong(key, now * 32 + (score + delta.signum()).coerceIn(0, 20))
@@ -65,7 +86,7 @@ internal object FlowTaste {
         artists = prefs.all.mapNotNull { (k,v) -> (v as? Long)?.let { k to it } }.toMap()
         val bucket = "${slot()}:$key"
         val next = ((periods[bucket] ?: 0) + delta.signum()).coerceIn(-4,4)
-        val periodEdit = context.getSharedPreferences("flow_period",0).edit().putInt(bucket,next)
+        val periodEdit = context.getSharedPreferences(prefix("flow_period"),0).edit().putInt(bucket,next)
         val stale = periods.keys.filter { it.substringAfter(':') !in artists }
         stale.forEach { periodEdit.remove(it) }
         periods = (periods - stale.toSet()) + (bucket to next)
@@ -73,18 +94,22 @@ internal object FlowTaste {
     }
     private fun Int.signum() = compareTo(0)
     @Synchronized fun load(context: Context) {
-        excluded = context.getSharedPreferences("flow_rules", 0).getStringSet("hidden", emptySet()).orEmpty().toSet()
-        artists = context.getSharedPreferences("flow_artists", 0).all.mapNotNull { (k,v) -> (v as? Long)?.let { k to it } }.toMap()
-        periods = context.getSharedPreferences("flow_period",0).all.mapNotNull { (k,v) -> (v as? Int)?.let { k to it } }.toMap()
-        val rows = context.getSharedPreferences("flow_taste", 0).all
+        second = context.getSharedPreferences("swag_profiles", 0).getBoolean("second", false)
+        muted = context.getSharedPreferences(prefix("flow_snooze"), 0).all.mapNotNull { (k,v) ->
+            (v as? Long)?.let { k to it }
+        }.toMap()
+        excluded = context.getSharedPreferences(prefix("flow_rules"), 0).getStringSet("hidden", emptySet()).orEmpty().toSet()
+        artists = context.getSharedPreferences(prefix("flow_artists"), 0).all.mapNotNull { (k,v) -> (v as? Long)?.let { k to it } }.toMap()
+        periods = context.getSharedPreferences(prefix("flow_period"),0).all.mapNotNull { (k,v) -> (v as? Int)?.let { k to it } }.toMap()
+        val rows = context.getSharedPreferences(prefix("flow_taste"), 0).all
         stamps = rows.mapValues { (it.value as? Long ?: 0L) / 32 }
         weights = rows.mapValues {
             ((it.value as? Long ?: 0L) % 32).toInt() - 10
         }
     }
     @Synchronized fun note(context: Context, id: String, delta: Int) {
-        if (paused || id.isBlank() || delta == 0) return
-        val prefs = context.getSharedPreferences("flow_taste", 0)
+        if (privateSession || paused || id.isBlank() || delta == 0) return
+        val prefs = context.getSharedPreferences(prefix("flow_taste"), 0)
         val old = prefs.getLong(id, 10L)
         val next = ((old % 32).toInt() + delta).coerceIn(0,20)
         val now = System.currentTimeMillis()

@@ -1,0 +1,32 @@
+#!/usr/bin/env python3
+"""Read aggregates only, with one authorized device. No uploads, installation or state changes."""
+import argparse, json, os, re, subprocess, time
+from pathlib import Path
+p=argparse.ArgumentParser()
+p.add_argument('--minutes',type=int,default=0,choices=range(721),metavar='0..720')
+p.add_argument('--variant',choices=['release','fast','debug','profileable'],default='release')
+args=p.parse_args()
+app='com.bogdash.swag'+('' if args.variant=='release' else '.'+args.variant)
+adb=str(Path(os.environ['ANDROID_HOME'])/'platform-tools/adb') if 'ANDROID_HOME' in os.environ else 'adb'
+def read(*cmd):
+    result=subprocess.run([adb,*cmd],text=True,capture_output=True,timeout=25)
+    if result.returncode: raise SystemExit('ADB недоступен. Проверьте подключение одного разрешённого устройства.')
+    return result.stdout
+def number(pattern,body):
+    m=re.search(pattern,body,re.M)
+    return int(m[1]) if m else None
+if read('get-state').strip()!='device': raise SystemExit('Нет устройства')
+build=number(r'versionCode=(\d+)',read('shell','dumpsys','package',app))
+if not build: raise SystemExit('Нет приложения в выбранном профиле')
+start=time.monotonic()
+for step in range(args.minutes+1):
+    time.sleep(max(0,start+60*step-time.monotonic()))
+    battery=read('shell','dumpsys','battery')
+    memory=read('shell','dumpsys','meminfo',app)
+    frames=read('shell','dumpsys','gfxinfo',app)
+    print(json.dumps(dict(elapsed_s=round(time.monotonic()-start),build=build,
+        battery_level=number(r'^\s*level: (\d+)',battery),
+        battery_status=number(r'^\s*status: (\d+)',battery),
+        pss_kb=number(r'TOTAL PSS:\s+(\d+)',memory),
+        frames=number(r'Total frames rendered: (\d+)',frames),
+        jank=number(r'Janky frames: (\d+)',frames))),flush=True)

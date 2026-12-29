@@ -138,6 +138,8 @@ constructor(
                 val res = withContext(Dispatchers.IO) {
                     runCatching { activeMod.search(query, limit = 25) }.getOrElse { IntegrationSearchResult() }
                 }
+                currentCoroutineContext().ensureActive()
+                if (source != selectedSource) return@launch
                 serviceResult = res
                 serviceSearching = false
                 return@launch
@@ -193,7 +195,7 @@ constructor(
                         }.distinctBy { it.id }.map { artist ->
                             artist to needle.rank(artist.title.searchKey(), artist.title.foldMusic())
                         }.filter { (artist, rank) -> rank <= 1 || (rank == 3 && key.length >= 5 && artist.title.searchKey().length >= 4) }
-                            .sortedBy { it.second }.distinctBy { it.first.title.searchKey() }
+                            .sortedBy { it.second }
                             .take(4).map { it.first }
                         currentCoroutineContext().ensureActive()
                         if (artists.isNotEmpty()) {
@@ -277,6 +279,8 @@ constructor(
                 val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
                 val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, true)
                 currentCoroutineContext().ensureActive()
+                if (this@OnlineSearchViewModel.filter.value?.value != filter ||
+                    viewStateMap[filter] !== viewState) return@launch
                 val newItems = searchResult.items
                     .filterExplicit(hideExplicit)
                     .filterVideoSongs(hideVideoSongs)

@@ -23,6 +23,11 @@ private val SavedCoverSizes = intArrayOf(DownloadedCoverPx, 544)
 // a cover from the web that fails on a dropped connection, a timeout or a busy server is asked for again, instead of leaving its tile blank until the row scrolls away
 object ImageRetry : Interceptor {
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
+        if (OfflineMode.isOn && isFromWeb(chain.request.data)) {
+            tryDiskCacheFallback(chain)?.let { return it }
+            val local = chain.request.newBuilder().networkCachePolicy(CachePolicy.DISABLED).build()
+            return chain.withRequest(local).proceed()
+        }
         var result = chain.proceed()
         if (!isFromWeb(chain.request.data)) return result
         if (result is ErrorResult) {
@@ -36,6 +41,7 @@ object ImageRetry : Interceptor {
             val error = result as? ErrorResult ?: return result
             if (!worthAnotherTry(error.throwable)) return result
             delay(wait)
+            if (OfflineMode.isOn) return result
             tries++
             result = chain.proceed()
         }

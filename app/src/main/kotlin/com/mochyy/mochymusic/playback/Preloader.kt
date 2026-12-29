@@ -206,6 +206,10 @@ class Preloader(
 
     /** starts over for the songs coming up now; with [onlyIfChanged] only when they aren't the same ones; main thread only */
     fun refresh(onlyIfChanged: Boolean = false) {
+        if (OfflineMode.isOn) {
+            stopForOffline()
+            return
+        }
         val player = host.player
         val blendAhead = host.blendAhead
         // the most it could want, wifi's amount is never under mobile's; data saver and the network are asked off the main thread, they're calls into the system
@@ -224,6 +228,14 @@ class Preloader(
         job = host.scope.launch(Dispatchers.IO) { run(upcoming.map(::songOf), previous?.let(::songOf), blendAhead) }
     }
 
+    fun stopForOffline() {
+        job?.cancel()
+        job = null
+        _next.value = null
+        lastIds = emptyList()
+        upcoming = emptyList()
+    }
+
     private fun songOf(item: MediaItem) = Song(item.mediaId, item.metadata?.duration?.takeIf { length -> length > 0 })
 
     /** the stream found ahead for a starting song, handed out once if playback would still pick that module; [onlySaved] when youtube would start it faster than a module stream still loading */
@@ -237,7 +249,7 @@ class Preloader(
 
     /** a song the user just picked: its first seconds, when it starts on youtube; it carries on when the caller stops waiting */
     suspend fun preloadPicked(mediaId: String) {
-        if (!host.startsOnYouTube()) return
+        if (OfflineMode.isOn || !host.startsOnYouTube()) return
         host.scope.async(Dispatchers.IO) {
             if (!host.isOnPhone(mediaId)) attempt("picked $mediaId") { saveFromYouTube(Song(mediaId, null, urgent = true), amountNow().seconds) }
         }.await()
@@ -245,6 +257,7 @@ class Preloader(
 
     /** listen 2gather's next song, so switching to it doesn't wait on the network */
     fun preloadForRoom(mediaId: String) {
+        if (OfflineMode.isOn) return
         host.scope.launch(Dispatchers.IO) { attempt("the room's $mediaId") { saveFromYouTube(Song(mediaId, null, urgent = true), amountNow().seconds) } }
     }
 
@@ -369,6 +382,8 @@ class Preloader(
         val knownSize = ContentMetadata.getContentLength(cache.getContentMetadata(key))
         if (knownSize > 0 && cache.isCached(key, 0, preloadBytes(seconds, knownSize, song.lengthSec, usualBytesPerSecond))) return Fetch.Done(0)
         if (!song.urgent) waitForPlayer()
+        currentCoroutineContext().ensureActive()
+        if (OfflineMode.isOn) throw IOException("Offline")
         val source = open()
         try {
             // opened without a length, so the answer says how big the whole stream is
@@ -380,6 +395,7 @@ class Preloader(
             var checkedAt = 0L
             while (total < wanted) {
                 currentCoroutineContext().ensureActive()
+                if (OfflineMode.isOn) throw IOException("Offline")
                 if (!song.urgent && SystemClock.elapsedRealtime() - checkedAt >= PreloadTuning.PlayerCheckMs) {
                     waitForPlayer()
                     if (seconds == null && (!networkAllowsWhole() || NetworkBudget.limited(connectivity) || DataSaver.isActive(context) || pausedByBattery() != null)) throw IOException("wifi is gone, and whole songs aren't allowed on mobile data")

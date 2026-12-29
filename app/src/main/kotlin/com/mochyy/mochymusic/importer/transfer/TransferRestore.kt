@@ -5,6 +5,7 @@ package com.mochyy.mochymusic.importer.transfer
 import android.app.Application
 import android.content.Context
 import android.content.Intent
+import android.database.sqlite.SQLiteDatabase
 import android.util.Log
 import androidx.datastore.preferences.core.edit
 import com.mochyy.mochymusic.MainActivity
@@ -77,6 +78,14 @@ object TransferRestore {
 
     // files first and the library last, so a stop halfway leaves an app that still starts and can import again
     private fun swapIn(context: Context, staging: File, ready: JSONObject) {
+        val library = File(staging, TransferArchive.LibraryEntry)
+        check(library.isFile && library.length() > 0)
+        SQLiteDatabase.openDatabase(library.path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            check(db.isDatabaseIntegrityOk)
+            db.rawQuery("SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('song','playlist')", null).use {
+                check(it.moveToFirst() && it.getInt(0) == 2)
+            }
+        }
         val externalDownloadsRoot = ready.optString("downloadsRoot").takeIf { it.isNotBlank() }?.let(::File)
         val externalDownloadsStage = externalDownloadsRoot?.let { File(it, DownloadsStagingName) }?.takeIf { it.exists() }
         val carriesDownloads = externalDownloadsStage != null || File(staging, TransferArchive.FilesPrefix + StoredKind.Downloads.folder).exists()
@@ -122,11 +131,12 @@ object TransferRestore {
     private fun replaceDatabase(target: File, staged: File) {
         if (!staged.exists()) return
         target.parentFile?.mkdirs()
-        // a leftover wal from the empty database would be replayed onto the imported one and break it
-        listOf("", "-wal", "-shm", "-journal").forEach { File(target.path + it).delete() }
-        if (!staged.renameTo(target)) {
-            staged.copyTo(target, overwrite = true)
+        // Fold the previous library before detaching its journals. A failed
+        // rename must leave the previous database readable, even on a full disk.
+        if (target.isFile && target.length() > 0) {
+            SQLiteDatabase.openDatabase(target.path, null, SQLiteDatabase.OPEN_READWRITE).use { foldIntoOneFile(it) }
         }
+        installStagedDatabase(target, staged)
     }
 
     // merged into what's there, so anything set during onboarding that the old app never had stays

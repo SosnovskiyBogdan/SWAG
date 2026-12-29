@@ -44,6 +44,9 @@ fun ImportSyncScreen(
     val sheets = LocalZoomOutOverlayState.current
     val devices = rememberDevicesLink()
 
+    val m3uLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) viewModel.export(uri, m3u = true)
+    }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) viewModel.export(uri)
     }
@@ -157,7 +160,13 @@ fun ImportSyncScreen(
                     highlightKey = "Export to SWAG CSV",
                     icon = painterResource(R.drawable.backup),
                     iconShape = CircleShape,
-                    onClick = { exportLauncher.launch("mochy-library-${LocalDate.now()}.csv") },
+                    onClick = { exportLauncher.launch("SWAG-library-${LocalDate.now()}.csv") },
+                ),
+                SettingsItem(
+                    title = { Text("Плейлисты M3U8 · ZIP со ссылками") },
+                    icon = painterResource(R.drawable.backup),
+                    iconShape = CircleShape,
+                    onClick = { m3uLauncher.launch("SWAG-playlists-${LocalDate.now()}.zip") },
                 ),
             ),
         )

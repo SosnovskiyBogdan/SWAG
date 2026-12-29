@@ -106,6 +106,11 @@ internal fun QuickListening(open: (String) -> Unit, modifier: Modifier) {
                 }
             }
         }
+        HorizontalDivider(color=Color.White.copy(alpha=.08f))
+        val (minimal, setMinimal) = rememberPreference(
+            androidx.datastore.preferences.core.booleanPreferencesKey("swag_minimal_player"), false)
+        QuickControl("Чистый плеер", "Скрывает нижнюю стопку карточек и полосу громкости. Выключи, чтобы вернуть выбранный вид.", minimal, setMinimal)
+        ListeningHelp(modeLabel)
     }
 }
 
@@ -141,4 +146,77 @@ internal fun TransitionGuide() {
         text={Text("Автоматический — плавная смена громкости. Подходит для обычного прослушивания.\n\nРучной — длительность задаёшь сам.\n\nМикс — может менять темп и добавлять эффекты. Если слышишь скачки громкости, выбери автоматический.\n\nБез наложения — песни идут по очереди. Подходит для концертных альбомов и аудиокниг.")},
         confirmButton={TextButton(onClick={show=false}) {Text("Понятно")}}
     )
+}
+
+@Composable
+private fun ListeningHelp(mode: String) {
+    val context = LocalContext.current
+    var show by rememberSaveable { mutableStateOf(false) }
+    MoreSettings("Помощь и диагностика") { show = true }
+    if (!show) return
+    val database = com.mochyy.mochymusic.LocalDatabase.current
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var integrity by remember { mutableStateOf("") }
+    val report = remember(mode) {
+        val version = context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        val network = runCatching {
+            val service = context.getSystemService(android.net.ConnectivityManager::class.java)
+            val caps = service?.let { it.getNetworkCapabilities(it.activeNetwork) }
+            when {
+                caps == null -> "нет сведений о сети"
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "мобильная сеть"
+                else -> "другая сеть"
+            }
+        }.getOrDefault("неизвестно")
+        val free = context.filesDir.usableSpace / 1048576
+        "SWAG $version · Android ${android.os.Build.VERSION.SDK_INT} (API)\nСеть — $network\nПереход — $mode\nСвободно — $free МБ"
+    }
+    AlertDialog(onDismissRequest = { show = false }, title = { Text("Помощь и диагностика") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val tips = listOf(
+                    "Почему песен меньше, чем совпадений?" to "Одна запись может встретиться в нескольких списках. Проверь число новых композиций в отчёте. Уже сохранённые треки остаются на месте.",
+                    "Как слушать в поезде?" to "На главной открой «В дорогу». Скачай подборку по Wi-Fi и проверь, сколько минут доступно без сети. Длинный буфер помогает при коротких обрывах.",
+                    "Почему меняется громкость?" to "На время проверки отключи наложение песен. Если разница осталась, включи выравнивание громкости в настройках звука.",
+                    "Как слушать на Станции?" to "Для вывода звука телефона используй Bluetooth. Поиск песни в другом сервисе не передаёт очередь SWAG на колонку."
+                )
+                tips.forEach { (question, answer) ->
+                    var visible by rememberSaveable { mutableStateOf(false) }
+                    Column(Modifier.fillMaxWidth().clickable(role = Role.Button) { visible = !visible }.padding(vertical = 10.dp)) {
+                        Text(if (visible) "−  $question" else "+  $question", fontWeight = FontWeight.Bold)
+                        AnimatedVisibility(visible = visible) { Text(answer, Modifier.padding(top = 8.dp)) }
+                    }
+                }
+                TextButton(enabled = !checking, onClick = {
+                    checking = true
+                    scope.launch {
+                        try {
+                            integrity = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                val db = database.openHelper.readableDatabase
+                                val ok = db.query("PRAGMA quick_check(1)").use { it.moveToFirst() && it.getString(0) == "ok" }
+                                val broken = db.query("PRAGMA foreign_key_check").use { it.count }
+                                when {
+                                    !ok -> "Проверка базы выявила ошибку. Сохрани отдельную копию перед восстановлением."
+                                    broken > 0 -> "Нарушенных связей — $broken. Сохрани отдельную копию и сравни с последней рабочей версией."
+                                    else -> "Ошибок структуры и связей не обнаружено."
+                                }
+                            }
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: Exception) { integrity = "Проверка не завершилась. Попробуй ещё раз после импорта." }
+                        finally { checking = false }
+                    }
+                }) { Text(if (checking) "Проверяем…" else "Проверить библиотеку без изменений") }
+                if (integrity.isNotEmpty()) Text(integrity)
+                Text("Скопируется только этот отчёт", fontWeight = FontWeight.Bold)
+                Text(report)
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            context.getSystemService(android.content.ClipboardManager::class.java)
+                ?.setPrimaryClip(android.content.ClipData.newPlainText("SWAG", report))
+            show = false
+        }) { Text("Скопировать") } },
+        dismissButton = { TextButton(onClick = { show = false }) { Text("Закрыть") } })
 }

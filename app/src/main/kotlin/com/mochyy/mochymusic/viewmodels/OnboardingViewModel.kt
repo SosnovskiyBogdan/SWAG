@@ -29,6 +29,7 @@ import com.mochyy.mochymusic.importer.YouTubeSyncManager
 import com.mochyy.mochymusic.importer.account.AccountImportSession
 import com.mochyy.mochymusic.importer.account.AccountService
 import com.mochyy.mochymusic.importer.parseImportCsv
+import com.mochyy.mochymusic.importer.readImportCsv
 import com.mochyy.mochymusic.ui.screens.setup.onboarding.BlurCapability
 import com.mochyy.mochymusic.utils.dataStore
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -78,6 +79,7 @@ class OnboardingViewModel @Inject constructor(
 
     /** Onboarding can be run again from Settings; start each run clean. */
     fun reset() {
+        pendingCsv = null
         session?.cancel()
         session = null
         blur = null
@@ -96,9 +98,12 @@ class OnboardingViewModel @Inject constructor(
     }
 
     /** Whatever was read from the account goes to the background importer; onboarding moves on. */
-    fun startImport(parsed: ParsedImport) {
-        importService.startImport(parsed)
-    }
+    fun startImport(parsed: ParsedImport): Boolean = importService.startImport(parsed)
+
+    var pendingCsv by mutableStateOf<ParsedImport?>(null)
+        private set
+
+    fun dismissCsv() { pendingCsv = null }
 
     /** "Import & sync": remember what to sync and how, then run the first sync in the background. */
     fun startYouTubeSync(selectedIds: Set<String>, likedId: String, choices: YouTubeSyncChoices) {
@@ -120,11 +125,11 @@ class OnboardingViewModel @Inject constructor(
     /** A Mochy (or any playlist) CSV; null on success, otherwise what went wrong. */
     suspend fun importBackup(uri: Uri): String? = withContext(Dispatchers.IO) {
         try {
-            val text = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+            val text = context.contentResolver.openInputStream(uri)?.use { it.readImportCsv() }
                 ?: return@withContext context.getString(R.string.sweep2_onboarding_open_failed)
             val parsed = parseImportCsv(text, fallbackPlaylistName = context.getString(R.string.imported_playlist))
             if (parsed.totalSongs == 0 && parsed.totalPlaylists == 0) return@withContext context.getString(R.string.sweep2_onboarding_no_songs)
-            if (!importService.startImport(parsed)) return@withContext context.getString(R.string.import_component_already_running)
+            pendingCsv = parsed
             null
         } catch (e: CancellationException) {
             throw e

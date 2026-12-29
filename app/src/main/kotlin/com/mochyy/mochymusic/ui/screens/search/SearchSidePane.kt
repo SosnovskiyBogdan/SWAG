@@ -166,7 +166,7 @@ fun SearchSidePane(
                 onFill = { text -> onQueryChange(TextFieldValue(text, TextRange(text.length))) },
                 onSubmit = commit,
                 onDeleteHistory = { entry ->
-                    coroutineScope.launch(Dispatchers.IO) { database.query { delete(entry) } }
+                    database.transaction { delete(entry) }
                 },
                 navController = navController,
                 topPadding = top,

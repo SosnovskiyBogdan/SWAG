@@ -66,7 +66,7 @@ class TransferViewModel @Inject constructor(
     val manifest: StateFlow<TransferManifest?> = _manifest.asStateFlow()
 
     /** the name the export suggests, so it's easy to spot in downloads later */
-    fun exportFileName(): String = "mochy-export-${LocalDate.now()}.zip"
+    fun exportFileName(): String = "SWAG-export-${LocalDate.now()}.zip"
 
     fun exportTo(target: Uri) {
         exporter.startExport(target)
@@ -104,6 +104,59 @@ class TransferViewModel @Inject constructor(
     /** back to the start after a failed import, so the page can be tried again */
     fun clearImport() {
         if (_import.value !is TransferStep.Working) _import.value = TransferStep.Idle
+    }
+
+    private val _protected = MutableStateFlow<TransferStep>(TransferStep.Idle)
+    val protectedState = _protected.asStateFlow()
+
+    /** Compact local copy, without media. Authenticate the whole file before staging any data. */
+    fun protectedCopy(uri: Uri, restore: Boolean, password: CharArray) {
+        if (_protected.value is TransferStep.Working || _import.value is TransferStep.Working ||
+            export.value is TransferStep.Working
+        ) {
+            password.fill('\u0000')
+            return
+        }
+        _protected.value = TransferStep.Working(null)
+        viewModelScope.launch {
+            try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val scratch = java.io.File.createTempFile("protected-", ".zip", context.cacheDir)
+                    try {
+                        if (restore) {
+                            checkNotNull(context.contentResolver.openInputStream(uri)).buffered().use { input ->
+                                scratch.outputStream().buffered().use { output ->
+                                    com.mochyy.mochymusic.importer.transfer.ProtectedBackup.open(input, output, password)
+                                }
+                            }
+                            importer.stage(Uri.fromFile(scratch)) { _protected.value = TransferStep.Working(it) }.getOrThrow()
+                        } else {
+                            exporter.exportBackup(scratch) { _protected.value = TransferStep.Working(it) }.getOrThrow()
+                            _protected.value = TransferStep.Working(null)
+                            checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).buffered().use { output ->
+                                scratch.inputStream().use { input ->
+                                    com.mochyy.mochymusic.importer.transfer.ProtectedBackup.seal(input, output, password)
+                                }
+                            }
+                        }
+                    } finally {
+                        scratch.delete()
+                    }
+                }
+                _protected.value = TransferStep.Done
+                if (restore) TransferRestore.restartToFinish(context)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _protected.value = TransferStep.Failed(when {
+                    e is com.mochyy.mochymusic.importer.transfer.TransferException -> e.message ?: "Не удалось восстановить копию"
+                    restore -> "Проверь пароль, целостность копии и свободное место"
+                    else -> "Не удалось записать копию. Проверь доступ к папке и свободное место"
+                })
+            } finally {
+                password.fill('\u0000')
+            }
+        }
     }
 
     companion object {

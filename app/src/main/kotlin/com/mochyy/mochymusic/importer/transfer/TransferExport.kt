@@ -277,7 +277,7 @@ class TransferExporter @Inject constructor(
                     // skip any leftover phone download/ folder when active downloads live on an SD card so zip never gets duplicate entries
                     (!downloadsOnExternal || it.name != StoredKind.Downloads.folder)
             }
-            .flatMap { top -> top.walkTopDown().filter { it.isFile }.toList() }
+            .flatMap { top -> top.walkTopDown().filter { it.isFile && it.relativeTo(root).invariantSeparatorsPath.split('/').none(BackupPolicy::sensitive) }.toList() }
             .map { it.relativeTo(root).invariantSeparatorsPath to it }
         if (!downloadsOnExternal) return onPhone
         // downloads kept on a memory card go in under the same name, so the other phone finds them where it looks

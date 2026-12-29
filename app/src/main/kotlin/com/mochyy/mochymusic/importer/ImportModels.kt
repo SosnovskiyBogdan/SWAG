@@ -135,6 +135,9 @@ data class ImportOptions(
 data class UnmatchedTrack(
     val track: ImportedTrack,
     val playlistName: String?,
+    val position: Int = 0,
+    val reason: String = "",
+    val libraryOnly: Boolean = false,
 )
 
 data class ImportProgress(
@@ -145,6 +148,9 @@ data class ImportProgress(
     val rejected: Int = 0,
     val exceptions: Int = 0,
     val matchedTracks: Int = 0,
+    val duplicateMatches: Int = 0,
+    val alreadyLinked: Int = 0,
+    val libraryAdded: Int = 0,
     val currentLabel: String = "",
     val isDone: Boolean = false,
     val cancelled: Boolean = false,

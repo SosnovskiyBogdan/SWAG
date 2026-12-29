@@ -151,8 +151,10 @@ class CloudBackupManager @Inject constructor(
 
     /** signs out of the backup cloud here; the backups already up there stay */
     suspend fun disconnect() {
-        forgetOldLogin()
+        val old = accounts.current()
         accounts.save(null)
+        CloudBackupSchedule.apply(context, on = false, everyMinutes = CloudBackupSchedule.DefaultEveryMinutes)
+        if (old != null) OAuthApp.of(old.kind)?.revoke(old.accessToken)
     }
 
     /** the page showed a finished backup or a problem, so it goes back to rest */

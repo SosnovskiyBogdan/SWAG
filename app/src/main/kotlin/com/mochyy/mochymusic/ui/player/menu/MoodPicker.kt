@@ -44,7 +44,7 @@ internal fun MoodPicker(dismiss: () -> Unit) {
                             val songs = withTimeoutOrNull(5000) {
                                 CatalogBackend.search(query, SearchFilter.FILTER_SONG).getOrNull()?.items
                             }.orEmpty().filterIsInstance<SongItem>().filter {
-                                !it.isVideoSong && (!clean || !it.explicit) && it.id != before &&
+                                FlowTaste.mutedUntil(it.id) <= System.currentTimeMillis() && !it.isVideoSong && (!clean || !it.explicit) && it.id != before &&
                                     !FlowTaste.blocked(it.artists.map { a -> a.name }) && !RecommendationFilter.unwanted(it) &&
                                     (!AiMusicFilter.isOn || !AiMusicFilter.looksAi(it.toMediaMetadata()))
                             }
@@ -52,7 +52,7 @@ internal fun MoodPicker(dismiss: () -> Unit) {
                             if (seed == null || before != player.mediaMetadata.value?.id || OfflineMode.isOn) failed=true
                             else {
                                 player.playQueue(YouTubeQueue.flow(seed.toMediaMetadata(), FlowTaste.recentIds(),
-                                    novelty=context.getSharedPreferences("swag_home",0).getInt("discovery",40), familiar=FlowTaste.knownIds()))
+                                    novelty=context.getSharedPreferences("swag_home",0).getInt("discovery",40), familiar=FlowTaste.knownIds(), clean=clean))
                                 dismiss()
                             }
                         } catch (e: CancellationException) { throw e }

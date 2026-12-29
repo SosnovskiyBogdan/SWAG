@@ -347,7 +347,11 @@ class App : Application(), SingletonImageLoader.Factory {
         val defaultDiskCacheMb = if (tv) 128 else 512
         return ImageLoader.Builder(this).apply {
             components {
-                add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { AppProxy.sharedClient }))
+                val covers = AppProxy.sharedClient.newBuilder().addInterceptor { chain ->
+                    if (com.mochyy.mochymusic.utils.OfflineMode.isOn) throw com.mochyy.mochymusic.backend.OfflineModeException()
+                    chain.proceed(chain.request())
+                }.build()
+                add(coil3.network.okhttp.OkHttpNetworkFetcherFactory(callFactory = { covers }))
                 add(SvgDecoder.Factory())
                 add(com.mochyy.mochymusic.utils.ImageRetry)
             }

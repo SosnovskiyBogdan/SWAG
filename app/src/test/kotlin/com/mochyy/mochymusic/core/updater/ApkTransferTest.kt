@@ -8,6 +8,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ApkTransferTest {
+    @Test fun updateSpaceAndDigest() {
+        assertEquals(1024L * 1024 + 300L, requiredUpdateSpace(500, 200))
+        assertEquals(1024L * 1024 + 600L, requiredUpdateSpace(500, 0, 100))
+        val file = File.createTempFile("apk", ".tmp")
+        try {
+            file.writeText("abc")
+            val hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+            assertTrue(matchesReleaseDigest(file, hash))
+            file.appendText("d")
+            assertFalse(matchesReleaseDigest(file, hash))
+            assertFalse(matchesReleaseDigest(file, "oops"))
+        } finally { file.delete() }
+    }
     @Test fun deltaPath() {
         val apk = "https://github.com/SosnovskiyBogdan/SWAG/releases/download/v11.2.0/SWAG-11.2.0.apk"
         check(deltaMirror(apk, "11.1.0") == "https://raw.githubusercontent.com/SosnovskiyBogdan/SWAG/v11.2.0/apk/from-11.1.0.swagd")

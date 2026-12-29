@@ -118,6 +118,7 @@ constructor(
 
     private val played = appContext.getSharedPreferences("auto_offline_tracks", 0)
     private val trimLock = kotlinx.coroutines.sync.Mutex()
+    private val autoAdmission = kotlinx.coroutines.sync.Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
@@ -399,22 +400,23 @@ constructor(
         scope.launch { followBatches() }
         scope.launch { followAutoDownloads(context) }
 
-        // offline mode holds downloads where they are rather than failing them and they carry on when it's turned off, only then since resuming whenever offline reads off would undo downloads paused for another reason
+        // A policy pause may only release a pause it owns. Listen to capability
+        // changes too: a roaming handover need not replace the default network.
         scope.launch {
-            var wasOffline = false
-            context.dataStore.data
-                .map { it[OfflineModeKey] ?: false }
-                .distinctUntilChanged()
-                .collect { offline ->
-                    kotlinx.coroutines.withContext(Dispatchers.Main) {
-                        if (offline) {
-                            downloadManager.pauseDownloads()
-                        } else if (wasOffline) {
-                            downloadManager.resumeDownloads()
-                        }
+            var held = false
+            combine(context.dataStore.data, connectivityManager.observeRoaming()) { prefs, roaming ->
+                pauseForDataPolicy(prefs[OfflineModeKey] == true, prefs[blockRoamingKey] ?: true, roaming)
+            }.distinctUntilChanged().collect { blocked ->
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    if (blocked && !downloadManager.downloadsPaused) {
+                        held = true
+                        downloadManager.pauseDownloads()
+                    } else if (!blocked && held) {
+                        held = false
+                        downloadManager.resumeDownloads()
                     }
-                    wasOffline = offline
                 }
+            }
         }
     }
 
@@ -681,10 +683,36 @@ constructor(
             NetworkBudget.limited(connectivityManager) ||
             com.mochyy.mochymusic.utils.DataSaver.isActive(appContext) ||
             appContext.filesDir.usableSpace < 1024L * 1024 * 1024) return
+        // Opportunistic copies must never queue behind manual transfers.
+        if (downloads.value.values.any { it.isUnderWay }) return
         startAutoDownload(appContext, songId, fromPlayback = true)
     }
 
     private suspend fun startAutoDownload(context: Context, songId: String, fromPlayback: Boolean = false) {
+        if (OfflineMode.isOn) return
+        autoAdmission.lock()
+        try {
+            admitAutoSong(context, songId, fromPlayback)
+        } finally {
+            autoAdmission.unlock()
+        }
+    }
+
+    private suspend fun admitAutoSong(context: Context, songId: String, fromPlayback: Boolean) {
+        // Leave the Media3 waiting list for explicit requests. Never pause or
+        // re-enqueue active jobs just to change priority.
+        if (downloads.value[songId]?.state?.let { it != Download.STATE_FAILED } == true) return
+        val slots = kotlinx.coroutines.withContext(Dispatchers.Main) { downloadManager.maxParallelDownloads }
+        downloads.first { state ->
+            var active = 0
+            var queued = false
+            for (file in state.values) {
+                if (file.state == Download.STATE_DOWNLOADING) active++
+                else if (file.isUnderWay) queued = true
+                if (active >= slots || queued) break
+            }
+            admitAutoDownload(active, queued, slots)
+        }
         if (OfflineMode.isOn) return
         // already saved, on its way, or stopped by hand: asking again would start a finished one over
         val known = downloads.value[songId]
@@ -706,6 +734,9 @@ constructor(
                 androidx.media3.exoplayer.offline.DownloadService.sendAddDownload(context, ExoDownloadService::class.java, request, false)
             }.onFailure { downloadManager.addDownload(request) }
         }
+        // sendAddDownload is asynchronous. Wait for admission before handing
+        // a second automatic request to the service, with a bound on failure.
+        kotlinx.coroutines.withTimeoutOrNull(5000L) { downloads.first { it[songId] !== known } }
     }
 
     private val Download.isUnderWay: Boolean

@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.media3.exoplayer.offline.DownloadRequest
+import androidx.media3.exoplayer.offline.Download
 import androidx.media3.exoplayer.offline.DownloadService
 import com.mochyy.mochymusic.LocalDatabase
 import com.mochyy.mochymusic.LocalPlayerConnection
@@ -66,12 +67,21 @@ internal fun StudioEntry(current: MediaMetadata?, active: Boolean, clean: Boolea
             if (panel == 0) {
                 var hidden by remember { mutableStateOf(FlowTaste.excluded) }
                 var ranks by remember { mutableStateOf(FlowTaste.profile()) }
+                var alternate by remember { mutableStateOf(FlowTaste.second) }
+                var expiry by remember(current?.id, alternate) { mutableLongStateOf(FlowTaste.mutedUntil(current?.id.orEmpty())) }
+                StudioSwitch("Второй профиль FLOW", alternate) { next ->
+                    FlowTaste.switchProfile(context, next)
+                    alternate = next
+                    ranks = FlowTaste.profile()
+                    hidden = FlowTaste.excluded
+                }
+                Text("Обучение и исключения отдельные. Библиотека и история общие. Изменения действуют с новой подборки.")
                 val artist = current?.artists?.firstOrNull()?.name.orEmpty()
                 if (active && current != null && artist.isNotBlank()) {
                     Text("$artist · ${current.title}")
                     Row {
                         listOf("Больше такого" to 4, "Меньше такого" to -5).forEach { (name,delta) ->
-                            TextButton(enabled = !FlowTaste.paused, onClick = {
+                            TextButton(enabled = !FlowTaste.paused && !FlowTaste.privateSession, onClick = {
                                 scope.launch {
                                     withContext(Dispatchers.IO) {
                                         FlowTaste.note(context,current.id,delta)
@@ -83,10 +93,24 @@ internal fun StudioEntry(current: MediaMetadata?, active: Boolean, clean: Boolea
                             }) { Text(name) }
                         }
                     }
+                    val excluded = artist.trim().lowercase() in hidden
                     TextButton(onClick = {
-                        FlowTaste.exclude(context,artist,true)
+                        FlowTaste.exclude(context, artist, !excluded)
                         hidden = FlowTaste.excluded
-                    }) { Text("Исключить из следующих подборок") }
+                    }) { Text(if (excluded) "Вернуть исполнителя" else "Исключить исполнителя из FLOW") }
+                }
+                if (current != null) {
+                    val muted = expiry > System.currentTimeMillis()
+                    if (muted) {
+                        val until = java.text.DateFormat.getDateTimeInstance(
+                            java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT
+                        ).format(java.util.Date(expiry))
+                        Text("«${current.title}» не появится в новых подборках FLOW до $until. Песню можно включить вручную.")
+                    }
+                    TextButton(onClick = {
+                        expiry = if (muted) 0L else snoozeUntil(System.currentTimeMillis())
+                        FlowTaste.mute(context, current.id, expiry)
+                    }) { Text(if (muted) "Вернуть песню в FLOW" else "Не предлагать песню 7 дней") }
                 }
                 var confirm by remember { mutableStateOf(false) }
                 TextButton(onClick={ confirm=true }) { Text("Сбросить обучение FLOW") }
@@ -96,6 +120,7 @@ internal fun StudioEntry(current: MediaMetadata?, active: Boolean, clean: Boolea
                         FlowTaste.reset(context)
                         ranks=emptyList()
                         hidden=emptySet()
+                        expiry=0L
                         confirm=false
                     }) { Text("Сбросить") } },
                     dismissButton={ TextButton(onClick={confirm=false}) { Text("Отмена") } })
@@ -118,6 +143,7 @@ internal fun StudioEntry(current: MediaMetadata?, active: Boolean, clean: Boolea
                 var minutes by remember { mutableLongStateOf(0) }
                 var count by remember { mutableIntStateOf(0) }
                 var busy by remember { mutableStateOf(true) }
+                var lastTrip by remember { mutableStateOf(prefs.getString("trip_ids", "").orEmpty()) }
                 var sent by remember(hours) { mutableStateOf(false) }
                 val hour = remember { LocalDateTime.now().hour }
                 val offline = OfflineMode.isOn || !player.service.flowConnected
@@ -155,7 +181,8 @@ internal fun StudioEntry(current: MediaMetadata?, active: Boolean, clean: Boolea
                                     (if (tab == 3) !local && song.id.matches(Regex("[A-Za-z0-9_-]{11}")) else !offline || local) &&
                                         (!clean || !song.explicit) && !RecommendationFilter.unwanted(song.toMediaItem()) &&
                                         (!AiMusicFilter.isOn || !AiMusicFilter.looksAi(song)) &&
-                                        (tab == 1 || !FlowTaste.blocked(song.artists.map { it.name }))
+                                        (tab == 1 || !FlowTaste.blocked(song.artists.map { it.name })) &&
+                                        ((tab != 2 && tab != 4) || FlowTaste.mutedUntil(song.id) <= System.currentTimeMillis())
                                 }
                             when(tab) {
                                 2 -> djSequence(allowed,hour,player::cachedTrackAnalysis)
@@ -183,6 +210,14 @@ internal fun StudioEntry(current: MediaMetadata?, active: Boolean, clean: Boolea
                             Text("SWAG  /  $days дней",color=Color.White)
                             Text("$minutes мин",color=Color.White,fontSize=34.sp,fontWeight=FontWeight.Black)
                             Text("$count разных треков",color=Color.White)
+                            if (count > 0) TextButton(onClick = {
+                                val share = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(android.content.Intent.EXTRA_TEXT, "SWAG · За $days дн. я слушал музыку $minutes мин. Разных треков — $count.")
+                                }
+                                runCatching { context.startActivity(android.content.Intent.createChooser(share, "Моя статистика")) }
+                                    .onFailure { message("Не найдено приложение для отправки") }
+                            }) { Text("Поделиться статистикой", color = Color.White) }
                         }
                     }
                     2 -> {
@@ -195,6 +230,10 @@ internal fun StudioEntry(current: MediaMetadata?, active: Boolean, clean: Boolea
                         val (auto,setAuto) = rememberPreference(AutoDownloadOnLikeKey,false)
                         StudioSwitch("Длинный буфер в поездке",train,setTrain)
                         StudioSwitch("Скачивать новые лайки автоматически",auto,setAuto)
+                        val (roaming, setRoaming) = rememberPreference(
+                            androidx.datastore.preferences.core.booleanPreferencesKey("swag_block_roaming_downloads"), true)
+                        StudioSwitch("Приостанавливать скачивание в роуминге", roaming, setRoaming)
+                        TripStatus(lastTrip, clean, offline, ::play)
                         Text("Скачать из понравившихся. Уже скачанные пропускаем. Возможен расход мобильного трафика.")
                         Row { listOf(1,2,4).forEach { n ->
                             TextButton(onClick={hours=n}) { Text((if(hours==n) "✓ " else "")+"$n ч") }
@@ -216,48 +255,32 @@ internal fun StudioEntry(current: MediaMetadata?, active: Boolean, clean: Boolea
                 }
                 else if (items.isEmpty()) Text(if (tab==3) "Нет новых треков для скачивания" else "Нет доступных треков")
                 else {
-                    items.take(5).forEachIndexed { i,s -> Text("${i+1}   ${s.title}  ·  ${s.artists.firstOrNull()?.name.orEmpty()}",maxLines=1) }
-                    Button(enabled = tab!=3 || (!sent && !offline), onClick = {
+                    val free = remember(items, tab) { if (tab == 3) context.filesDir.usableSpace else 0L }
+                    val selection = if (tab == 3) items.take(tripLimit(items.map { it.duration }, free)) else items
+                    if (tab == 3) {
+                        val estimate = items.sumOf { tripSize(it.duration) }
+                        Text("На всю подборку ≈ ${(estimate + 1048575) / 1048576} МБ · свободно ${free / 1048576} МБ")
+                        if (selection.size < items.size) Text(if (selection.isEmpty()) "Освободи место для скачивания. Оставляем 128 МБ в запасе."
+                            else "Поместится ${selection.size} из ${items.size}. Оставляем 128 МБ в запасе.")
+                    }
+                    selection.take(5).forEachIndexed { i,s -> Text("${i+1}   ${s.title}  ·  ${s.artists.firstOrNull()?.name.orEmpty()}",maxLines=1) }
+                    Button(enabled = tab!=3 || (!sent && !offline && selection.isNotEmpty()), onClick = {
                         if (tab != 3) play(items) else {
                             sent=true
-                            val queued = items.count { s ->
+                            lastTrip = selection.joinToString(",") { it.id }
+                            prefs.edit().putString("trip_ids", lastTrip).apply()
+                            val queued = selection.count { s ->
                                 runCatching {
                                     val req=DownloadRequest.Builder(s.id,s.id.toUri()).setCustomCacheKey(s.id).setData(s.title.toByteArray()).build()
                                     DownloadService.sendAddDownload(context,ExoDownloadService::class.java,req,false)
                                 }.isSuccess
                             }
-                            message("Передано в загрузки · $queued из ${items.size}")
-                            if (queued < items.size) sent=false
+                            message("Передано в загрузки · $queued из ${selection.size}")
+                            if (queued < selection.size) sent=false
                         }
-                    }) { Text(if(tab!=3) "Слушать · ${items.size}" else if(sent) "В очереди" else if(offline) "Нет сети" else "Скачать · ${items.size}") }
+                    }) { Text(if(tab!=3) "Слушать · ${items.size}" else if(sent) "В очереди" else if(offline) "Нет сети" else "Скачать · ${selection.size}") }
                 }
             }
-        }
-    }
-}
-
-private fun djSequence(source: List<MediaMetadata>, hour: Int,
-    cached: (String) -> com.mochyy.mochymusic.crossmix.TrackAnalysis?): List<MediaMetadata> {
-    val pool = source.take(120).toMutableList()
-    var duration = when(hour) { in 6..11 -> 170; in 12..20 -> 205; else -> 260 }
-    val cues = pool.associate { song -> song.id to cached(song.id)?.let { a ->
-        com.mochyy.mochymusic.playback.DjCue(a.bpm.takeIf { a.isBeatReliable },a.key.takeIf { a.keyConfidence >= .5f })
-    } }
-    var previous: com.mochyy.mochymusic.playback.DjCue? = null
-    val recent = ArrayDeque<String>()
-    return buildList {
-        while (pool.isNotEmpty() && size < 50) {
-            val best = pool.minBy { song ->
-                val name = song.artists.firstOrNull()?.name.orEmpty().lowercase()
-                com.mochyy.mochymusic.playback.djDistance(previous,cues[song.id],song.duration,duration) +
-                    (if (name in recent) 100 else 0) - FlowTaste.artistWeight(name)*4 - FlowTaste.weight(song.id)
-            }
-            add(best)
-            pool.remove(best)
-            previous = cues[best.id]
-            duration = best.duration.coerceIn(100,360)
-            recent.addLast(best.artists.firstOrNull()?.name.orEmpty().lowercase())
-            if (recent.size > 3) recent.removeFirst()
         }
     }
 }
@@ -267,5 +290,45 @@ private fun StudioSwitch(label: String, value: Boolean, change: (Boolean) -> Uni
     Row(Modifier.fillMaxWidth(),verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
         Text(label,Modifier.weight(1f))
         Switch(value,change)
+    }
+}
+
+@Composable
+private fun TripStatus(raw: String, clean: Boolean, offline: Boolean, play: (List<MediaMetadata>) -> Unit) {
+    if (raw.isBlank()) return
+    val db = LocalDatabase.current
+    val context = LocalContext.current
+    val ids = remember(raw) { raw.split(',').distinct().take(100) }
+    val downloads by com.mochyy.mochymusic.LocalDownloadUtil.current.downloads.collectAsState()
+    val tracks by produceState<List<MediaMetadata>>(emptyList(), raw, clean) {
+        value = emptyList()
+        value = withContext(Dispatchers.IO) {
+            val rows = db.getSongsByIds(ids).associateBy { it.id }
+            ids.mapNotNull { rows[it]?.toMediaMetadata() }.filter { s ->
+                (!clean || !s.explicit) && !FlowTaste.blocked(s.artists.map { it.name }) &&
+                    !RecommendationFilter.unwanted(s.toMediaItem()) &&
+                    (!AiMusicFilter.isOn || !AiMusicFilter.looksAi(s))
+            }
+        }
+    }
+    val ready = tracks.filter { downloads[it.id]?.state == Download.STATE_COMPLETED }
+    val failed = tracks.filter { downloads[it.id]?.state == Download.STATE_FAILED }
+    val seconds = ready.sumOf { it.duration.coerceAtLeast(0) }
+    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(18.dp))
+        .padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Последняя подборка", fontWeight = FontWeight.Bold)
+        Text("Доступно без сети · ${ready.size} из ${ids.size} · ${seconds / 60} мин")
+        LinearProgressIndicator(progress = { ready.size.toFloat() / ids.size }, modifier = Modifier.fillMaxWidth())
+        if (ready.isNotEmpty()) Button(onClick = { play(ready) }) { Text("Слушать скачанное") }
+        if (failed.isNotEmpty()) TextButton(enabled = !offline, onClick = {
+            val sent = failed.count { s ->
+                runCatching {
+                    val request = DownloadRequest.Builder(s.id, s.id.toUri()).setCustomCacheKey(s.id)
+                        .setData(s.title.toByteArray()).build()
+                    DownloadService.sendAddDownload(context, ExoDownloadService::class.java, request, false)
+                }.isSuccess
+            }
+            Toast.makeText(context, "Запрошено повторно · $sent из ${failed.size}", Toast.LENGTH_SHORT).show()
+        }) { Text("Повторить после ошибки · ${failed.size}") }
     }
 }

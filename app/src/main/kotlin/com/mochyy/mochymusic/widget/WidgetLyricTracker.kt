@@ -81,12 +81,7 @@ class WidgetLyricTracker(
             // the song may have changed while the lyrics were on their way; then they belong to nobody here
             if (songId != id) return@launch
             val firstAnswer = !answered
-            lines = result?.let { page ->
-                if (page.synced) page else {
-                    val timed = com.mochyy.mochymusic.lyrics.estimatedLines(page.lines, metadata.duration * 1000L)
-                    if (timed === page.lines) page else page.copy(lines = timed, synced = true)
-                }
-            }
+            lines = result
             answered = true
             // "not found" is saved and answers from the database from then on; offline saves nothing, so a retry lets lyrics appear later
             if (result == null) retryAt = SystemClock.elapsedRealtime() + RetryMs

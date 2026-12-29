@@ -60,6 +60,7 @@ import com.mochyy.mochymusic.ui.component.TopToaster
 import com.mochyy.mochymusic.LocalDownloadUtil
 import com.mochyy.mochymusic.LocalPlayerConnection
 import com.mochyy.mochymusic.LocalSyncUtils
+import com.mochyy.mochymusic.playback.likeFromMenu
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.importer.LocalSongRemoval
 import com.mochyy.mochymusic.constants.ListItemHeight
@@ -270,11 +271,7 @@ fun SongMenu(
                 icon = if (song.song.liked) R.drawable.favorite else R.drawable.favorite_border,
                 tint = if (song.song.liked) MaterialTheme.colorScheme.error else Color.White,
                 onClick = {
-                    val s = song.song.toggleLike()
-                    database.query {
-                        update(s)
-                    }
-                    syncUtils.likeSong(s)
+                    database.likeFromMenu(listOf(song.toMediaMetadata()), !song.song.liked, syncUtils, context)
                 },
             )
         },

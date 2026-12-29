@@ -106,7 +106,9 @@ fun OnlineSearchScreen(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
 
     val coroutineScope = rememberCoroutineScope()
-    val viewState by viewModel.viewState.collectAsState()
+    val response by viewModel.viewState.collectAsState()
+    val viewState = response.takeIf { it.forQuery == query }
+        ?: com.mochyy.mochymusic.viewmodels.SearchSuggestionViewState()
     // people on mochy, only once signed in to socials
     val people by peopleViewModel.people.collectAsState()
     LaunchedEffect(query) { peopleViewModel.query.value = query }

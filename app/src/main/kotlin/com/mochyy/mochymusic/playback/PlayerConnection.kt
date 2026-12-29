@@ -840,6 +840,8 @@ class PlayerConnection(
         }
         if (indices.isEmpty()) return
         // kept for the Undo, which puts each one back where it was
+        val undoPlayer = player
+        val shuffledOrder = if (player.shuffleModeEnabled) playOrder() else null
         val removed = indices.map { it to player.getMediaItemAt(it) }
         try {
             // back to front in contiguous runs, one timeline change per run instead of per song, and earlier indices stay valid while later ones go
@@ -854,6 +856,10 @@ class PlayerConnection(
             Timber.tag(TAG).e(e, "Error in removeQueueItems")
             return
         }
+        // A queue switch or a reorder must not put songs into an unrelated queue.
+        val afterRemoval = player.currentTimeline
+        val remaining = List(afterRemoval.windowCount) { afterRemoval.getWindow(it, window).uid }
+        val remainingOrder = if (shuffledOrder != null) playOrder() else emptyList()
         val first = removed.first().second
         TopToaster.show(
             text = if (removed.size == 1) {
@@ -868,8 +874,16 @@ class PlayerConnection(
             iconRes = R.drawable.queue_music,
             actionLabel = context.getString(R.string.undo),
             onAction = {
-                // ascending, so each lands at its old index once the ones before it are back
-                removed.forEach { (index, item) -> player.addMediaItem(index.coerceAtMost(player.mediaItemCount), item) }
+                val now = player.currentTimeline
+                if (player === undoPlayer && now.windowCount >= remaining.size &&
+                    remaining.indices.all { now.getWindow(it, window).uid == remaining[it] }) {
+                    val restore = player.shuffleModeEnabled && now.windowCount == remaining.size &&
+                        canRestoreShuffle(shuffledOrder, remainingOrder, playOrder())
+                    removed.forEach { (index, item) -> player.addMediaItem(index, item) }
+                    if (restore && shuffledOrder != null && shuffledOrder.size == player.mediaItemCount) {
+                        player.setShuffleOrder(DefaultShuffleOrder(shuffledOrder.toIntArray(), System.currentTimeMillis()))
+                    }
+                }
             },
         )
     }

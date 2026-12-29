@@ -54,29 +54,26 @@ constructor(
     @ApplicationContext val context: Context,
     database: MusicDatabase,
 ) : ViewModel() {
-    private data class Credit(val id: String, val title: String, val artist: String) {
-        val titleKey = title.foldMusic()
-        val artistKey = artist.foldMusic()
-    }
     private val localIndex = database.librarySearchRows().map { rows ->
-        rows.map { Credit(it.id, it.title.searchKey(), it.credits.orEmpty().searchKey()) }
-    }.flowOn(Dispatchers.Default).shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000), replay=1)
+        rows.map { SearchCredit(it.id, it.title, it.credits.orEmpty()) }
+    }.flowOn(Dispatchers.Default).shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000, 0), replay = 1)
+
+    // SQLite LIKE folds ASCII only. Reuse the artist list across keystrokes while searching offline.
+    private val artistRows = database.searchArtists("")
+        .flowOn(Dispatchers.IO)
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5000, 0), replay = 1)
 
     val query = MutableStateFlow("")
     // cancel history and network work when the last search panel closes
     val viewState = query
         .flatMapLatest { query ->
             flow<SearchSuggestionViewState> {
+            val offline = query.isNotEmpty() && (com.mochyy.mochymusic.utils.OfflineMode.isOn || !CatalogBackend.isAvailable.value || com.mochyy.mochymusic.modules.graph.AppRoutes.searchSources().isEmpty())
             val local = if (query.trim().length in 3..64 && !query.contains("://") && !query.startsWith("@")) {
                 delay(85)
-                val needle = MusicNeedle(query)
-                val rows = kotlinx.coroutines.withTimeoutOrNull(250L) { localIndex.first() }.orEmpty()
-                val grouped = Array(4) { mutableListOf<String>() }
-                for (row in rows) {
-                    val rank = minOf(needle.rank(row.title,row.titleKey), needle.rank(row.artist,row.artistKey))
-                    if (rank < 4 && grouped[rank].size < OfflinePreviewSize) grouped[rank].add(row.id)
-                }
-                val ids = grouped.flatMap { it }.take(OfflinePreviewSize)
+                val rows = if (offline) localIndex.first()
+                    else kotlinx.coroutines.withTimeoutOrNull(250L) { localIndex.first() }.orEmpty()
+                val ids = rows.previewIds(query, OfflinePreviewSize)
                 val byId = if (ids.isEmpty()) emptyMap() else database.getSongsByIds(ids).associateBy { it.id }
                 ids.mapNotNull { byId[it] }.map { row ->
                     SongItem(id=row.id,title=row.title,thumbnail=row.thumbnailUrl.orEmpty(),explicit=row.song.explicit,
@@ -164,13 +161,16 @@ constructor(
                                 isFromLink = false,
                             )
                         }
-                } else if (com.mochyy.mochymusic.utils.OfflineMode.isOn || !CatalogBackend.isAvailable.value || com.mochyy.mochymusic.modules.graph.AppRoutes.searchSources().isEmpty()) {
+                } else if (offline) {
                     // local-only mode: search only the device library with zero network requests
                     combine(
                         database.searchHistory(query).map { it.take(3) },
                         database.searchSongs(query, OfflinePreviewSize),
                         database.searchAlbums(query, OfflinePreviewSize),
-                        database.searchArtists(query, OfflinePreviewSize),
+                        artistRows.map { list ->
+                            list.asSequence().filter { it.title.contains(query, ignoreCase = true) }
+                                .take(OfflinePreviewSize).toList()
+                        },
                         database.searchPlaylists(query, OfflinePreviewSize),
                     ) { history, songs, albums, artists, playlists ->
                         SearchSuggestionViewState(

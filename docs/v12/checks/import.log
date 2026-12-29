@@ -1,0 +1,4 @@
+10000 / 77 misses / 1 duplicate / unique=9922 batches=429 concurrency=5
+Cancelled after first commit, retained 23
+stopped when catalog offline after 700; retained 694; requests=773
+resume matched baseline

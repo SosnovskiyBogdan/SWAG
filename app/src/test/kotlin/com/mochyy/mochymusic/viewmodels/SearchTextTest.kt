@@ -29,4 +29,22 @@ class SearchTextTest {
         }
         assertEquals(emptyList<String>(), "ab".artistAlternatives())
     }
+
+    @Test fun keyboardLayoutIsOnlyOfferedForEligibleQueries() {
+        assertEquals("криспи", layoutSuggestion("RhBcGb"))
+        for (text in listOf("криспи", "корtr", "@name", "https://example.org", "www.test", "123", "ab")) {
+            assertEquals(null, layoutSuggestion(text))
+        }
+    }
+
+    @Test fun twentyThousandTracksKeepExactAndAlternateMatches() {
+        val rows = List(19998) { SearchCredit("$it", "Песня $it", "Исполнитель $it") } +
+            listOf(SearchCredit("a", "Трек", "КРИСПИ"), SearchCredit("b", "Трек", "ЭКСИ"))
+        for ((key, id) in listOf("криспи" to "a", "экси" to "b", "krispi" to "a", "eksi" to "b",
+            "rhbcgb" to "a", "кирспи" to "a", "эксси" to "b")) {
+            assertEquals(key, listOf(id), rows.previewIds(key, 8))
+        }
+        assertEquals("19997", rows.previewIds("песня 19997", 8).first())
+        assertEquals(8, rows.previewIds("песня", 8).size)
+    }
 }

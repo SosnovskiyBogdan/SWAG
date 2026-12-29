@@ -33,6 +33,7 @@ fun parseImportCsv(
     if (titleIdx < 0) return ParsedImport(emptyList(), emptyMap())
 
     val liked = mutableListOf<ImportedTrack>()
+    val library = mutableListOf<ImportedTrack>()
     val playlists = linkedMapOf<String, MutableList<ImportedTrack>>()
 
     for (row in rows.drop(1)) {
@@ -41,7 +42,7 @@ fun parseImportCsv(
         val type = cell(typeIdx)?.lowercase()
         val isLiked = type == "мне нравится" || type == "избранное" || type == "favorite" || type == "favorites" || type == "liked" || type == "liked songs"
         // tunemymusic also lists albums/artists the user follows; only songs are importable
-        if (type != null && !isLiked && type != "плейлист" && type != "трек" && type != "песня" && type != "playlist" && type != "track" && type != "song") continue
+        if (type != null && type != "library" && !isLiked && type != "плейлист" && type != "трек" && type != "песня" && type != "playlist" && type != "track" && type != "song") continue
 
         val playlistName = cell(playlistIdx) ?: fallbackName
         val title = cell(titleIdx)
@@ -63,10 +64,10 @@ fun parseImportCsv(
             videoId = videoId,
             thumbnailUrl = cell(thumbnailIdx)?.takeIf { it.startsWith("https://") },
         )
-        if (isLiked) liked.add(track) else playlists.getOrPut(playlistName) { mutableListOf() }.add(track)
+        if (type == "library") library.add(track) else if (isLiked) liked.add(track) else playlists.getOrPut(playlistName) { mutableListOf() }.add(track)
     }
 
-    return ParsedImport(liked, playlists)
+    return ParsedImport(liked, playlists, librarySongs = library)
 }
 
 /** kept for the setup wizard, which only ever offered tunemymusic files */
@@ -130,9 +131,14 @@ private fun StringBuilder.appendCsvLine(fields: List<String>) {
 
 private fun parseCsvRows(text: String): List<List<String>> {
     val content = text.removePrefix("﻿")
-    // excel in some locales saves "csv" with semicolons; pick whichever the header uses more
-    val headerLine = content.substringBefore('\n')
-    val delimiter = if (headerLine.count { it == ';' } > headerLine.count { it == ',' }) ';' else ','
+    val headerLine = content.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty()
+    val separators = linkedMapOf(',' to 0, ';' to 0, '\t' to 0)
+    var quoted = false
+    for (c in headerLine) {
+        if (c == '"') quoted = !quoted
+        if (!quoted && c in separators) separators[c] = separators.getValue(c) + 1
+    }
+    val delimiter = separators.maxBy { it.value }.key
     val rows = mutableListOf<List<String>>()
     var row = mutableListOf<String>()
     val field = StringBuilder()
@@ -165,14 +171,63 @@ private fun parseCsvRows(text: String): List<List<String>> {
             when (c) {
                 '"' -> inQuotes = true
                 delimiter -> endField()
-                '\r' -> {}
+                '\r' -> {
+                    endRow()
+                    if (content.getOrNull(i + 1) == '\n') i++
+                }
                 '\n' -> endRow()
                 else -> field.append(c)
             }
         }
         i++
     }
+    require(!inQuotes) { "В CSV не закрыты кавычки" }
     if (field.isNotEmpty() || row.isNotEmpty()) endRow()
 
     return rows
+}
+
+/** Document providers can omit or under-report size. Bound the actual stream as well. */
+internal fun java.io.InputStream.readImportCsv(limit: Int = 40 * 1024 * 1024): String {
+    val bytes = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(16384)
+    while (true) {
+        val n = read(buffer)
+        if (n < 0) break
+        require(n <= limit - bytes.size()) { "CSV слишком большой" }
+        bytes.write(buffer, 0, n)
+    }
+    val raw = bytes.toByteArray()
+    return try {
+        raw.decodeToString(throwOnInvalidSequence = true)
+    } catch (_: java.nio.charset.CharacterCodingException) {
+        raw.toString(charset("windows-1251"))
+    }
+}
+
+internal fun writeMissedCsv(misses: List<UnmatchedTrack>): String = buildString {
+    append('\uFEFF')
+    appendCsvLine(listOf("Type", "Playlist name", "Track name", "Artist name", "Album", "Duration (ms)", "Позиция", "Причина"))
+    misses.sortedWith(compareBy({ it.playlistName }, { it.libraryOnly }, { it.position })).forEach { miss ->
+        val song = miss.track
+        val type = when {
+            miss.libraryOnly -> "Library"
+            miss.playlistName == null -> "Favorite"
+            else -> "Playlist"
+        }
+        appendCsvLine(listOf(type, miss.playlistName.orEmpty(), song.title, song.artist, song.album.orEmpty(),
+            song.durationMs?.toString().orEmpty(), miss.position.toString(), miss.reason))
+    }
+}
+
+private val videoKey = Regex("[A-Za-z0-9_-]{11}")
+internal fun playlistEntry(id: String, local: String?, duration: Int, title: String, artist: String): String? {
+    val location = when {
+        local != null -> local.takeIf { it.startsWith("content://") || it.startsWith("file://") } ?: return null
+        videoKey.matches(id) -> "https://music.youtube.com/watch?v=$id"
+        else -> return null
+    }
+    if (location.any { it.isISOControl() } || '?' in location && local != null) return null
+    val label = "$artist - $title".replace('\r', ' ').replace('\n', ' ')
+    return "#EXTINF:${duration.takeIf { it > 0 } ?: -1},$label\n$location\n"
 }

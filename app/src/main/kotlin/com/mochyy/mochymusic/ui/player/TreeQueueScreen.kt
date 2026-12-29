@@ -97,6 +97,7 @@ internal fun TreeQueueScreen(
             .padding(horizontal = 12.dp)
             .padding(top = 8.dp, bottom = contentBottomInset.coerceAtLeast(12.dp)),
     ) {
+        SaveQueue(queue.items, queue.title, accent)
         // header frame
         Column(
             modifier = Modifier

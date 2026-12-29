@@ -80,10 +80,10 @@ class TrackMatcher(
                 thumbnail = track.thumbnailUrl ?: "https://i.ytimg.com/vi/$id/hqdefault.jpg",
             )
         }
-        matches?.pinned(track)?.let { return it.pinnedSong() }
+        matches?.pinned(track, source)?.let { return it.pinnedSong() }
 
         if (source == ImportSource.YANDEX_MUSIC) matches?.cachedYandex(track)?.let { return it }
-        val key = "${normalizeText(track.title)}|${track.album}|${track.isrc}|${normalizeText(track.artist)}|${track.durationMs}"
+        val key = "${normalizeText(track.title)}|${track.album}|${track.isrc.canonicalIsrc()}|${normalizeText(track.artist)}|${track.durationMs}"
         // One lookup per recording per import, including concurrent duplicates.
         val lock = lookups.getOrPut(key) { Mutex() }
         val result = lock.withLock {
@@ -119,7 +119,7 @@ class TrackMatcher(
         pick(track, songs, SONG_ACCEPT)?.let { return it }
 
         // ISRC lookup resolves cross-country & non-Latin title mismatches directly to official Topic/ATV recordings
-        val isrc = track.isrc?.trim()?.takeIf { it.length >= 10 }
+        val isrc = track.isrc.canonicalIsrc()
         if (isrc != null) {
             val byIsrc = search(isrc, com.mochyy.mochymusic.module.catalog.SearchFilter.FILTER_SONG).map { it to score(track, it) }
             pick(track, byIsrc, SONG_FALLBACK_ACCEPT)?.let { return it }
@@ -161,7 +161,7 @@ class TrackMatcher(
     ): SongItem? {
         val primary = splitArtists(track.artist).firstOrNull() ?: return null
         val alternate = "$primary ${cleanTitleForSearch(track.title)}".trim()
-        val isrc = track.isrc?.trim()?.takeIf { it.matches(Regex("[A-Za-z]{2}[A-Za-z0-9]{3}[0-9]{7}")) }
+        val isrc = track.isrc.canonicalIsrc()
         var answered = false
         val candidates = mutableMapOf<String, Pair<SongItem, Double>>()
         suspend fun lookup(call: suspend () -> List<SongItem>): List<SongItem>? = try {
@@ -189,6 +189,13 @@ class TrackMatcher(
             best(0.84)?.let { return it }
         }
         if (online) {
+            // The catalog may return unrelated results for a code. Keep the usual version and credit checks.
+            if (isrc != null) {
+                val rows = lookup { paced { search(Lookup.SONG, isrc) } }
+                answered = rows != null
+                merge(rows)
+                best(0.84)?.let { return it }
+            }
             val primaryRows = try {
                 paced { search(Lookup.SONG, query) }
             } catch (e: CancellationException) {
@@ -197,7 +204,7 @@ class TrackMatcher(
                 if (e.message?.contains("429") == true) throw CatalogSearchUnavailable()
                 null
             }
-            answered = primaryRows != null
+            answered = answered || primaryRows != null
             merge(primaryRows)
             best(0.84)?.let { return it }
         }
@@ -208,7 +215,6 @@ class TrackMatcher(
         if (extra != null) requests.add { extra(alternate) }
         if (online) {
             requests.add { paced { search(Lookup.VIDEO, alternate) } }
-            if (isrc != null) requests.add { paced { search(Lookup.SONG, isrc) } }
             if (!alternate.equals(query, true)) requests.add { paced { search(Lookup.SONG, alternate) } }
         }
         if (requests.isNotEmpty()) coroutineScope {

@@ -743,6 +743,8 @@ fun HomeScreen(
     val accountName by viewModel.accountName.collectAsStateWithLifecycle()
     val accountImageUrl by viewModel.accountImageUrl.collectAsStateWithLifecycle()
     val profilePicUri by rememberPreference(ProfilePicUriKey, "")
+    val compactHome by rememberPreference(
+        androidx.datastore.preferences.core.booleanPreferencesKey("swag_compact_home"), false)
     val homeSectionOrder by rememberPreference(HomeSectionOrderKey, "")
     val homeHiddenSections by rememberPreference(HomeHiddenSectionsKey, "")
 
@@ -1368,7 +1370,11 @@ fun HomeScreen(
                         ),
                         overscrollEffect = edge,
                     ) {
-                when (homeStyle) {
+                if (compactHome) {
+                    item(key = "compact_margin") {
+                        Spacer(Modifier.height(94.dp))
+                    }
+                } else when (homeStyle) {
                     HomeStyle.MOCHYY -> {
                         item(key = "hero", contentType = "hero") {
                             val gachaPool by viewModel.gachaPool.collectAsStateWithLifecycle()
@@ -1509,7 +1515,7 @@ fun HomeScreen(
                 }
 
                 // nothing but bones while the launch intro plays; the rows reveal once it lands
-                if (!launchHold) homeSections.forEach { section ->
+                if (!launchHold) homeSections.filter { !compactHome || it == HomeSection.Pinned || it == HomeSection.RecentlyPlayed }.forEach { section ->
                     when (section) {
                         HomeSection.Pinned -> {
                             pinnedItems.takeIf { it.isNotEmpty() }?.let { items ->

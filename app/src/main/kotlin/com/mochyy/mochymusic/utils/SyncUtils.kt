@@ -3,6 +3,7 @@
 package com.mochyy.mochymusic.utils
 
 import android.content.Context
+import com.mochyy.mochymusic.playback.LikePullGuard
 import androidx.datastore.preferences.core.edit
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.backend.CatalogBackend
@@ -750,7 +751,9 @@ class SyncUtils @Inject constructor(
 
     private suspend fun executeLikeSong(s: SongEntity) = withContext(Dispatchers.IO) {
         // before the YouTube check: a love on Last.fm or Libre.fm doesn't need a YouTube account
-        val artist = database.song(s.id).firstOrNull()?.artists?.firstOrNull()?.name
+        val current = database.song(s.id).firstOrNull() ?: return@withContext
+        if (current.song.liked != s.liked) return@withContext
+        val artist = current.artists.firstOrNull()?.name
         if (artist != null) scrobbler.love(artist, s.title, s.liked)
 
         if (s.isLocal) return@withContext
@@ -789,10 +792,10 @@ class SyncUtils @Inject constructor(
         }
 
         updateState { copy(likedSongs = SyncStatus.Syncing, currentOperation = context.getString(R.string.final_sync_liked_songs)) }
-        YouTubeLikesMemory.exclusive { pullLikedSongs() }
+        YouTubeLikesMemory.exclusive { LikePullGuard.watch { edited -> pullLikedSongs(edited) } }
     }
 
-    private suspend fun pullLikedSongs() {
+    private suspend fun pullLikedSongs(edited: Set<String>) {
         withRetryResult {
             CatalogBackend.playlist("LM").completed()
         }.onSuccess { page ->
@@ -812,6 +815,7 @@ class SyncUtils @Inject constructor(
                 if (pendingStates.isNotEmpty()) {
                     val donePending = mutableSetOf<String>()
                     for ((id, wantedLiked) in pendingStates) {
+                        if (id in edited) continue
                         val isLikedLocally = id in localIds
                         if (wantedLiked) {
                             when {
@@ -863,6 +867,7 @@ class SyncUtils @Inject constructor(
                     remoteIds = effectiveRemoteIds,
                     wholeList = page.songsContinuation == null,
                     keep = pushedLikes + keptLikes,
+                    edited = edited,
                 )
 
                 val now = LocalDateTime.now()
@@ -893,7 +898,8 @@ class SyncUtils @Inject constructor(
                     }
                     if (work.isEmpty()) return@forEach
                     database.withTransaction {
-                        work.forEach { (index, song) ->
+                        work.forEach applyLike@ { (index, song) ->
+                            if (song.id in edited) return@applyLike
                             val dbSong = existingById[song.id]
                             val isVideoSong = song.isVideoSong
                             val timestamp = now.minusSeconds(index.toLong())
@@ -929,7 +935,7 @@ class SyncUtils @Inject constructor(
         }
     }
 
-    private suspend fun unlikeDroppedOnYouTube(localSongs: List<Song>, remoteIds: Set<String>, wholeList: Boolean, keep: Set<String>) {
+    private suspend fun unlikeDroppedOnYouTube(localSongs: List<Song>, remoteIds: Set<String>, wholeList: Boolean, keep: Set<String>, edited: Set<String>) {
         val seen = YouTubeLikesMemory.seen(context)
         val droppedIds = YouTubeLikesMemory.droppedOnYouTube(localSongs.map { it.id }, seen, remoteIds, wholeList, keep)
         if (droppedIds == null) {
@@ -937,12 +943,12 @@ class SyncUtils @Inject constructor(
             YouTubeLikesMemory.rememberSeen(context, seen.orEmpty() + remoteIds)
             return
         }
-        val dropped = localSongs.filter { it.id in droppedIds }
+        val dropped = localSongs.filter { it.id in droppedIds && it.id !in edited }
         if (dropped.isNotEmpty()) {
             YouTubeLikesMemory.recordRemoved(context, dropped.associate { it.id to it.song.likedDate })
             dropped.chunked(100).forEach { chunk ->
                 database.withTransaction {
-                    chunk.forEach { song -> update(song.song.localToggleLike()) }
+                    chunk.forEach { song -> if (song.id !in edited) update(song.song.localToggleLike()) }
                 }
             }
         }

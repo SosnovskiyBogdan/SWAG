@@ -51,6 +51,7 @@ import com.mochyy.mochymusic.playback.voice.VoicePicker
 import com.mochyy.mochymusic.playback.voice.VoiceRequest
 import com.mochyy.mochymusic.playback.voice.VoiceSearch
 import com.mochyy.mochymusic.utils.dataStore
+import com.mochyy.mochymusic.utils.OfflineMode
 import com.mochyy.mochymusic.utils.get
 import com.mochyy.mochymusic.utils.reportException
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -209,7 +210,16 @@ constructor(
         scope.future(Dispatchers.IO) {
             val children =
                 when (parentId) {
-                    MusicService.ROOT -> rootChildren()
+                    MusicService.ROOT -> if (browser.packageName == "com.google.android.projection.gearhead") {
+                        listOf(
+                            likedSongsMediaItem(database.likedSongsCount().first()),
+                            downloadedSongsMediaItem(completedDownloads()),
+                            carQueueFolder(),
+                            carLibraryFolder(),
+                        )
+                    } else rootChildren()
+                    carLibrary -> rootChildren()
+                    carQueue -> withContext(Dispatchers.Main) { carQueueItems(session.player) }
 
                     OriginCard.ListQueue -> OriginCard.onePage(
                         withContext(Dispatchers.Main) { OriginCard.queue(session.player) },
@@ -269,8 +279,8 @@ constructor(
 
                     MusicService.PLAYLIST -> {
                         val likedSongCount = database.likedSongsCount().first()
-                        val downloadedSongCount = downloadUtil.downloads.value.size
-                        val youtubePlaylists = try {
+                        val downloadedSongCount = completedDownloads()
+                        val youtubePlaylists = if (OfflineMode.isOn) emptyList() else try {
                             CatalogBackend.home().getOrNull()?.sections
                                 ?.flatMap { it.items }
                                 ?.filterIsInstance<PlaylistItem>()
@@ -434,7 +444,7 @@ constructor(
                 }
 
                 try {
-                    val onlineResults = CatalogBackend.search(query, com.mochyy.mochymusic.module.catalog.SearchFilter.FILTER_SONG)
+                    val onlineResults = if (OfflineMode.isOn) emptyList() else CatalogBackend.search(query, com.mochyy.mochymusic.module.catalog.SearchFilter.FILTER_SONG)
                         .getOrNull()
                         ?.items
                         ?.filterIsInstance<SongItem>()
@@ -481,6 +491,19 @@ constructor(
         startPositionMs: Long,
     ): ListenableFuture<MediaItemsWithStartPosition> {
         mediaItems.singleOrNull()?.takeIf(VoiceSearch::isRequest)?.let { return playVoice(mediaSession, controller, it) }
+        val selected = mediaItems.singleOrNull()?.mediaId
+        if (selected != null && selected.startsWith("$carQueue/")) {
+            val path = selected.split("/", limit = 3)
+            val index = path.getOrNull(1)?.toIntOrNull()
+            val player = mediaSession.player
+            if (index != null && index in 0 until player.mediaItemCount &&
+                player.getMediaItemAt(index).mediaId == path.getOrNull(2)) {
+                if (player.playbackState == Player.STATE_IDLE) player.prepare()
+                player.seekToDefaultPosition(index)
+                player.play()
+            }
+            return Futures.immediateCancelledFuture()
+        }
         if (controller.packageName == OriginCard.Package) {
             mediaItems.singleOrNull()?.let { playFromOriginCard(mediaSession, it.mediaId) }?.let { return it }
         }
@@ -767,6 +790,37 @@ constructor(
                 .build(),
         ).build()
 
+    private val carQueue = "swag_current_queue"
+    private val carLibrary = "swag_library"
+
+    private fun completedDownloads() = downloadUtil.downloads.value.values.count { it.state == Download.STATE_COMPLETED }
+
+    private fun carQueueFolder() = browsableMediaItem(
+        carQueue, "Очередь", null, drawableUri(R.drawable.queue_music), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+    )
+
+    private fun carLibraryFolder() = browsableMediaItem(
+        carLibrary, "Медиатека", null, drawableUri(R.drawable.album), MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
+    )
+
+    // Keep the occurrence index for queues with intentional repeats. Give the
+    // browser only display metadata, not internal stream URIs or request headers.
+    private fun carQueueItems(player: Player): List<MediaItem> {
+        val timeline = player.currentTimeline
+        val shuffled = player.shuffleModeEnabled
+        val result = mutableListOf<MediaItem>()
+        var index = player.currentMediaItemIndex
+        while (index in 0 until timeline.windowCount && result.size < 100) {
+            val item = player.getMediaItemAt(index)
+            result += MediaItem.Builder()
+                .setMediaId("$carQueue/$index/${item.mediaId}")
+                .setMediaMetadata(item.mediaMetadata.buildUpon().setIsPlayable(true).setIsBrowsable(false).build())
+                .build()
+            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, shuffled)
+        }
+        return result
+    }
+
     private fun rootChildren() = listOf(
         browsableMediaItem(
             MusicService.SONG,
@@ -808,6 +862,10 @@ constructor(
 
         return when (type) {
             MusicService.ROOT -> rootMediaItem()
+            carQueue -> if (path.size == 1) carQueueFolder() else withContext(Dispatchers.Main) {
+                carQueueItems(service.player).firstOrNull { it.mediaId == mediaId }
+            }
+            carLibrary -> carLibraryFolder()
 
             MusicService.SONG -> {
                 if (path.size == 1) {
@@ -902,7 +960,7 @@ constructor(
     private suspend fun playlistMediaItem(playlistId: String): MediaItem? =
         when (playlistId) {
             PlaylistEntity.LIKED_PLAYLIST_ID -> likedSongsMediaItem(database.likedSongsCount().first())
-            PlaylistEntity.DOWNLOADED_PLAYLIST_ID -> downloadedSongsMediaItem(downloadUtil.downloads.value.size)
+            PlaylistEntity.DOWNLOADED_PLAYLIST_ID -> downloadedSongsMediaItem(completedDownloads())
             else -> database.playlist(playlistId).first()?.toBrowsableMediaItem()
         }
 

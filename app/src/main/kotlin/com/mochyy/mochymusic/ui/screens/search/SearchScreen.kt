@@ -195,7 +195,8 @@ fun SearchScreen(
                 focusManager.clearFocus()
             } else if (text.isNotEmpty()) {
                 focusManager.clearFocus()
-                when (val parsed = MediaUrlParser.parse(text)) {
+                val parsed = MediaUrlParser.parse(text)
+                when (parsed) {
                     is MediaUrlParser.ParsedUrl.Track -> {
                         active = false
                         playerConnection?.playQueue(YouTubeQueue.radio(parsed.id))
@@ -219,10 +220,8 @@ fun SearchScreen(
                     null ->
                         navController.navigate(searchRoute(text))
                 }
-                if (!pauseSearchHistory) {
-                    coroutineScope.launch(Dispatchers.IO) {
-                        database.query { insert(SearchHistory(query = text)) }
-                    }
+                if (!pauseSearchHistory && parsed == null) {
+                    database.transaction { insert(SearchHistory(query = text)) }
                 }
             }
         }
@@ -346,9 +345,7 @@ fun SearchScreen(
                             },
                             onSubmit = commit,
                             onDeleteHistory = { entry ->
-                                coroutineScope.launch(Dispatchers.IO) {
-                                    database.query { delete(entry) }
-                                }
+                                database.transaction { delete(entry) }
                             },
                             navController = navController,
                             people = peopleState.people,
@@ -588,6 +585,9 @@ internal fun SearchActiveContent(
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
     val offlineMode by rememberPreference(com.mochyy.mochymusic.constants.OfflineModeKey, defaultValue = false)
+    var beforeLayout by rememberSaveable { mutableStateOf<String?>(null) }
+    val offer = remember(query) { com.mochyy.mochymusic.viewmodels.layoutSuggestion(query) }
+    val undoLayout = beforeLayout?.takeIf { com.mochyy.mochymusic.viewmodels.layoutSuggestion(it) == query }
     if (state.forQuery != query) {
         Box(Modifier.fillMaxSize().padding(top = topPadding), contentAlignment = Alignment.TopCenter) { SearchPillLoader() }
         return
@@ -704,6 +704,18 @@ internal fun SearchActiveContent(
                 }
             }
         } else {
+            val alternative = undoLayout ?: offer
+            if (alternative != null) item(key = "keyboard_layout") {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        beforeLayout = if (undoLayout == null) query else null
+                        onFill(alternative)
+                    },
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                ) {
+                    Text(if (undoLayout != null) "Вернуть «$alternative»" else "Другая раскладка · $alternative")
+                }
+            }
             var renderedSection = false
 
             fun addPeopleSection() {

@@ -37,6 +37,7 @@ import com.mochyy.mochymusic.LocalDatabase
 import com.mochyy.mochymusic.LocalDownloadUtil
 import com.mochyy.mochymusic.LocalPlayerConnection
 import com.mochyy.mochymusic.LocalSyncUtils
+import com.mochyy.mochymusic.playback.likeFromMenu
 import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.importer.LocalSongRemoval
 import com.mochyy.mochymusic.db.entities.PlaylistSongMap
@@ -426,16 +427,9 @@ fun SelectionSongMenu(
                             },
                             onClick = {
                                 val allLiked = songSelection.all { it.song.liked }
+                                val targets = songSelection.map { it.toMediaMetadata() }
+                                database.likeFromMenu(targets, !allLiked, syncUtils, context)
                                 onDismiss()
-                                database.query {
-                                    songSelection.forEach { song ->
-                                        if ((!allLiked && !song.song.liked) || allLiked) {
-                                            val s = song.song.toggleLike()
-                                            update(s)
-                                            syncUtils.likeSong(s)
-                                        }
-                                    }
-                                }
                             }
                         )
                     )

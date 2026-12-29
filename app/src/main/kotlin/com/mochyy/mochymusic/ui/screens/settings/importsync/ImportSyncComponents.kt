@@ -21,6 +21,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -194,7 +196,7 @@ fun PendingImportHost(
 }
 
 @Composable
-private fun ImportReviewDialog(
+internal fun ImportReviewDialog(
     parsed: ParsedImport,
     sourceLabel: String,
     signedIn: Boolean,
@@ -221,7 +223,12 @@ private fun ImportReviewDialog(
             TextButton(onClick = { onImport(mirror && signedIn) }) { Text(stringResource(R.string.import_sync_import_title)) }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Источник · $sourceLabel", style = MaterialTheme.typography.titleSmall)
+            Text("Композиции · ${parsed.totalSongs} строк до проверки повторов", style = MaterialTheme.typography.bodyMedium)
+            if (parsed.librarySongs.isNotEmpty()) {
+                Text("Только в библиотеку · ${parsed.librarySongs.size}")
+            }
             if (parsed.likedSongs.isNotEmpty()) {
                 Text(
                     stringResource(R.string.import_component_liked_songs_count, parsed.likedSongs.size),
@@ -239,7 +246,7 @@ private fun ImportReviewDialog(
                         },
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                if (names.size > 1) {
+                if (names.size > 1 || parsed.likedSongs.isNotEmpty()) {
                     Text(
                         text =
                             names.take(6).joinToString(", ") +
@@ -251,8 +258,18 @@ private fun ImportReviewDialog(
                     )
                 }
             }
+            val preview = remember(parsed) {
+                com.mochyy.mochymusic.importer.previewTracks(parsed.likedSongs, parsed.librarySongs, parsed.playlists.values)
+            }
+            if (preview.isNotEmpty()) {
+                Text("Предпросмотр · ${preview.size} из ${parsed.totalSongs}", style = MaterialTheme.typography.titleSmall)
+                preview.forEachIndexed { index, song ->
+                    Text("${index + 1}. ${song.title} — ${song.artist}", maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                }
+            }
             val needsSearch =
-                parsed.likedSongs.any { it.videoId == null } || parsed.playlists.values.any { list -> list.any { it.videoId == null } }
+                parsed.likedSongs.any { it.videoId == null } || parsed.librarySongs.any { it.videoId == null } || parsed.playlists.values.any { list -> list.any { it.videoId == null } }
             if (needsSearch) {
                 Text(
                     stringResource(R.string.import_component_search_notice),

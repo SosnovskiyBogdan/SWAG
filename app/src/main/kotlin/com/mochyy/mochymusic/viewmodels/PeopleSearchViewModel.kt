@@ -13,14 +13,12 @@ import com.mochyy.mochymusic.social.SocialReply
 import com.mochyy.mochymusic.social.Socials
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -34,7 +32,6 @@ data class PeopleSearchState(
     val myId: String? = null,
 )
 
-@OptIn(FlowPreview::class)
 @HiltViewModel
 class PeopleSearchViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -55,7 +52,7 @@ class PeopleSearchViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             combine(
-                query.debounce(260).distinctUntilChanged(),
+                query,
                 socials.account,
                 limit,
                 includeSelf,
@@ -80,8 +77,11 @@ class PeopleSearchViewModel @Inject constructor(
                     publish(PeopleSearchState(tooShort = true, myId = myId))
                     return@collectLatest
                 }
-                _state.value = PeopleSearchState(loading = true, myId = myId)
-                when (val reply = socials.search(text)) {
+                publish(PeopleSearchState(loading = true, myId = myId))
+                kotlinx.coroutines.delay(260)
+                val reply = socials.search(text)
+                if (input.typed != query.value || !kotlinx.coroutines.currentCoroutineContext().isActive) return@collectLatest
+                when (reply) {
                     is SocialReply.Ok -> {
                         val list = reply.value
                             .let { rows -> if (input.showSelf) rows else rows.filter { it.id != myId } }

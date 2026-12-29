@@ -225,6 +225,8 @@ fun LyricsGlowLine(
     suppressEffectsProvider: () -> Boolean = { suppressEffects },
     // only the blur steps aside, for as long as someone is reading around the page
     holdSharpProvider: () -> Boolean = { false },
+    readerSizeSp: Float = LyricsFontSize.value,
+    partLabel: String? = null,
 ) {
     val wordMotion = motionStyle.risesWords
     val targetAlpha = restingAlphaOf(state)
@@ -292,9 +294,10 @@ fun LyricsGlowLine(
     // a word-timed line sweeps while it's sung, the only kind whose words still to come stay dim
     val sweepsWords = !words.isNullOrEmpty() && leadText.isNotEmpty()
     val hasRuby = !ruby.isNullOrEmpty()
+    val readerHeight = readerSizeSp * LyricsLineHeight.value / LyricsFontSize.value
     val leadStyle = MaterialTheme.typography.headlineSmall.copy(
-        fontSize = LyricsFontSize,
-        lineHeight = if (hasRuby) (LyricsLineHeight.value + RubyHeadroomSp).sp else LyricsLineHeight,
+        fontSize = readerSizeSp.sp,
+        lineHeight = if (hasRuby) (readerHeight + RubyHeadroomSp).sp else readerHeight.sp,
         lineHeightStyle = if (hasRuby) rubyLineHeightStyle(rubyPlacement) else null,
         textAlign = textAlign,
     ).withLetterMotionFeatures(wordMotion)
@@ -395,6 +398,9 @@ fun LyricsGlowLine(
             .then(steadyWrap.modifier),
     ) {
 
+        if (partLabel != null) {
+            Text(partLabel, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .85f))
+        }
         if (translationAbove) {
             TranslationSubText(translation, translationLoading, translationColor, textAlign, above = true)
         }
@@ -402,6 +408,8 @@ fun LyricsGlowLine(
         if (karaokeActive) {
             KaraokeSweepText(
                 text = leadText,
+                fontSize = readerSizeSp.sp,
+                lineHeight = readerHeight.sp,
                 words = words!!,
                 positionProvider = positionProvider,
                 waveAmplitudeProvider = { if (waveEnabled && !suppressEffectsProvider()) waveAmplitudeState.value else 0f },

@@ -1982,6 +1982,10 @@ interface DatabaseDao {
     @Query("UPDATE import_session_song SET liked = 1 WHERE sessionId = :sessionId AND songId = :songId")
     fun markLikedByImport(sessionId: Long, songId: String)
 
+    // Once the user changes a like, an older import no longer owns that decision.
+    @Query("UPDATE import_session_song SET liked = 0, addedToLibrary = CASE WHEN :keepSong THEN 0 ELSE addedToLibrary END WHERE songId = :songId")
+    fun protectManualLike(songId: String, keepSong: Boolean)
+
     @Query(
         "SELECT import_session_song.songId AS songId, MAX(import_session.startedAt) AS importedAt FROM import_session_song " +
             "JOIN import_session ON import_session.id = import_session_song.sessionId " +

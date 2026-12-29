@@ -94,4 +94,70 @@ class FlowOrderTest {
         val mix = FlowOrder(discovery=0,familiar=setOf("b"),taste={ -10 })
         assertEquals(listOf("a","b"),mix.related(listOf("a","b","a")) { it })
     }
+
+    @Test fun artistChannelsAndSpacesAcrossPages() {
+        rank("1:Моя группа")
+        assertEquals("3:Другой", rank("2:МОЯ\u00a0 группа (Official) — Topic", "3:Другой").first())
+        assertEquals("official records", flowArtistKey("Official Records"))
+    }
+
+    @Test fun fiftyTracksWithPageOverlap() {
+        val ids = (0..5).flatMap { page ->
+            session.arrange((page*9..page*9+10).map { it.toString() }, { it }, { it })
+        }
+        assertEquals(56, ids.size)
+        assertEquals(50, ids.take(50).toSet().size)
+    }
+    @Test fun eightDistinctScenarios() {
+        assertEquals(8, flowScenarios.values.map { it.second }.distinct().size)
+        assertEquals(setOf("Спорт","Ночь","За рулём","Грусть","Утро","Фокус","Вечеринка","Андеграунд"),
+            flowScenarios.values.map { it.first }.toSet())
+    }
+
+    @Test fun adultAndSnoozeAreIndependent() {
+        for (explicit in listOf(false, true)) for (clean in listOf(false, true)) {
+            assertEquals(false, flowAllowed(explicit, clean, 101, 100))
+            assertEquals(!(explicit && clean), flowAllowed(explicit, clean, 100, 100))
+        }
+    }
+
+    @Test fun tripReserveAndUnknownLength() {
+        val reserve = 128L * 1024 * 1024
+        val durations = listOf(10, -1, 100)
+        assertEquals(0, tripLimit(durations, reserve))
+        assertEquals(1, tripLimit(durations, reserve + 440000))
+        assertEquals(2, tripLimit(durations, reserve + 220L * 44000))
+        assertEquals(3, tripLimit(durations, Long.MAX_VALUE))
+    }
+
+    @Test fun recentArtistsSurviveSessionRefreshEvenUnderStrongTaste() {
+        val mix = FlowOrder(preferred = setOf("A"), taste = { if (it == "A") 10 else -10 })
+        listOf("A", "B", "C").forEach(mix::rememberArtist)
+        val ranked = mix.arrange(listOf("A","B","C","D"), { it }, { it })
+        assertEquals("D", ranked.first())
+        assertEquals("A", ranked[1])
+    }
+
+    @Test fun recordingVariantsAreNotCollapsed() {
+        val versions = listOf("", " (Remix)", " (Live)", " (Cover)", " (Radio Edit)", " (Slowed)", " (Remastered)")
+        val keys = versions.map { recordingKey("Сон$it", "Экси", "id") }
+        assertEquals(versions.size, keys.distinct().size)
+        assertEquals(keys.first(), recordingKey(" СОН [Official Video]", "ЭКСИ — Topic", "other"))
+    }
+
+    @Test fun wheelResumesRestoredSessionUnlessModeChanged() {
+        assertEquals(false, resumeFlow(false, true, 0, 0))
+        assertEquals(true, resumeFlow(true, false, 0, -1))
+        assertEquals(true, resumeFlow(true, false, 2, 2))
+        assertEquals(false, resumeFlow(true, false, 3, 2))
+    }
+
+    @Test fun snoozeExpiresAtExactlySevenDaysWithoutChangingTrackRadio() {
+        val start = 1_800_000_000_000L
+        val expiry = snoozeUntil(start)
+        assertEquals(start + 604_800_000L, expiry)
+        assertEquals(false, flowAllowed(false, false, expiry, expiry - 1))
+        assertEquals(true, flowAllowed(false, false, expiry, expiry))
+        assertEquals(listOf("muted"), FlowOrder().related(listOf("muted")) { it })
+    }
 }

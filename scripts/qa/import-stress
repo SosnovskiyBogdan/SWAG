@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# Synthetic catalog and persistence. Extract the actual batching loop from the checkout.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+source_file=app/src/main/kotlin/com/mochyy/mochymusic/importer/ImportSteps.kt
+out=$work/Stress.kt
+cat >"$out" <<'KT'
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.*
+import java.util.concurrent.atomic.AtomicInteger
+data class ImportedTrack(val title:String)
+data class Row(val id:String)
+data class Matched(val track:ImportedTrack,val item:Row)
+data class UnmatchedTrack(val track:ImportedTrack,val playlistName:String?,val position:Int=0,val reason:String="",val libraryOnly:Boolean=false)
+enum class ImportSource { YANDEX_MUSIC }
+val source=ImportSource.YANDEX_MUSIC
+object CatalogBackend { val isAvailable=MutableStateFlow(true) }
+object sources { fun searchable()=listOf(1) }
+class CatalogSearchUnavailable:Exception()
+object Timber { fun w(s:String,e:String):Nothing=error(s+e) }
+data class State(val duplicateMatches:Int=0,val unavailable:Int=0,val rejected:Int=0,val exceptions:Int=0,val processedTracks:Int=0,val matchedTracks:Int=0,val currentLabel:String="",val unmatched:List<UnmatchedTrack> = emptyList(),val error:String?=null)
+val progress=MutableStateFlow(State())
+class ImportBackoff:Exception()
+class TrackMatcher(var fail:Boolean=false) {
+ val active=AtomicInteger()
+ val peak=AtomicInteger()
+ suspend fun match(t:ImportedTrack):Row?{
+  peak.accumulateAndGet(active.incrementAndGet(),::maxOf)
+  try {
+   val n=t.title.toInt()
+   if(fail && n>=700)throw CatalogSearchUnavailable()
+   delay(1L+n%4)
+   return if(n%130==0)null else Row(if(n==9999)"1" else t.title)
+  } finally {active.decrementAndGet()}
+ }
+ fun flush(){}
+}
+KT
+sed -n '/private suspend fun matchAll(/,/^    }$/p' "$source_file" |sed 's/android.os.SystemClock.elapsedRealtime()/System.nanoTime().div(1000000L)/g;s/delay(4500L)/delay(1L)/;s/20000L/10L/' >>"$out"
+cat >>"$out" <<'KT'
+fun main()=runBlocking {
+ val rows=List(10000){ImportedTrack(it.toString())}
+ val m=TrackMatcher()
+ val actual=mutableListOf<String>()
+ var batches=0
+ matchAll(m,rows,"test","test"){batch->
+  check(batch.size<=24)
+  if (actual.isEmpty())check(progress.value.processedTracks<=120)
+  actual.addAll(batch.map{it.item.id})
+  batches++
+ }
+ check(actual==(0..9998).filter{it%130!=0}.map{it.toString()})
+ check(progress.value.duplicateMatches==1)
+ check(progress.value.unmatched.map { it.position }.sorted()==(0..9999 step 130).map { it+1 })
+ check(progress.value.matchedTracks==9923 && progress.value.unmatched.size==77 && m.peak.get()<=6)
+ println("10000 / 77 misses / 1 duplicate / unique="+actual.size+" batches="+batches+" concurrency="+m.peak.get())
+ progress.value=State()
+ val persisted=mutableListOf<String>()
+ val job=launch {matchAll(m,rows,"test","test"){batch->persisted.addAll(batch.map{it.item.id});throw CancellationException()}}
+ job.join()
+ check(job.isCancelled && persisted.size==23 && m.active.get()==0)
+ println("Cancelled after first commit, retained 23")
+ progress.value=State()
+ val bad=TrackMatcher(true)
+ val seen=mutableSetOf<String>()
+ try {
+   matchAll(bad,rows,"test","test"){ seen.addAll(it.map{r->r.item.id}) }
+   error("did not pause")
+ } catch(e:ImportBackoff){
+   check(progress.value.processedTracks<900)
+   check(seen.size==694)
+   println("stopped when catalog offline after 700; retained "+seen.size+"; requests="+progress.value.processedTracks)
+ }
+ progress.value=State()
+ matchAll(m,rows.filterNot{it.title in seen},"test","test"){ seen.addAll(it.map{r->r.item.id}) }
+ check(seen.toList()==actual)
+ println("resume matched baseline")
+}
+KT
+if [[ -n ${GRADLE_HOME:-} ]]; then lib="$GRADLE_HOME/lib"; else
+  jar=$(find "${GRADLE_USER_HOME:-$HOME/.gradle}/wrapper/dists" -name 'kotlin-compiler-embeddable-*.jar' -print -quit)
+  lib=${jar%/*}
+fi
+cp=$(printf '%s:' "$lib"/kotlin-stdlib-*.jar "$lib"/kotlinx-coroutines-core-jvm-*.jar)
+java -Xmx360m -XX:ActiveProcessorCount=1 -cp "$lib/*" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -cp "$cp" "$out" -d "$work/test.jar"
+java -Xmx192m -cp "$cp$work/test.jar" StressKt

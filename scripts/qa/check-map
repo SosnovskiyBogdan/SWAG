@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+source=Path(__file__).resolve().parents[2]/'docs/v12/index.html'
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
+    for width in (360,1280):
+        page=browser.new_page(viewport=dict(width=width,height=800))
+        page.set_content(source.read_text())
+        def shown():
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+            return page.locator('article:not([hidden])').count()
+        assert shown()==150
+        for n in range(1,151): assert page.locator('#SW-%03d'%n).count()==1
+        for value,count in (('1',90),('2',60)):
+            page.locator('select').last.select_option(value)
+            assert shown()==count
+        page.locator('input').fill('SW-150')
+        assert shown()==1 and page.locator('#SW-150').is_visible()
+        page.locator('button').click()
+        assert shown()==150
+        total=0
+        for status in ('1','2','3','4'):
+            page.locator('select').nth(2).select_option(status)
+            total+=shown()
+        assert total==150
+        page.close()
+        print('OK',width,'px: 150 IDs, 90 + 60, 4 status filters, reset and search')
+    browser.close()

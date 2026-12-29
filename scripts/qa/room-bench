@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Read generated Room DDL only. Never opens an existing database."""
+import re, sqlite3, statistics, time
+from pathlib import Path
+root=Path(__file__).resolve().parents[2]
+db=sqlite3.connect(':memory:')
+src=next((root/'app/build/generated/ksp/universalFossRelease').rglob('InternalDatabase_Impl.kt')).read_text()
+dao=next((root/'app/src/main/kotlin').rglob('DatabaseDao.kt')).read_text()
+for sql in re.findall(r'connection.execSQL\("(CREATE (?:TABLE|INDEX|UNIQUE INDEX) .*?)"\)',src):
+    db.execute(sql)
+def insert(table, rows):
+    fields=list(db.execute('pragma table_info('+table+')'))
+    defaults={name:('' if kind=='TEXT' else 0) for _,name,kind,required,default,_ in fields if required and default is None}
+    def values():
+        for row in rows:
+            yield defaults|row
+    cols=list(defaults|rows[0])
+    db.executemany('insert into '+table+' ('+','.join(cols)+') values ('+','.join(':'+c for c in cols)+')',values())
+protect=re.search(r'@Query\("(UPDATE import_session_song SET liked = 0,.*?)"\)',dao)[1]
+insert('import_session_song',[dict(sessionId=i,songId=s,addedToLibrary=1,liked=1) for i in [1,2] for s in ['keep','other']])
+for flag in [False, True]:
+    db.execute(protect,dict(keepSong=flag,songId='keep'))
+    assert list(db.execute("select liked,addedToLibrary from import_session_song where songId='keep'"))==[(0,int(not flag))]*2
+    assert list(db.execute("select liked,addedToLibrary from import_session_song where songId='other'"))==[(1,1)]*2
+print('OK manual like and unlike across two import sessions, untouched neighbour')
+q=re.search(r'@Query\("""([^"]+)"""\)\s+fun searchSongs\(',dao)[1]
+liked='SELECT * FROM song WHERE liked ORDER BY likedDate'
+assert liked in dao
+def run(sql,params={}):
+    result=[]
+    for i in range(6):
+        start=time.perf_counter()
+        count=len(db.execute(sql,params).fetchall())
+        if i:result.append((time.perf_counter()-start)*1000)
+    return f'{count} rows / {statistics.median(result):.2f} ms'
+insert('artist',[dict(id='k',name='Криспи'),dict(id='e',name='Экси')])
+last=0
+for size in [100,1000,5000,20000]:
+    insert('song',[dict(id=str(n),title=f'Song {n}',inLibrary=1,liked=int(n%4==0),likedDate=size-n) for n in range(last,size)])
+    insert('song_artist_map',[dict(songId=str(n),artistId='k' if n%2 else 'e',position=0) for n in range(last,size)])
+    last=size
+    print(size,'liked',run(liked),'localized exact',run(q,dict(query='Криспи',previewSize=50)),'lowercase',run(q,dict(query='криспи',previewSize=50)))
+print('before',list(db.execute('explain query plan '+liked)))
+db.execute('CREATE INDEX candidate ON song(likedDate) WHERE liked')
+print('after',list(db.execute('explain query plan '+liked)),run(liked))

@@ -1,0 +1,7 @@
+OK manual like and unlike across two import sessions, untouched neighbour
+100 liked 25 rows / 0.07 ms localized exact 50 rows / 0.25 ms lowercase 0 rows / 0.20 ms
+1000 liked 250 rows / 0.67 ms localized exact 50 rows / 0.99 ms lowercase 0 rows / 0.76 ms
+5000 liked 1250 rows / 18.91 ms localized exact 50 rows / 7.98 ms lowercase 0 rows / 6.03 ms
+20000 liked 5000 rows / 65.22 ms localized exact 50 rows / 77.50 ms lowercase 0 rows / 52.89 ms
+before [(3, 0, 216, 'SCAN song'), (37, 0, 0, 'USE TEMP B-TREE FOR ORDER BY')]
+after [(4, 0, 212, 'SCAN song USING INDEX candidate')] 5000 rows / 63.10 ms

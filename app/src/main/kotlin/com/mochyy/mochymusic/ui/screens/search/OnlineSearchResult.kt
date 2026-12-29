@@ -84,6 +84,11 @@ import com.mochyy.mochymusic.module.catalog.SearchFilter.Companion.FILTER_SONG
 import com.mochyy.mochymusic.module.catalog.SearchFilter.Companion.FILTER_VIDEO
 import com.mochyy.mochymusic.module.catalog.AlbumItem
 import com.mochyy.mochymusic.module.catalog.ArtistItem
+import com.mochyy.mochymusic.module.catalog.MediaUrlParser
+import androidx.core.net.toUri
+import androidx.media3.exoplayer.offline.DownloadRequest
+import androidx.media3.exoplayer.offline.DownloadService
+import com.mochyy.mochymusic.playback.ExoDownloadService
 import com.mochyy.mochymusic.module.catalog.PlaylistItem
 import com.mochyy.mochymusic.module.catalog.SongItem
 import com.mochyy.mochymusic.module.catalog.CatalogItem
@@ -228,7 +233,13 @@ fun OnlineSearchResult(
         }
     }
 
-    LaunchedEffect(searchFilter, showingUsers, viewModel.selectedSource) { listState.scrollToItem(0) }
+    // Do not jump to the beginning when Navigation restores a saved list position.
+    val sectionId = "${viewModel.selectedSource}|${searchFilter?.value}|$showingUsers"
+    var previousSection by rememberSaveable { mutableStateOf(sectionId) }
+    LaunchedEffect(sectionId) {
+        if (previousSection != sectionId) listState.scrollToItem(0)
+        previousSection = sectionId
+    }
 
     LaunchedEffect(listState, itemsPage) {
         snapshotFlow {
@@ -256,15 +267,18 @@ fun OnlineSearchResult(
             searchActive = false
             focusManager.clearFocus()
             if (text.isNotEmpty() && text != viewModel.query) {
-                navController.navigate(searchRoute(text, viewModel.selectedSource)) {
-                    popUpTo(searchRoute(viewModel.query, viewModel.originalProvider)) {
-                        inclusive = true
+                val parsed = if (web == null) MediaUrlParser.parse(text) else null
+                when (parsed) {
+                    is MediaUrlParser.ParsedUrl.Track -> playerConnection.playQueue(YouTubeQueue.radio(parsed.id))
+                    is MediaUrlParser.ParsedUrl.Artist -> navController.navigate("artist/${parsed.id}")
+                    is MediaUrlParser.ParsedUrl.Album -> navController.navigate("album/${parsed.id}")
+                    is MediaUrlParser.ParsedUrl.Playlist -> navController.navigate("online_playlist/${parsed.id}")
+                    null -> navController.navigate(searchRoute(text, viewModel.selectedSource)) {
+                        popUpTo(searchRoute(viewModel.query, viewModel.originalProvider)) { inclusive = true }
                     }
                 }
-                if (!pauseSearchHistory) {
-                    coroutineScope.launch(Dispatchers.IO) {
-                        database.query { insert(SearchHistory(query = text)) }
-                    }
+                if (!pauseSearchHistory && parsed == null) {
+                    database.transaction { insert(SearchHistory(query = text)) }
                 }
             }
         }
@@ -289,7 +303,7 @@ fun OnlineSearchResult(
         }
     }
 
-    val onItemLongClick: (CatalogItem) -> Unit = { item ->
+    val showItemMenu: (CatalogItem) -> Unit = { item ->
         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         menuState.show {
             when (item) {
@@ -305,6 +319,37 @@ fun OnlineSearchResult(
         }
     }
 
+    val holdAction by rememberPreference(SearchHoldKey, 0)
+    val onItemLongClick: (CatalogItem) -> Unit = { item ->
+        when {
+            item !is SongItem -> showItemMenu(item)
+            holdAction == 1 -> playerConnection.addToQueue(item.toMediaItem())
+            holdAction == 2 && item.id.matches(Regex("[A-Za-z0-9_-]{11}")) -> {
+                val status = runCatching {
+                    val request = DownloadRequest.Builder(item.id, item.id.toUri())
+                        .setCustomCacheKey(item.id).setData(item.title.toByteArray()).build()
+                    database.transaction { insert(item.toMediaMetadata()) }
+                    DownloadService.sendAddDownload(recentContext, ExoDownloadService::class.java, request, false)
+                }
+                android.widget.Toast.makeText(recentContext,
+                    if (status.isSuccess) "Запрошено скачивание" else "Не удалось запросить скачивание",
+                    android.widget.Toast.LENGTH_SHORT).show()
+            }
+            else -> showItemMenu(item)
+        }
+    }
+    // Only use releases explicitly linked by catalogue ID. Names alone merge unrelated artists.
+    val examples = remember(summary, itemsPage) {
+        buildMap<String, String> {
+            val rows = summary?.summaries.orEmpty().flatMap { it.items } + itemsPage?.items.orEmpty()
+            rows.filterIsInstance<AlbumItem>().forEach { album ->
+                album.artists.orEmpty().forEach { ref -> ref.id?.let { putIfAbsent(it, album.title) } }
+            }
+            rows.filterIsInstance<SongItem>().forEach { track ->
+                track.artists.forEach { ref -> ref.id?.let { putIfAbsent(it, track.title) } }
+            }
+        }
+    }
     val bottomInset = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
     // on its side the field is in the pane at the left (SearchSidePane): only the kinds of result sit over the list
     val landscape = com.mochyy.mochymusic.ui.utils.isLandscapeLayout()
@@ -632,6 +677,8 @@ fun OnlineSearchResult(
                                         isPlaying = active && isPlaying,
                                         onClick = { onItemClick(top) },
                                         onLongClick = { onItemLongClick(top) },
+                                        onMenu = { showItemMenu(top) },
+                                        release = examples[top.id],
                                     )
                                     Spacer(modifier = Modifier.height(22.dp))
                                 }
@@ -740,6 +787,8 @@ fun OnlineSearchResult(
                                             mediaMetadataId = mediaMetadata?.id,
                                             onItemClick = onItemClick,
                                             onItemLongClick = onItemLongClick,
+                                            onItemMenu = showItemMenu,
+                                            examples = examples,
                                         )
                                     }
                                 }
@@ -788,6 +837,8 @@ fun OnlineSearchResult(
                                     mediaMetadataId = mediaMetadata?.id,
                                     onItemClick = onItemClick,
                                     onItemLongClick = onItemLongClick,
+                                    onItemMenu = showItemMenu,
+                                    examples = examples,
                                 )
                             }
                         }
@@ -852,9 +903,7 @@ fun OnlineSearchResult(
                             onFill = { text -> query = TextFieldValue(text, TextRange(text.length)) },
                             onSubmit = submit,
                             onDeleteHistory = { entry ->
-                                coroutineScope.launch(Dispatchers.IO) {
-                                    database.query { delete(entry) }
-                                }
+                                database.transaction { delete(entry) }
                             },
                             navController = navController,
                             topPadding = searchActiveTopPadding(),
@@ -1020,6 +1069,8 @@ private fun TopResultCard(
     isPlaying: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    onMenu: () -> Unit,
+    release: String?,
     modifier: Modifier = Modifier,
 ) {
     val kind = when (item) {
@@ -1041,7 +1092,7 @@ private fun TopResultCard(
             item.year?.toString(),
         ).joinToString("  •  ")
 
-        is ArtistItem -> kind
+        is ArtistItem -> release?.let { "$kind · $it" } ?: kind
         is PlaylistItem -> listOfNotNull(kind, item.author?.name?.let { stringResource(R.string.search_by_artist, it) }, item.songCountText)
             .joinToString("  •  ")
     }
@@ -1117,6 +1168,7 @@ private fun TopResultCard(
                 )
             }
 
+            SearchOverflowDots(onClick = onMenu)
             if (item !is ArtistItem) {
                 Spacer(modifier = Modifier.width(12.dp))
                 Box(
@@ -1149,6 +1201,8 @@ private fun ResultRowChunk(
     mediaMetadataId: String?,
     onItemClick: (CatalogItem) -> Unit,
     onItemLongClick: (CatalogItem) -> Unit,
+    onItemMenu: (CatalogItem) -> Unit,
+    examples: Map<String, String>,
 ) {
     if (columns > 1) {
         Row(
@@ -1163,7 +1217,8 @@ private fun ResultRowChunk(
                     isActive = mediaMetadataId == item.id,
                     onClick = { onItemClick(item) },
                     onLongClick = { onItemLongClick(item) },
-                    onMenu = { onItemLongClick(item) },
+                    onMenu = { onItemMenu(item) },
+                    release = examples[item.id],
                     horizontalPadding = 8.dp,
                     modifier = Modifier.weight(1f),
                 )
@@ -1179,7 +1234,8 @@ private fun ResultRowChunk(
             isActive = mediaMetadataId == item.id,
             onClick = { onItemClick(item) },
             onLongClick = { onItemLongClick(item) },
-            onMenu = { onItemLongClick(item) },
+            onMenu = { onItemMenu(item) },
+            release = examples[item.id],
         )
     }
 }
@@ -1192,6 +1248,7 @@ private fun ResultRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onMenu: () -> Unit,
+    release: String?,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = SearchHorizontalPadding,
 ) {
@@ -1209,7 +1266,7 @@ private fun ResultRow(
             item.artists?.joinToString { it.name }?.takeIf { it.isNotBlank() },
         ).joinToString("  •  ")
 
-        is ArtistItem -> artistLabel
+        is ArtistItem -> release?.let { "$artistLabel · $it" } ?: artistLabel
         is PlaylistItem -> listOfNotNull(playlistLabel, item.author?.name).joinToString("  •  ")
     }
 

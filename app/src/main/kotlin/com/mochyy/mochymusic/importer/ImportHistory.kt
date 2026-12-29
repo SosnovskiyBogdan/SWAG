@@ -56,7 +56,6 @@ class ImportHistory @Inject constructor(
     }
 
     private suspend fun undo(session: ImportSession): Int {
-        val rows = database.importSessionSongs(session.id)
         // read before the transaction: a flow query inside it would wait on the transaction itself
         val playlists = database.importSessionPlaylistIds(session.id)
             .mapNotNull { database.playlist(it).first()?.playlist }
@@ -66,19 +65,23 @@ class ImportHistory @Inject constructor(
         val removedFiles = mutableListOf<SongEntity>()
         var removed = 0
         database.withTransaction {
-            for (row in rows) {
+            if (!importSessionExists(session.id)) return@withTransaction
+            // Read ownership inside the write transaction so a recent manual like wins.
+            for (row in importSessionSongs(session.id)) {
                 val song = getSongById(row.songId)?.song ?: continue
                 if (isLocal) {
                     // a file the session added has nothing to fall back to: it goes entirely
+                    if (song.liked || !row.addedToLibrary || otherSessionsWithSong(row.songId, session.id) > 0) continue
                     deleteLocalSong(song)
                     removedFiles += song
                     removed++
                     continue
                 }
                 val claimedElsewhere = otherSessionsWithSong(row.songId, session.id) > 0
+                val undo = importUndo(row.addedToLibrary, row.liked, song.liked, claimedElsewhere)
                 var updated = song
-                if (row.liked && song.liked) updated = updated.copy(liked = false, likedDate = null)
-                if (row.addedToLibrary && !claimedElsewhere && song.inLibrary != null) updated = updated.copy(inLibrary = null)
+                if (undo.removeLike) updated = updated.copy(liked = false, likedDate = null)
+                if (undo.removeFromLibrary && song.inLibrary != null) updated = updated.copy(inLibrary = null)
                 if (updated != song) {
                     update(updated)
                     removed++
@@ -98,8 +101,11 @@ class ImportHistory @Inject constructor(
 
         deleteOwnCopies(removedFiles)
         // a like still waiting to go up to youtube shouldn't go now; one already there is taken back
-        PendingYouTubeLikes.remove(context, unliked.map { it.id })
-        if (context.isSyncEnabled()) unliked.forEach { syncUtils.likeSong(it) }
+        val stillUnliked = unliked.chunked(400).flatMap { batch ->
+            database.unlikedSongEntities(batch.map { it.id })
+        }
+        PendingYouTubeLikes.remove(context, stillUnliked.map { it.id })
+        if (context.isSyncEnabled()) stillUnliked.forEach { syncUtils.likeSong(it) }
         return removed
     }
 

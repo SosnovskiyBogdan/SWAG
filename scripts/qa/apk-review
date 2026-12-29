@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Compare permissions and component exposure or verify reproducible APK payloads."""
+import argparse, difflib, hashlib, os, re, subprocess, zipfile
+from pathlib import Path
+p=argparse.ArgumentParser()
+p.add_argument('baseline')
+p.add_argument('candidate')
+p.add_argument('--payload',action='store_true',help='Use two clean builds of the same commit')
+args=p.parse_args()
+def extract(path):
+    if args.payload:
+        with zipfile.ZipFile(path) as archive:
+            rows=[f'{entry.filename} {hashlib.sha256(archive.read(entry)).hexdigest()}' for entry in archive.infolist()
+                  if entry.filename.endswith(('.dex','.so'))]
+            if not any('.dex ' in row for row in rows): raise SystemExit('Missing DEX')
+            return sorted(rows)
+    aapt=Path(os.environ['ANDROID_HOME'])/'build-tools'/'36.0.0'/'aapt'
+    raw=subprocess.check_output([aapt,'dump','xmltree',path,'AndroidManifest.xml'],text=True)
+    records=[]
+    for part in re.split(r'(?m)(?=^\s*E: )',raw):
+        match=re.match(r'\s*E: ([\w-]+)',part)
+        if not match: continue
+        tag=match[1]
+        if not (tag.startswith('uses-permission') or tag in {'permission','provider','service','receiver','activity','activity-alias'}): continue
+        attrs=dict(re.findall(r' A: android:(\w+)\([^)]*\)=(.*)',part))
+        if not attrs.get('name'): raise SystemExit('Missing component name')
+        records.append(tag+' '+' '.join(key+'='+attrs[key].split(' (Raw:')[0] for key in
+            ['name','exported','permission','readPermission','writePermission','authorities','grantUriPermissions','enabled','maxSdkVersion','protectionLevel','targetActivity'] if key in attrs))
+    if not any(row.startswith('activity ') for row in records): raise SystemExit('No activities parsed')
+    return sorted(records)
+a,b=map(extract,[args.baseline,args.candidate])
+if a!=b:
+    print(*difflib.unified_diff(a,b,'baseline','candidate',n=0,lineterm=''),sep='\n')
+    raise SystemExit('Review changes before release')
+print(f'Identical {len(a)} '+('DEX/native payload hashes' if args.payload else 'permissions and component records'))

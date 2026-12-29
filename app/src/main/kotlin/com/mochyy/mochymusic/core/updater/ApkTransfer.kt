@@ -15,6 +15,26 @@ internal fun mirrorFor(url: String): String? {
     return "https://raw.githubusercontent.com/SosnovskiyBogdan/SWAG/v$version/apk/SWAG-$version.apk"
 }
 
+internal fun requiredUpdateSpace(size: Long, partial: Long, patch: Long = 0L): Long {
+    require(size in 1..(250L * 1024 * 1024) && patch in 0..size)
+    return size - partial.coerceIn(0L, size) + patch + 1024 * 1024
+}
+
+internal fun matchesReleaseDigest(file: File, expected: String?): Boolean {
+    if (expected == null) return true // Older releases only have an APK signature.
+    if (!expected.matches(Regex("[a-fA-F0-9]{64}"))) return false
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    file.inputStream().buffered().use { input ->
+        val buffer = ByteArray(65536)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().joinToString("") { "%02x".format(it) }.equals(expected, ignoreCase = true)
+}
+
 internal suspend fun transferApk(
     url: String, file: File, size: Long, limit: Long, progress: (Float) -> Unit,
     open: (String, Long) -> HttpURLConnection,
@@ -26,7 +46,7 @@ internal suspend fun transferApk(
         currentCoroutineContext().ensureActive()
         if (size > 0 && file.length() == size) return
         // A server can reject all range requests. The final attempt must be a clean GET.
-        val offset = if (attempt == routes.lastIndex && attempt > 1) 0L else file.length().takeIf { it in 1 until size } ?: 0L
+        val offset = if (attempt == routes.lastIndex) 0L else file.length().takeIf { it in 1 until size } ?: 0L
         try {
             val conn = open(route, offset)
             try {

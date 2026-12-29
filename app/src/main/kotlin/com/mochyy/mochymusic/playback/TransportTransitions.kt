@@ -53,7 +53,7 @@ class TransportTransitions(
     interface Host {
         val player: ExoPlayer
         fun processorFor(player: ExoPlayer): CrossmixTransitionAudioProcessor?
-        fun targetVolume(): Float
+        fun volumeFor(share: Float): Float
         // false while casting or mid-crossmix: the buttons then act at once, as they always did
         fun canFade(): Boolean
         fun beatMsFor(mediaId: String?): Double?
@@ -503,8 +503,10 @@ class TransportTransitions(
 
     private fun currentLevel(): Float = if (phase == Phase.Idle) 1f else heard
 
+    internal fun refreshVolume() = applyLevel(host.player)
+
     private fun applyLevel(player: ExoPlayer) {
-        player.volume = host.targetVolume() * level.coerceIn(0f, 1f)
+        player.volume = host.volumeFor(level)
     }
 
     private fun startPlayer(player: ExoPlayer) {

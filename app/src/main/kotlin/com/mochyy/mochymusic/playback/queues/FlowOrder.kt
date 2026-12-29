@@ -19,6 +19,11 @@ internal class FlowOrder(
     private var quota = 50
     private val seen = linkedSetOf<String>()
     private val artists = ArrayDeque<String>()
+    fun rememberArtist(artist: String) {
+        artists.addFirst(flowArtistKey(artist))
+        if (artists.size > 3) artists.removeLast()
+    }
+
     private data class Candidate<T>(val item: T, val id: String, val artist: String, val penalty: Int)
 
     fun <T> arrange(items: List<T>, id: (T) -> String, artist: (T) -> String): List<T> {
@@ -31,7 +36,7 @@ internal class FlowOrder(
                     val item = input.next()
                     val key = id(item)
                     if (key.isBlank() || key in seen || !page.add(key)) continue
-                    val name = artist(item).trim().lowercase().removeSuffix(" - topic").removeSuffix(" official")
+                    val name = flowArtistKey(artist(item))
                     val affinity = taste(key).coerceIn(-10, 10)
                     // Strong skips and recent replays wait behind a full window of alternatives.
                     val penalty = (if (key in recent) 32 else 0) + (if (affinity <= -8) 23 else 0) -
@@ -47,23 +52,22 @@ internal class FlowOrder(
                     val candidate = window[index]
                     val distance = if (candidate.artist.isEmpty()) -1 else artists.indexOf(candidate.artist)
                     val mismatch = target != null && (candidate.id in familiar) == wantNew
-                    index + candidate.penalty + (if (mismatch) 19 else 0) + (if (distance < 0) 0 else 30 - distance * 8)
+                    index + candidate.penalty + (if (mismatch) 19 else 0) + (if (distance < 0) 0 else 120 - distance * 4)
                 }
                 val next = window.removeAt(best)
                 add(next.item)
                 seen.add(next.id)
                 if (seen.size > 400) seen.remove(seen.first())
-                artists.addFirst(next.artist)
-                if (artists.size > 3) artists.removeLast()
+                rememberArtist(next.artist)
             }
         }
     }
 }
 
-private val edition = Regex("""(?i)\s*[\[(](?:official (?:music )?(?:video|audio)|lyrics?|remaster(?:ed)?(?: \d{4})?|sped up|slowed|radio edit)[\])]\s*""")
+private val edition = Regex("""(?i)\s*[\[(](?:official (?:music )?(?:video|audio)|lyrics?)[\])]\s*""")
 internal fun recordingKey(title: String, artist: String, fallback: String): String {
-    val name = title.replace(edition, "").trim().lowercase()
-    val credit = artist.trim().lowercase().removeSuffix(" - topic")
+    val name = title.replace(edition, " ").trim().lowercase().replace(spaces, " ")
+    val credit = flowArtistKey(artist)
     return if (name.isEmpty() || credit.isEmpty()) fallback else "$credit|$name"
 }
 
@@ -78,3 +82,38 @@ internal fun <T> blendDiscovery(known: List<T>, fresh: List<T>, percent: Int): L
         add(if (new.hasNext() && (discover || !familiar.hasNext())) new.next() else familiar.next())
     }
 }
+
+private val channelSuffix = Regex("""(?:\s+(?:[-–—]\s*topic|official|\(official\)))+$""")
+private val spaces = Regex("""\s+""")
+
+internal fun flowArtistKey(raw: String): String =
+    raw.replace('\u00a0', ' ').trim().lowercase().replace(spaces, " ").replace(channelSuffix, "")
+
+internal val flowScenarios = mapOf(
+    3 to ("Спорт" to "энергичная музыка для тренировки"),
+    4 to ("Ночь" to "ночной chill электронная музыка"),
+    5 to ("За рулём" to "музыка в дорогу драйв"),
+    6 to ("Грусть" to "грустные песни меланхолия"),
+    9 to ("Утро" to "лёгкая бодрая утренняя музыка"),
+    10 to ("Фокус" to "инструментальная музыка для концентрации без слов"),
+    11 to ("Вечеринка" to "танцевальные хиты для вечеринки"),
+    12 to ("Андеграунд" to "русский андеграунд альтернативный хип хоп"),
+)
+
+internal fun tripSize(seconds: Int): Long = (if (seconds > 0) seconds else 210) * 44_000L
+internal fun tripLimit(seconds: List<Int>, available: Long): Int {
+    var remaining = available.coerceAtLeast(0L) - 128L * 1024 * 1024
+    for ((i, duration) in seconds.withIndex()) {
+        remaining -= tripSize(duration)
+        if (remaining < 0) return i
+    }
+    return seconds.size
+}
+
+internal fun flowAllowed(explicit: Boolean, clean: Boolean, until: Long, now: Long) =
+    (!clean || !explicit) && until <= now
+
+internal fun resumeFlow(active: Boolean, playing: Boolean, selected: Int, previous: Int) =
+    active && (playing || previous < 0 || selected == previous)
+
+internal fun snoozeUntil(now: Long) = now + 7L * 86_400_000L

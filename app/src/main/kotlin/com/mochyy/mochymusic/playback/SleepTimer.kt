@@ -15,8 +15,23 @@ import kotlinx.coroutines.launch
 
 class SleepTimer(
     private val scope: CoroutineScope,
-    var player: Player,
+    player: Player,
+    private val onBoundaryChanged: () -> Unit = {},
 ) : Player.Listener {
+    // Stop inside ExoPlayer before it renders any part of the next item.
+    var player: Player = player
+        set(value) {
+            field = value
+            if (pauseWhenSongEnd) (value as? androidx.media3.exoplayer.ExoPlayer)?.pauseAtEndOfMediaItems = true
+        }
+
+    private fun boundary(enabled: Boolean) {
+        if (pauseWhenSongEnd == enabled) return
+        pauseWhenSongEnd = enabled
+        (player as? androidx.media3.exoplayer.ExoPlayer)?.pauseAtEndOfMediaItems = enabled
+        onBoundaryChanged()
+    }
+
     private var sleepTimerJob: Job? = null
     var triggerTime by mutableLongStateOf(-1L)
         private set
@@ -39,7 +54,7 @@ class SleepTimer(
     fun start(minute: Int) {
         if (minute == -1) {
             cancelJob()
-            pauseWhenSongEnd = true
+            boundary(true)
             triggerTime = -1L
             isPaused = false
             totalDurationMillis = 0L
@@ -55,7 +70,7 @@ class SleepTimer(
             clear()
             return
         }
-        pauseWhenSongEnd = false
+        boundary(false)
         isPaused = false
         val millis = seconds * 1000L
         totalDurationMillis = millis
@@ -108,7 +123,7 @@ class SleepTimer(
 
     fun clear() {
         cancelJob()
-        pauseWhenSongEnd = false
+        boundary(false)
         isPaused = false
         triggerTime = -1L
         totalDurationMillis = 0L
@@ -130,18 +145,21 @@ class SleepTimer(
 
     fun notifySongTransition() {
         if (pauseWhenSongEnd) {
-            pauseWhenSongEnd = false
+            boundary(false)
             player.pause()
         }
+    }
+
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (!playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) boundary(false)
     }
 
     override fun onMediaItemTransition(
         mediaItem: MediaItem?,
         reason: Int,
     ) {
-        if (pauseWhenSongEnd) {
-            pauseWhenSongEnd = false
-            player.pause()
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+            notifySongTransition()
         }
     }
 
@@ -149,7 +167,7 @@ class SleepTimer(
         @Player.State playbackState: Int,
     ) {
         if (playbackState == Player.STATE_ENDED && pauseWhenSongEnd) {
-            pauseWhenSongEnd = false
+            boundary(false)
             player.pause()
         }
     }

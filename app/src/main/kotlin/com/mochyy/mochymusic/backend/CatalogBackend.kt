@@ -213,7 +213,7 @@ object CatalogBackend {
     }
 
     private inline fun <T> withBackend(block: (CatalogModule) -> T): Result<T> {
-        if (offline) return Result.failure(IOException("Offline mode is enabled"))
+        if (offline) return Result.failure(OfflineModeException())
         val module = activeModule ?: return Result.failure(NoBackendInstalledException())
         return runCatching { block(module) }
     }

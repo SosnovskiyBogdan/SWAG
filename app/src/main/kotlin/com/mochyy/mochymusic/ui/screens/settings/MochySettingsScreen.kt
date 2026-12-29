@@ -145,6 +145,10 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
     val (profilePicUri) = rememberPreference(ProfilePicUriKey, "")
     var quickSetup by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     if (quickSetup) com.mochyy.mochymusic.ui.screens.setup.FlowSetup(false, true) { quickSetup = false }
+    val (simple, setSimple) = rememberPreference(
+        androidx.datastore.preferences.core.booleanPreferencesKey("swag_simple_settings"), false)
+    val (compactHome, setCompactHome) = rememberPreference(
+        androidx.datastore.preferences.core.booleanPreferencesKey("swag_compact_home"), false)
     val (gridPicked, setGridView) = rememberPreference(SettingsGridViewKey, true)
     // a look can settle on one of the two, and the switch at the foot of the page goes away
     val front = LookControls.settings?.front ?: SettingsFront.Keep
@@ -372,6 +376,16 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                 if (showContent) {
                     val steered = steeredDevice
                     if (steered == null) item(key = "listening_shortcuts") { QuickListening(open,contentItemModifier) }
+                    if (steered == null) item(key = "settings_depth") {
+                        Column(contentItemModifier.fillMaxWidth().padding(horizontal = 20.dp)) {
+                            androidx.compose.material3.TextButton(onClick = { setSimple(!simple) }) {
+                                Text(if (simple) "Показать все настройки" else "Оставить только быстрые настройки", color = Color(0xFFFFA1B3))
+                            }
+                            androidx.compose.material3.TextButton(onClick = { setCompactHome(!compactHome) }) {
+                                Text(if (compactHome) "Вернуть полную главную" else "Упростить главную · FLOW, закреплённое и история", color = Color(0xFFFFA1B3))
+                            }
+                        }
+                    }
                     if (steered == null) item(key = "flow_personalise") {
                         Column(contentItemModifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
                             .clip(CategoryBubbleShape).background(Color(0xff321221)).clickable { quickSetup = true }.padding(18.dp)) {
@@ -391,6 +405,10 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                                     modifier = Modifier.padding(horizontal = 20.dp),
                                 )
                             }
+                        }
+                    } else if (simple) {
+                        item(key = "simple_hint") {
+                            Text("Поиск по всем настройкам по-прежнему доступен.", modifier = Modifier.padding(20.dp), color = Color.LightGray)
                         }
                     } else if (isGridView) {
                         settingsGridItems(

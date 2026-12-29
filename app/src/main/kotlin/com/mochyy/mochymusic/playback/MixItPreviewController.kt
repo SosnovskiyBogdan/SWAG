@@ -113,6 +113,11 @@ class MixItPreviewController(
         _state.value = MixItPreviewState()
     }
 
+    internal fun refreshVolume(level: Float) {
+        outPlayer?.volume = level
+        inPlayer?.volume = level
+    }
+
     private fun releasePlayers() {
         val out = outPlayer
         val inc = inPlayer
@@ -136,7 +141,7 @@ class MixItPreviewController(
         var out: ExoPlayer? = null
         var inc: ExoPlayer? = null
         try {
-            val vol = host.targetVolume().coerceAtLeast(0.05f)
+            val vol = host.targetVolume()
             // Guarantee enough lead-in for Song 2's full silent pre-roll + beat lock convergence
             val preRollMs = ((-plan.inStartBeat).coerceAtLeast(0f) * plan.outBeatMs).toLong()
             val desiredLeadIn = max(PreviewLeadInMs, preRollMs + 1_200L)

@@ -62,25 +62,30 @@ import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
 private const val MaxOffsetMs = 10_000
 
 /** The slider snaps to this many ms, so a drag lands on clean numbers instead of 4137. */
-private const val SliderStepMs = 10
+private const val SliderStepMs = 100
 
 /** What the - and + labels above the slider move the offset by. */
-private const val NudgeMs = 50
+private const val NudgeMs = 100
 
 // shifts the current song's lyrics earlier or later in ms, every change is saved to the song right away so the lyrics move while the sheet is open and you can judge by ear, and auto offset works the number out by listening to the song
 @Composable
 fun LyricsOffsetSheet(onDismiss: () -> Unit) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val focusManager = LocalFocusManager.current
-    val songId = remember { playerConnection.mediaMetadata.value?.id }
+    val media by playerConnection.mediaMetadata.collectAsState()
+    val songId = remember { media?.id }
+    LaunchedEffect(media?.id) { if (media?.id != songId) onDismiss() }
     val startOffset = remember { playerConnection.lyricsOffsetMs.value }
 
     var offset by remember { mutableIntStateOf(startOffset) }
     var draft by remember { mutableStateOf(startOffset.toString()) }
 
+    var previous by remember { mutableIntStateOf(startOffset) }
     LaunchedEffect(offset) {
-        if (songId == null || offset == playerConnection.lyricsOffsetMs.value) return@LaunchedEffect
-        playerConnection.database.query { updateLyricsOffset(songId, offset) }
+        val value = offset
+        if (songId == null || songId != media?.id || value == previous) return@LaunchedEffect
+        previous = value
+        playerConnection.database.transaction { updateLyricsOffset(songId, value) }
     }
 
     // Moves that don't come from the keyboard also close it, so the box never shows a stale draft.
@@ -147,6 +152,7 @@ fun LyricsOffsetSheet(onDismiss: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 NudgeLabel("-") { setOffset(offset - NudgeMs) }
+                androidx.compose.material3.TextButton(onClick = { setOffset(0) }) { Text("Сбросить") }
                 NudgeLabel("+") { setOffset(offset + NudgeMs) }
             }
 

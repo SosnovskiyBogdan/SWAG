@@ -171,7 +171,6 @@ internal fun recenterEasingFor(style: com.mochyy.mochymusic.constants.LyricsMoti
 
 private const val ScrollDirectionThresholdPx = 6L
 
-private const val IdleRecenterDelayMs = 3_500L
 
 private const val TopFadeFraction = 0.10f
 
@@ -270,13 +269,10 @@ fun LyricsScreen(
             }
         }
     }
-    val durationForLyrics by remember(progress) { derivedStateOf { progress.value.duration } }
-    val lengthMs = durationForLyrics.takeIf { it > 0 } ?: ((mediaMetadata?.duration ?: 0) * 1000L)
-    val lines = remember(parsedLyrics, lengthMs) {
-        if (parsedLyrics.second) com.mochyy.mochymusic.lyrics.estimatedLines(parsedLyrics.first, lengthMs)
-        else parsedLyrics.first
-    }
-    val unsynced = parsedLyrics.second && lines === parsedLyrics.first
+    val lines = parsedLyrics.first
+    val unsynced = parsedLyrics.second
+    val (storedSize, setSize) = rememberPreference(com.mochyy.mochymusic.constants.LyricsTextSizeKey, 32f)
+    val readerSize = storedSize.coerceIn(14f, 44f)
 
     // romanisation and translation, shared with the player styles that perform the lyrics
     LyricsReadings(lines, mediaMetadata?.id, viewModel.database, lyricsEntity)
@@ -358,13 +354,15 @@ fun LyricsScreen(
         }
     }
 
-    LaunchedEffect(followPlayback, listState) {
-        if (followPlayback) return@LaunchedEffect
-        snapshotFlow { userScrollingState.value }.collectLatest { scrolling ->
-            if (!scrolling) {
-                delay(IdleRecenterDelayMs)
-                followPlayback = true
-            }
+    // Reading stays paused until the user actually chooses to return.
+    var jumpToLine by remember(lines) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(jumpToLine, rowOfLine) {
+        val target = jumpToLine ?: return@LaunchedEffect
+        val row = rowOfLine.getOrNull(target) ?: return@LaunchedEffect
+        try {
+            listState.scrollToItem(row)
+        } finally {
+            jumpToLine = null
         }
     }
 
@@ -730,6 +728,8 @@ fun LyricsScreen(
                                 }
                                 val textStart = remember { floatArrayOf(Float.NaN) }
                                 LyricsGlowLine(
+                                    readerSizeSp = readerSize,
+                                    partLabel = if (useAgentAlignment) com.mochyy.mochymusic.lyrics.lyricPart(entry.agent, entry.isBackground) else null,
                                     onTextStart = if (growsFromCard) {
                                         { x -> textStart[0] = x }
                                     } else {
@@ -797,8 +797,10 @@ fun LyricsScreen(
                                     blend = blend,
                                     onClick = {
                                         // Untimed lines have nowhere to seek to.
-                                        if (!unsynced) {
-                                            playerConnection.player.seekTo(entry.time)
+                                        com.mochyy.mochymusic.lyrics.lyricSeekPosition(
+                                            entry.time, lyricsOffsetMs.value, !unsynced,
+                                        )?.let { target ->
+                                            playerConnection.player.seekTo(target)
                                             followPlayback = true
                                         }
                                     },
@@ -834,7 +836,16 @@ fun LyricsScreen(
                 }
             }
 
-            // repeat and like now sit under the playback timestamps in the bottom sheet player, next to the song info row's own pair
+            if (lines.isNotEmpty() && shareSession == null) {
+                LyricReaderTools(
+                    lines = lines,
+                    size = readerSize,
+                    changeSize = setSize,
+                    resume = if (!unsynced && !followPlayback) ({ followPlayback = true }) else null,
+                    jump = { followPlayback = false; jumpToLine = it },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 8.dp),
+                )
+            }
         }
 
     }

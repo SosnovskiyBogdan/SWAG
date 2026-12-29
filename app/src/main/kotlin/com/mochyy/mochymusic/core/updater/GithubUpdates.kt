@@ -243,7 +243,7 @@ private suspend fun fetchReleases(): Result<List<ParsedRelease>> = withContext(D
                             apkSizeBytes = apkSize,
                             deltaUrl = patch,
                             deltaSize = patchSize,
-                            sha256 = apkUrl?.let { digests[it] },
+                            sha256 = apkUrl?.let { digests[it] }?.takeUnless { it.isBlank() || it == "null" },
                             publishedAt = release.optString("published_at").orEmpty(),
                             isNightly = release.optBoolean("prerelease", false),
                         ),
@@ -290,7 +290,8 @@ suspend fun downloadApk(
         if (temp.length() == 0L && patchUrl != null && mirrorFor(url) != null &&
             (patchUrl == mirror || patchUrl.substringBeforeLast('/') == url.substringBeforeLast('/')) &&
             hash != null && hash.matches(Regex("[a-f0-9]{64}")) &&
-            patchSize in 37L until release.apkSizeBytes && release.apkSizeBytes <= ApkVerifier.MaxApkBytes) {
+            patchSize in 37L until release.apkSizeBytes && release.apkSizeBytes <= ApkVerifier.MaxApkBytes &&
+            target.parentFile!!.usableSpace >= requiredUpdateSpace(release.apkSizeBytes, 0, patchSize)) {
             val patchFile = File(target.parentFile, target.name + ".swagd")
             val restored = File(target.parentFile, target.name + ".restored")
             try {
@@ -312,6 +313,12 @@ suspend fun downloadApk(
                 restored.delete()
             }
         }
+        if (release.apkSizeBytes > 0) {
+            val partial = temp.length().takeIf { it <= release.apkSizeBytes } ?: 0L
+            check(temp.parentFile!!.usableSpace >= requiredUpdateSpace(release.apkSizeBytes, partial)) {
+                "Недостаточно места для обновления SWAG"
+            }
+        }
         transferApk(url, temp, release.apkSizeBytes, ApkVerifier.MaxApkBytes, onProgress) { route, offset ->
             ApkVerifier.openVerifiedConnection(route, connectTimeoutMs = 8000, readTimeoutMs = 12000, offset = offset)
         }
@@ -320,7 +327,7 @@ suspend fun downloadApk(
             temp.copyTo(target, overwrite = true)
             temp.delete()
         }
-        if (!isDownloaded(context, release)) {
+        if (!matchesReleaseDigest(target, hash) || !isDownloaded(context, release)) {
             target.delete()
             error(context.getString(R.string.s3_update_apk_signature_failed))
         }

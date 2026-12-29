@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""SW-071. Dedicated debug device only. Use a unique local fixture, offline, with a heart on the player."""
+import argparse, os, re, subprocess, time, xml.etree.ElementTree as ET
+from pathlib import Path
+p=argparse.ArgumentParser()
+p.add_argument('--variant',choices=['fast','debug'],required=True)
+args=p.parse_args()
+package='com.bogdash.swag.'+args.variant
+marker='SWAG QA 001'
+adb=str(Path(os.environ['ANDROID_HOME'])/'platform-tools/adb') if 'ANDROID_HOME' in os.environ else 'adb'
+def call(*args):
+    out=subprocess.run([adb,*args],text=True,capture_output=True,timeout=20)
+    if out.returncode: raise SystemExit('ADB device unavailable')
+    return out.stdout.strip()
+def locate(labels,timeout=20):
+    end=time.monotonic()+timeout
+    while time.monotonic()<end:
+        body=call('exec-out','uiautomator','dump','/dev/tty')
+        if '<hierarchy' not in body or '</hierarchy>' not in body:
+            time.sleep(.5)
+            continue
+        tree=ET.fromstring(body[body.index('<hierarchy'):body.index('</hierarchy>')+12])
+        for node in tree.iter('node'):
+            a=node.attrib
+            if a.get('package')!=package or not ({a.get('text'),a.get('content-desc')} & set(labels)): continue
+            bounds=list(map(int,re.findall(r'-?\d+',a['bounds'])))
+            if len(bounds)!=4: continue
+            x,y,r,b=bounds
+            if r>x>=0 and b>y>=0: return (str((x+r)//2),str((y+b)//2))
+    raise SystemExit('Expected test control missing: '+str(labels))
+def tap(*labels):
+    pos=locate(labels)
+    if package not in call('shell','dumpsys','window','windows').split('mCurrentFocus=')[-1].splitlines()[0]:
+        raise SystemExit('Test window lost focus')
+    call('shell','input','tap',*pos)
+    time.sleep(.6)
+def launch():
+    call('shell','am','start','-W','-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p',package)
+def open_player():
+    tap(marker)
+    time.sleep(1)
+    tap(marker)
+if call('get-state')!='device' or not call('shell','pm','path',package).startswith('package:'):
+    raise SystemExit('Install isolated test build first')
+launch()
+open_player()
+tap('Поставить «Нравится»','Like')
+locate(['Убрать «Нравится»','Remove like'])
+time.sleep(2)
+call('shell','am','force-stop',package)
+launch()
+open_player()
+locate(['Убрать «Нравится»','Remove like'])
+print('OK: liked state persisted after process restart')

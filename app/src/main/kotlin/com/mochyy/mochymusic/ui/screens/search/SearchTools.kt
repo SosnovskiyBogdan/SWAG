@@ -16,6 +16,7 @@ import com.mochyy.mochymusic.utils.dataStore
 import com.music.shazamkit.models.RecognitionStatus
 import kotlinx.coroutines.launch
 
+internal val SearchHoldKey = androidx.datastore.preferences.core.intPreferencesKey("swag_search_hold_action")
 internal val MultiCatalog = booleanPreferencesKey("swag.multiCatalog")
 
 @Composable
@@ -53,6 +54,13 @@ internal fun SearchTools(submit: (String) -> Unit, offline: Boolean) {
         }
         if (hint.isNotBlank()) Text(hint,style = MaterialTheme.typography.bodySmall)
         if (expanded) {
+            val hold = prefs?.get(SearchHoldKey) ?: 0
+            Text("Долгое нажатие на трек в выдаче", style = MaterialTheme.typography.titleSmall)
+            listOf("Открыть меню", "В конец очереди", "Скачать").forEachIndexed { index, text ->
+                TextButton(onClick = { scope.launch { context.dataStore.edit { it[SearchHoldKey] = index } } }) {
+                    Text(if (index == hold) "✓  $text" else text)
+                }
+            }
             listOf(MultiCatalog to "Искать ещё в двух подключённых каталогах",
                 PauseSearchHistoryKey to "Не сохранять историю поиска").forEach { (key, title) ->
                 Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
