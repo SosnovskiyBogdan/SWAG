@@ -473,7 +473,7 @@
     <string name="import_error_title">Ошибка импорта</string>
     <string name="error_title">Ошибка</string>
     <string name="error_eq_apply_failed">Не удалось применить профиль эквалайзера: %1$s</string>
-    <string name="mochy_equalizer">mochyEqualizer</string>
+    <string name="mochy_equalizer">Эквалайзер SWAG</string>
     <string name="mochy_equalizer_desc">Профессиональная акустическая настройка и эффекты</string>
     <string name="eq_simple">Простой</string>
     <string name="eq_advanced">Расширенный</string>
@@ -498,7 +498,7 @@
     <string name="eq_preset_dirac_music">Dirac Music</string>
     <string name="eq_preset_dirac_movie">Dirac Movie</string>
     <string name="eq_preset_dirac_game">Dirac Game</string>
-    <string name="eq_enable_title">mochyEqualizer</string>
+    <string name="eq_enable_title">Эквалайзер SWAG</string>
     <string name="eq_enable_summary">Включить или отключить профессиональную обработку звука</string>
     <string name="eq_label_mochy">SWAG Signature</string>
     <string name="eq_label_dolby">Dolby Atmos</string>
@@ -879,7 +879,7 @@
     <string name="show_comment_button">Кнопка комментариев</string>
     <string name="show_comment_button_description">Показывать кнопку просмотра комментариев в очереди плеера</string>
     <string name="build_stable">STABLE</string>
-    <string name="build_nightly">NIGHTLY</string>
+    <string name="build_nightly">BETA</string>
     <string name="recently_played">Недавно прослушанные</string>
     <string name="home_history">История</string>
     <string name="your_library">Ваша библиотека</string>
@@ -899,7 +899,7 @@
     <string name="computer_songs_empty">%1$s пока не делится треками. Включите общий доступ к музыке в SWAG на компьютере и оставьте программу открытой.</string>
     <string name="computer_save">Скопировать на телефон</string>
     <string name="computer_copying">Копирование %1$s на телефон…</string>
-    <string name="computer_copied">Трек %1$s теперь на телефоне в папке Music/Mochy</string>
+    <string name="computer_copied">Трек %1$s теперь на телефоне в папке Music/SWAG</string>
     <string name="computer_copy_failed">Не удалось скопировать %1$s. Проверьте, что оба устройства подключены к одной сети Wi-Fi, и попробуйте снова.</string>
     <string name="all_time_hits">Хиты всех времён</string>
     <string name="most_played_genre">Самое прослушиваемое: %1$s</string>

@@ -1018,7 +1018,7 @@
     <string name="wrapped_intro_title">SWAG</string>
     <string name="wrapped_logo_content_description">Logo SWAG</string>
     <string name="wrapped_year">2025</string>
-    <string name="mochy_equalizer">mochyEqualizer</string>
+    <string name="mochy_equalizer">SWAG Equalizer</string>
     <string name="eq_preset_mochy_signature">SWAG Signature</string>
     <string name="eq_preset_acoustic">Mộc</string>
     <string name="eq_preset_rock">Rock</string>
@@ -1030,7 +1030,7 @@
     <string name="eq_preset_dirac_music">Dirac Âm nhạc</string>
     <string name="eq_preset_dirac_movie">Dirac Phim</string>
     <string name="eq_preset_dirac_game">Dirac Trò chơi</string>
-    <string name="eq_enable_title">mochyEqualizer</string>
+    <string name="eq_enable_title">SWAG Equalizer</string>
     <string name="eq_label_mochy">SWAG Signature</string>
     <string name="eq_label_dolby">Dolby Atmos</string>
     <string name="eq_label_dirac">Dirac Audio</string>
@@ -1061,7 +1061,7 @@
     <string name="computer_songs_empty">%1$s chưa chia sẻ bài hát nào. Hãy bật chia sẻ bài hát trong SWAG trên máy đó và giữ ứng dụng mở.</string>
     <string name="computer_save">Sao chép sang điện thoại này</string>
     <string name="computer_copying">Đang sao chép %1$s sang điện thoại này…</string>
-    <string name="computer_copied">%1$s đã có trên điện thoại này, trong Music/Mochy</string>
+    <string name="computer_copied">%1$s đã có trên điện thoại này, trong Music/SWAG</string>
     <string name="computer_copy_failed">Không thể sao chép %1$s. Hãy kiểm tra cả hai đang dùng chung mạng Wi-Fi và thử lại.</string>
     <string name="video_quality_size">%1$dp</string>
     <string name="video_quality_4k">4K</string>

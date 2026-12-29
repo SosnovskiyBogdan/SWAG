@@ -867,7 +867,7 @@
     <string name="computer_songs_empty">%1$s aún no comparte ninguna canción. Activa allá la opción de compartir canciones en SWAG y mantenla abierta.</string>
     <string name="computer_save">Copiar a este teléfono</string>
     <string name="computer_copying">Copiando %1$s a este teléfono…</string>
-    <string name="computer_copied">%1$s ya está en este teléfono, en Music/Mochy</string>
+    <string name="computer_copied">%1$s ya está en este teléfono, en Music/SWAG</string>
     <string name="computer_copy_failed">No se pudo copiar %1$s. Revisa que ambos estén en la misma red Wi-Fi e inténtalo de nuevo.</string>
     <string name="video_mode">Video completo</string>
     <string name="video_mode_exit">Salir del modo video</string>
@@ -1129,7 +1129,7 @@
     <string name="integration_discord_desc">Rich Presence</string>
     <string name="scrobble_page_subtitle">Scrobbling</string>
     <string name="lyrics_animation_metro">MetroLyrics</string>
-    <string name="mochy_equalizer">mochyEqualizer</string>
+    <string name="mochy_equalizer">SWAG Equalizer</string>
     <string name="eq_simple">Simple</string>
     <string name="eq_preset_mochy_signature">SWAG Signature</string>
     <string name="eq_preset_rock">Rock</string>
@@ -1141,7 +1141,7 @@
     <string name="eq_preset_dirac_music">Dirac Music</string>
     <string name="eq_preset_dirac_movie">Dirac Movie</string>
     <string name="eq_preset_dirac_game">Dirac Game</string>
-    <string name="eq_enable_title">mochyEqualizer</string>
+    <string name="eq_enable_title">SWAG Equalizer</string>
     <string name="eq_label_mochy">SWAG Signature</string>
     <string name="eq_label_dolby">Dolby Atmos</string>
     <string name="eq_label_dirac">Dirac Audio</string>

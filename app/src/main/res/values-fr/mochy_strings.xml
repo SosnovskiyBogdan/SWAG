@@ -463,7 +463,7 @@ est irréversible.
     <string name="import_error_title">Erreur d\'importation</string>
     <string name="error_title">Erreur</string>
     <string name="error_eq_apply_failed">Échec de l\'application du profil d\'égalisation : %1$s</string>
-    <string name="mochy_equalizer">mochyEqualizer</string>
+    <string name="mochy_equalizer">SWAG Equalizer</string>
     <string name="mochy_equalizer_desc">Réglages acoustiques et effets de niveau pro</string>
     <string name="eq_simple">Simple</string>
     <string name="eq_advanced">Avancé</string>
@@ -488,7 +488,7 @@ est irréversible.
     <string name="eq_preset_dirac_music">Dirac Musique</string>
     <string name="eq_preset_dirac_movie">Dirac Film</string>
     <string name="eq_preset_dirac_game">Dirac Jeu</string>
-    <string name="eq_enable_title">mochyEqualizer</string>
+    <string name="eq_enable_title">SWAG Equalizer</string>
     <string name="eq_enable_summary">Activer le traitement audio professionnel</string>
     <string name="eq_label_mochy">Signature SWAG</string>
     <string name="eq_label_dolby">Dolby Atmos</string>
@@ -889,7 +889,7 @@ est irréversible.
     <string name="computer_songs_empty">%1$s ne partage encore aucun titre. Activez le partage de titres dans SWAG sur cet ordinateur et laissez-le ouvert.</string>
     <string name="computer_save">Copier sur ce téléphone</string>
     <string name="computer_copying">Copie de %1$s sur ce téléphone…</string>
-    <string name="computer_copied">%1$s est maintenant sur ce téléphone, dans Music/Mochy</string>
+    <string name="computer_copied">%1$s est maintenant sur ce téléphone, dans Music/SWAG</string>
     <string name="computer_copy_failed">Impossible de copier %1$s. Vérifiez que les deux appareils sont sur le même réseau Wi-Fi et réessayez.</string>
     <string name="all_time_hits">Hits de tous les temps</string>
     <string name="most_played_genre">%1$s les plus écoutés</string>

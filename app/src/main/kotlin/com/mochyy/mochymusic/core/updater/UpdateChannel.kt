@@ -10,7 +10,7 @@ private const val KeyUpdateChannel = "update_channel"
 
 // a nightly is marked when it's built, or carries a fourth number in its version (8.3.2.4)
 val installedIsNightly: Boolean by lazy {
-    BuildConfig.IS_NIGHTLY || parseFullVersion(BuildConfig.VERSION_NAME).nightly > 0
+    BuildConfig.IS_NIGHTLY || isBetaBuild(BuildConfig.VERSION_NAME) || parseFullVersion(BuildConfig.VERSION_NAME).nightly > 0
 }
 
 // a nightly build starts out on the nightly channel, everything else on release, until someone switches

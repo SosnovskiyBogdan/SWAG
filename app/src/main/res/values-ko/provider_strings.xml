@@ -26,7 +26,7 @@
     <string name="module_continue">계속</string>
     <string name="module_accept_risk">위험을 감수해요</string>
     <string name="module_allow_scripts">스크립트를 허용해요</string>
-    <string name="module_grant_week">신뢰할 수 없는 스크립트를 1주일 동안 허용할까요? 그 뒤에는 다시 허용할 때까지 Mochy가 실행하지 않아요.</string>
+    <string name="module_grant_week">신뢰할 수 없는 스크립트를 1주일 동안 허용할까요? 그 뒤에는 다시 허용할 때까지 SWAG가 실행하지 않아요.</string>
     <string name="module_grant_ongoing">보안 및 개인정보에서 끌 때까지 신뢰할 수 없는 스크립트를 허용할까요? 이전에 승인한 스크립트가 다시 실행될 수 있어요.</string>
     <string name="module_kind">모듈 종류</string>
     <string name="module_requested_access">요청한 웹사이트</string>

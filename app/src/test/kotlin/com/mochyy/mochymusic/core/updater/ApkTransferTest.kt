@@ -2,7 +2,7 @@ package com.mochyy.mochymusic.core.updater
 
 import java.io.File
 import java.net.HttpURLConnection
-import java.net.URL
+import java.net.URI
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -29,7 +29,7 @@ class ApkTransferTest {
     }
     private val url = "https://github.com/SosnovskiyBogdan/SWAG/releases/download/v10.5.5/SWAG-10.5.5.apk"
     private val bytes = ByteArray(4096) { it.toByte() }
-    private fun response(payload: ByteArray, range: String? = null) = object : HttpURLConnection(URL(this@ApkTransferTest.url)) {
+    private fun response(payload: ByteArray, range: String? = null) = object : HttpURLConnection(URI.create(this@ApkTransferTest.url).toURL()) {
         override fun connect() {}
         override fun usingProxy() = false
         override fun disconnect() {}
@@ -77,6 +77,24 @@ class ApkTransferTest {
                 response(bytes)
             }
             assertEquals(listOf(80L, 80L, 0L), offsets)
+            assertArrayEquals(bytes, file.readBytes())
+        } finally { file.delete() }
+    }
+
+    @Test fun betaRetriesWithoutStableMirror() = runBlocking {
+        val beta = url.replace("10.5.5", "12.0.BETA")
+        assertNull(mirrorFor(beta))
+        val file = File.createTempFile("apk", ".part")
+        try {
+            file.writeBytes(ByteArray(80))
+            val offsets = mutableListOf<Long>()
+            transferApk(beta, file, 4096L, 5000L, {}) { route, offset ->
+                assertEquals(beta, route)
+                offsets.add(offset)
+                if (offset > 0) throw java.io.IOException("416")
+                response(bytes)
+            }
+            assertEquals(listOf(80L, 0L), offsets)
             assertArrayEquals(bytes, file.readBytes())
         } finally { file.delete() }
     }

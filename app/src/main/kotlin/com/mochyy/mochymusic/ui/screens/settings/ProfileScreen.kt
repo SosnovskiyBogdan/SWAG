@@ -1588,93 +1588,6 @@ private fun SocialsTile(onClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun SupportTile(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier = modifier
-            .height(112.dp)
-            .tactilePressScale(interaction)
-            .clip(ProfileCardShape)
-            .background(PageCard)
-            .drawWithCache {
-                val star = buildRoundedStarPath(
-                    center = Offset(size.width * 0.94f, size.height * 0.50f),
-                    outerRadius = size.height * 0.62f,
-                    innerRadius = size.height * 0.30f,
-                    rotationDeg = 12f,
-                )
-                onDrawBehind {
-                    drawPath(star, color = Color(0xFF3A3522))
-                }
-            }
-            .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-    ) {
-        Text(
-            text = "SWAG · @bogdas_h",
-            style = TextStyle(
-                fontFamily = InterFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp,
-                lineHeight = 19.sp,
-                letterSpacing = (-0.3).sp,
-                color = Color(0xFFEAEAEA),
-            ),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.BottomStart),
-        )
-    }
-}
-
-@Composable
-private fun PlaygroundTile(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier = modifier
-            .height(112.dp)
-            .tactilePressScale(interaction)
-            .clip(ProfileCardShape)
-            .background(PageCard)
-            .drawWithCache {
-                val tri = buildRoundedPolygonPath(
-                    center = Offset(size.width * 0.88f, size.height * 0.24f),
-                    radius = size.height * 0.56f,
-                    sides = 3,
-                    rotationDeg = -22f,
-                    cornerRatio = 0.28f,
-                )
-                onDrawBehind {
-                    drawPath(tri, color = Color(0xFF282F37))
-                }
-            }
-            .clickable(interactionSource = interaction, indication = RemoteFocus, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-    ) {
-        Text(
-            text = stringResource(R.string.profile_developer_playground),
-            style = TextStyle(
-                fontFamily = InterFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp,
-                lineHeight = 19.sp,
-                letterSpacing = (-0.3).sp,
-                color = Color(0xFFEAEAEA),
-            ),
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.align(Alignment.BottomStart),
-        )
-    }
-}
-
 private fun buildRoundedStarPath(
     center: Offset,
     outerRadius: Float,
@@ -1689,21 +1602,6 @@ private fun buildRoundedStarPath(
         val r = if (i % 2 == 0) outerRadius else innerRadius
         val angle = baseRad - PI / 2.0 + i * (PI / points)
         Offset(center.x + (cos(angle) * r).toFloat(), center.y + (sin(angle) * r).toFloat())
-    }
-    return buildRoundedVertexPath(verts, cornerRatio)
-}
-
-private fun buildRoundedPolygonPath(
-    center: Offset,
-    radius: Float,
-    sides: Int,
-    rotationDeg: Float = 0f,
-    cornerRatio: Float = 0.28f,
-): Path {
-    val baseRad = rotationDeg * (PI / 180.0)
-    val verts = Array(sides) { i ->
-        val angle = baseRad - PI / 2.0 + i * (2.0 * PI / sides)
-        Offset(center.x + (cos(angle) * radius).toFloat(), center.y + (sin(angle) * radius).toFloat())
     }
     return buildRoundedVertexPath(verts, cornerRatio)
 }

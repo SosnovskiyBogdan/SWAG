@@ -12,8 +12,8 @@
 
     <!-- Importation locale -->
     <plurals name="local_import_skipped_formats">
-        <item quantity="one">%1$d fichier ignoré que Mochy ne peut pas encore lire (WMA, AIFF, APE, WavPack ou DSD)</item>
-        <item quantity="other">%1$d fichiers ignorés que Mochy ne peut pas encore lire (WMA, AIFF, APE, WavPack ou DSD)</item>
+        <item quantity="one">%1$d fichier ignoré que SWAG ne peut pas encore lire (WMA, AIFF, APE, WavPack ou DSD)</item>
+        <item quantity="other">%1$d fichiers ignorés que SWAG ne peut pas encore lire (WMA, AIFF, APE, WavPack ou DSD)</item>
     </plurals>
     <string name="local_import_folder_cap">Ce dossier contient plus de %1$d titres ; seuls les %1$d premiers ont été importés. Ajoutez ses sous-dossiers un par un pour le reste.</string>
     <string name="local_import_pick_folder_hint">Pour autant de titres, ajoutez plutôt le dossier. Android ne conserve l\'accès qu\'à environ 500 fichiers individuels, puis les plus anciens cessent d\'être lus.</string>

@@ -8,26 +8,19 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +31,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
@@ -47,7 +39,6 @@ import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.constants.PlayerStyle
 import com.mochyy.mochymusic.constants.PlayerStyleKey
 import com.mochyy.mochymusic.extensions.toMediaItem
-import com.mochyy.mochymusic.models.MediaMetadata
 import com.mochyy.mochymusic.modules.skin.ActiveSkin
 import com.mochyy.mochymusic.modules.skin.PageBlock
 import com.mochyy.mochymusic.modules.skin.PageControl
@@ -59,9 +50,7 @@ import com.mochyy.mochymusic.ui.screens.audiolab.LabColors
 import com.mochyy.mochymusic.ui.theme.CircleShape
 import com.mochyy.mochymusic.ui.theme.InterFontFamily
 import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
-import com.mochyy.mochymusic.utils.makeTimeString
 import com.mochyy.mochymusic.utils.rememberEnumPreference
-import kotlinx.coroutines.flow.MutableStateFlow
 
 @Composable
 internal fun PageLiveBlock(block: PageBlock, page: PageContext) {
@@ -85,66 +74,6 @@ private fun PageCover(block: PageBlock.Cover, cover: String?) {
             contentScale = ContentScale.Crop,
             modifier = (if (block.circle) Modifier.size(block.height) else Modifier.fillMaxWidth().height(block.height)).clip(shape).background(LabColors.Card),
         )
-    }
-}
-
-/** the songs, a screenful first and more on a tap, so a long playlist never builds every row on the frame the page opens */
-@Composable
-private fun PageSongs(block: PageBlock.Songs, subject: PageSubject) {
-    val connection = LocalPlayerConnection.current
-    val playing by (connection?.mediaMetadata ?: NoSong).collectAsState()
-    val songs = subject.songs.take(block.limit)
-    var shown by rememberSaveable { mutableIntStateOf(FirstRows) }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        songs.take(shown).forEachIndexed { index, song ->
-            SongRow(index, song, block, active = song.id == playing?.id) {
-                connection?.playQueue(ListQueue(title = subject.title.ifBlank { null }, items = songs.map { it.toMediaItem() }, startIndex = index))
-            }
-        }
-        if (songs.size > shown) {
-            PillButton(text = stringResource(R.string.module_page_more_songs), filled = false, onClick = { shown += MoreRows })
-        }
-    }
-}
-
-@Composable
-private fun SongRow(index: Int, song: MediaMetadata, block: PageBlock.Songs, active: Boolean, onClick: () -> Unit) {
-    val accent = MaterialTheme.colorScheme.primary
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(LabColors.Card)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-    ) {
-        if (block.numbers) {
-            Text(
-                (index + 1).toString(), fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp,
-                color = if (active) accent else LabColors.Secondary, modifier = Modifier.width(28.dp),
-            )
-        }
-        if (block.covers) {
-            AsyncImage(
-                model = song.thumbnailUrl, contentDescription = null, contentScale = ContentScale.Crop,
-                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(block.corner)).background(LabColors.Row),
-            )
-            Spacer(Modifier.width(12.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                song.title, fontFamily = InterFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 15.sp,
-                color = if (active) accent else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                song.artists.joinToString(", ") { it.name }, fontFamily = InterFontFamily, fontSize = 12.sp,
-                color = LabColors.Secondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (song.duration > 0) {
-            Text(makeTimeString(song.duration * 1000L), fontFamily = InterFontFamily, fontSize = 12.sp, color = LabColors.Secondary)
-        }
     }
 }
 
@@ -253,7 +182,3 @@ private fun PageStyles(page: PageContext) {
         }
     }
 }
-
-private val NoSong = MutableStateFlow<MediaMetadata?>(null)
-private const val FirstRows = 30
-private const val MoreRows = 50

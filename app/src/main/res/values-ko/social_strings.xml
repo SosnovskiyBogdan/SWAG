@@ -3,7 +3,7 @@
     <string name="socials_title">소셜</string>
     <string name="socials_privacy">개인정보 처리방침</string>
     <string name="socials_login_discord">Discord로 로그인하고 연결하기</string>
-    <string name="socials_connecting">Mochy에 연결하는 중…</string>
+    <string name="socials_connecting">SWAG에 연결하는 중…</string>
     <string name="socials_or_listen">또는 함께 듣기</string>
     <string name="socials_third_party">서드파티 서버로</string>
     <string name="socials_local">로컬</string>
@@ -33,7 +33,7 @@
     <string name="social_shared_albums">공유한 앨범</string>
     <string name="social_shared_artists">공유한 아티스트</string>
     <string name="social_edit_profile">프로필 편집</string>
-    <string name="social_follow">Mochy에서 %1$s 팔로우</string>
+    <string name="social_follow">SWAG에서 %1$s 팔로우</string>
     <string name="social_following">%1$s 팔로우 중</string>
     <string name="social_private">비공개 프로필이에요</string>
     <string name="social_logout">로그아웃</string>

@@ -894,7 +894,7 @@
     <string name="s3_update_file_exceeded_max">Превышен допустимый размер обновления</string>
     <string name="s3_update_file_too_big">Файл обновления слишком большой</string>
     <string name="s3_update_new_features">Новые функции и исправления</string>
-    <string name="s3_update_nightly_description">Экспериментальная сборка из основной ветки.</string>
+    <string name="s3_update_nightly_description">Предварительная версия SWAG для проверки новых функций.</string>
     <string name="s3_update_no_apk_attached">К этому выпуску не прикреплён APK</string>
     <string name="s3_update_signature_failed">Не удалось проверить подпись обновления</string>
     <string name="s3_update_zip_extract_failed">Не удалось распаковать архив</string>

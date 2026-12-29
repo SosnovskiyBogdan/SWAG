@@ -12,10 +12,10 @@
 
     <!-- Local import -->
     <plurals name="local_import_skipped_formats">
-        <item quantity="one">Пропущен %1$d файл, который Mochy пока не умеет воспроизводить (WMA, AIFF, APE, WavPack или DSD)</item>
-        <item quantity="few">Пропущено %1$d файла, которые Mochy пока не умеет воспроизводить (WMA, AIFF, APE, WavPack или DSD)</item>
-        <item quantity="many">Пропущено %1$d файлов, которые Mochy пока не умеет воспроизводить (WMA, AIFF, APE, WavPack или DSD)</item>
-        <item quantity="other">Пропущено %1$d файла, которые Mochy пока не умеет воспроизводить (WMA, AIFF, APE, WavPack или DSD)</item>
+        <item quantity="one">Пропущен %1$d файл, который SWAG пока не умеет воспроизводить (WMA, AIFF, APE, WavPack или DSD)</item>
+        <item quantity="few">Пропущено %1$d файла, которые SWAG пока не умеет воспроизводить (WMA, AIFF, APE, WavPack или DSD)</item>
+        <item quantity="many">Пропущено %1$d файлов, которые SWAG пока не умеет воспроизводить (WMA, AIFF, APE, WavPack или DSD)</item>
+        <item quantity="other">Пропущено %1$d файла, которые SWAG пока не умеет воспроизводить (WMA, AIFF, APE, WavPack или DSD)</item>
     </plurals>
     <string name="local_import_folder_cap">В этой папке больше %1$d треков, поэтому добавились только первые %1$d. Чтобы добавить остальные, выбирайте вложенные папки по одной.</string>
     <string name="local_import_pick_folder_hint">При таком количестве треков лучше добавить папку целиком. Android сохраняет доступ примерно к 500 отдельным файлам, после чего самые старые перестают воспроизводиться.</string>

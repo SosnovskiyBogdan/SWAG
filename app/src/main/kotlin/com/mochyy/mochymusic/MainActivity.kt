@@ -169,8 +169,6 @@ import com.mochyy.mochymusic.constants.SlimNavBarKey
 import com.mochyy.mochymusic.constants.StopMusicOnTaskClearKey
 
 import com.mochyy.mochymusic.core.updater.getAutoUpdateCheckSetting
-import com.mochyy.mochymusic.core.updater.isNewerVersion
-import com.mochyy.mochymusic.core.updater.saveUpdateAvailableState
 import com.mochyy.mochymusic.core.updater.getUpdateNotificationsSetting
 import android.util.Log
 import androidx.compose.ui.platform.LocalContext
@@ -569,7 +567,6 @@ class MainActivity : ComponentActivity() {
                 val release = com.mochyy.mochymusic.core.updater.getLatestRelease(channel).getOrNull()
                 val isAvailable = release != null &&
                     com.mochyy.mochymusic.core.updater.isNewerThanInstalled(release.version)
-                saveUpdateAvailableState(context, isAvailable)
 
                 if (release != null && isAvailable && getUpdateNotificationsSetting(context)) {
                     // At most three reminders per release (now, +2 weeks, +3 months).

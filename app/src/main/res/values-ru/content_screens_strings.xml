@@ -25,7 +25,7 @@
     <string name="update_checking">Проверка…</string>
     <string name="update_check_for_update">Проверить обновления</string>
     <string name="update_downgrade_to">Откатиться до %1$s</string>
-    <string name="update_switch_nightly">Перейти на ночную сборку</string>
+    <string name="update_switch_nightly">Перейти на Beta</string>
     <string name="update_not_out_yet">Ещё не вышла</string>
     <string name="update_help_us">Помогите нам!</string>
     <string name="update_status_new_update">Доступно обновление!</string>

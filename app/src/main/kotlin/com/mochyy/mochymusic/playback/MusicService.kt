@@ -72,8 +72,6 @@ import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import androidx.media3.extractor.ExtractorsFactory
-import androidx.media3.extractor.mkv.MatroskaExtractor
-import androidx.media3.extractor.mp4.FragmentedMp4Extractor
 import androidx.media3.session.CacheBitmapLoader
 import androidx.media3.session.CommandButton
 import androidx.media3.session.DefaultMediaNotificationProvider
@@ -83,7 +81,6 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.MoreExecutors
 import com.mochyy.mochymusic.importer.LocalSongRemoval
-import com.mochyy.mochymusic.utils.followAppProxy
 import com.mochyy.mochymusic.utils.hasOriginIsland
 import com.mochyy.mochymusic.backend.CatalogBackend
 import com.mochyy.mochymusic.module.catalog.SongItem
@@ -99,7 +96,6 @@ import com.mochyy.mochymusic.constants.AudioOffload
 import com.mochyy.mochymusic.constants.AudioQualityKey
 import com.mochyy.mochymusic.constants.AutoDownloadOnLikeKey
 import com.mochyy.mochymusic.constants.AutoLoadMoreKey
-import com.mochyy.mochymusic.constants.AutoSkipNextOnErrorKey
 import com.mochyy.mochymusic.constants.DontSkipOnFailureKey
 import com.mochyy.mochymusic.constants.StreamFailureTimeoutKey
 import com.mochyy.mochymusic.constants.CrossfadeDurationKey
@@ -209,7 +205,6 @@ import com.mochyy.mochymusic.extensions.isAutoplay
 import com.mochyy.mochymusic.extensions.isManualQueued
 import com.mochyy.mochymusic.extensions.withAutoplay
 import com.mochyy.mochymusic.extensions.withManualQueued
-import com.mochyy.mochymusic.extensions.mediaItems
 import com.mochyy.mochymusic.extensions.metadata
 import com.mochyy.mochymusic.extensions.setOffloadEnabled
 import com.mochyy.mochymusic.extensions.toEnum
@@ -734,7 +729,6 @@ class MusicService :
     private val carriedPlayTimeMs = java.util.concurrent.ConcurrentHashMap<String, Long>()
     // the outgoing song keeps its own normalisation until it's let go, a shared one got the next song's gain mid-fade
     private var fadingLoudnessEnhancer: LoudnessEnhancer? = null
-    private var loudnessEnhancerSessionId = C.AUDIO_SESSION_ID_UNSET
     // set while Crossmix replays the song-change hooks for the song it just handed over to
     private var promotingCrossmix = false
     // the crossmix pack listening to songs, null for the built-in network
@@ -4145,73 +4139,18 @@ class MusicService :
         // keep songs before the current one as history when shuffle is switched on mid-queue, not when a queue starts shuffled
         keepHistory: Boolean = false,
     ) {
-        if (totalCount == 0) return
-
-        if (shufflePlaylistFirst && originalQueueSize > 0 && originalQueueSize < totalCount) {
-
-            val originalIndices = (0 until originalQueueSize).filter { it != currentIndex }.toMutableList()
-            val addedIndices = (originalQueueSize until totalCount).filter { it != currentIndex }.toMutableList()
-
-            originalIndices.shuffle()
-            addedIndices.shuffle()
-
-            val shuffledIndices = IntArray(totalCount)
-            var pos = 0
-            shuffledIndices[pos++] = currentIndex
-
-            if (currentIndex < originalQueueSize) {
-                originalIndices.forEach { shuffledIndices[pos++] = it }
-                addedIndices.forEach { shuffledIndices[pos++] = it }
-            } else {
-                (0 until originalQueueSize).shuffled().forEach { shuffledIndices[pos++] = it }
-                addedIndices.forEach { shuffledIndices[pos++] = it }
+        if (currentIndex !in 0 until totalCount) return
+        val order = queueShuffleOrder(
+            totalCount, currentIndex, if (shufflePlaylistFirst) originalQueueSize else 0, keepHistory,
+        ) { index ->
+            val item = player.getMediaItemAt(index)
+            when {
+                item.isAutoplay -> QueueKind.AUTOPLAY
+                item.isManualQueued -> QueueKind.MANUAL
+                else -> QueueKind.REGULAR
             }
-            player.setShuffleOrder(DefaultShuffleOrder(shapeShuffleOrder(shuffledIndices, currentIndex, keepHistory), System.currentTimeMillis()))
-        } else {
-            val shuffledIndices = IntArray(totalCount) { it }
-            shuffledIndices.shuffle()
-
-            val currentItemIndexInShuffled = shuffledIndices.indexOf(currentIndex)
-            if (currentItemIndexInShuffled != -1) {
-                val temp = shuffledIndices[0]
-                shuffledIndices[0] = shuffledIndices[currentItemIndexInShuffled]
-                shuffledIndices[currentItemIndexInShuffled] = temp
-            }
-            player.setShuffleOrder(DefaultShuffleOrder(shapeShuffleOrder(shuffledIndices, currentIndex, keepHistory), System.currentTimeMillis()))
         }
-    }
-
-    /** Autoplay to the back; with [keepHistory], the songs before [currentIndex] to the front, in order. */
-    private fun shapeShuffleOrder(order: IntArray, currentIndex: Int, keepHistory: Boolean): IntArray {
-        val shaped = pinQueuedSongs(order, currentIndex)
-        if (!keepHistory || currentIndex <= 0) return shaped
-        val result = IntArray(shaped.size)
-        var pos = 0
-        for (i in 0 until currentIndex) result[pos++] = i
-        for (i in shaped) if (i >= currentIndex) result[pos++] = i
-        return result
-    }
-
-    // shuffle mixes only what came with the queue, hand queued songs go first, autoplay stays last, the playing song stays in front
-    private fun pinQueuedSongs(order: IntArray, currentIndex: Int): IntArray {
-        if (order.isEmpty()) return order
-        val first = order[0]
-        val manual = ArrayList<Int>()
-        val autoplay = ArrayList<Int>()
-        for (i in 0 until player.mediaItemCount) {
-            if (i == first) continue
-            val item = player.getMediaItemAt(i)
-            if (item.isAutoplay) autoplay += i else if (i > currentIndex && item.isManualQueued) manual += i
-        }
-        if (manual.isEmpty() && autoplay.isEmpty()) return order
-        val pinned = HashSet<Int>(manual.size + autoplay.size).apply { addAll(manual); addAll(autoplay) }
-        val result = IntArray(order.size)
-        var pos = 0
-        result[pos++] = first
-        for (index in manual) result[pos++] = index
-        for (index in order) if (index != first && index !in pinned) result[pos++] = index
-        for (index in autoplay) result[pos++] = index
-        return result
+        player.setShuffleOrder(DefaultShuffleOrder(order, System.currentTimeMillis()))
     }
 
     override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
@@ -5855,27 +5794,6 @@ class MusicService :
     private fun stopWidgetUpdates() {
         widgetUpdateJob?.cancel()
         widgetUpdateJob = null
-    }
-
-    private fun shareSong() {
-        val songData = currentSong.value ?: return
-        val songId = songData.song.id
-        scope.launch(Dispatchers.IO) {
-            val resolved = com.mochyy.mochymusic.backend.ServiceLinkResolver.resolvePreferredSongLink(
-                this@MusicService,
-                songData.toMediaMetadata(),
-            ) ?: "https://music.youtube.com/watch?v=$songId"
-            withContext(Dispatchers.Main) {
-                val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, resolved)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                startActivity(Intent.createChooser(shareIntent, null).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                })
-            }
-        }
     }
 
     suspend fun getStreamUrl(mediaId: String): String? {

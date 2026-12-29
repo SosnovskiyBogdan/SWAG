@@ -224,11 +224,11 @@
         <item>留在 Mochy\'s Bar</item>
         <item>模块商店仅面向 Mochy\'s Bar 的成员。如果你离开服务器或被移出，将无法再访问商店。已添加的模块会继续正常工作。</item>
         <item>社区模块</item>
-        <item>模块由社区制作，而非 Mochy。只添加你信任的模块；Mochy 不对模块的行为负责。</item>
+        <item>模块由社区制作，而非 SWAG。只添加你信任的模块；SWAG 不对模块的行为负责。</item>
         <item>付费模块</item>
         <item>付费模块由制作者在 Discord 上出售。Discord 确认你拥有访问权限后，即可下载。</item>
         <item>仅限官方版本</item>
-        <item>商店仅在 Mochy 官方版本中可用。分叉版本和修改过的副本无法使用。</item>
+        <item>商店仅在 SWAG 官方版本中可用。分叉版本和修改过的副本无法使用。</item>
         <item>变更</item>
         <item>条款可能会变更。如有变更，我们会在你下次访问前再次征求你的同意。</item>
     </string-array>

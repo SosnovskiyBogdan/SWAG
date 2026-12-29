@@ -527,7 +527,7 @@
     <string name="error_eq_apply_failed">Failed to apply EQ profile: %1$s</string>
 
     <!-- mochyEqualizer Strings -->
-    <string name="mochy_equalizer">mochyEqualizer</string>
+    <string name="mochy_equalizer">SWAG Equalizer</string>
     <string name="mochy_equalizer_desc">Pro-grade acoustic tuning &amp; effects</string>
     <string name="eq_simple">Simple</string>
     <string name="eq_advanced">Advanced</string>
@@ -552,7 +552,7 @@
     <string name="eq_preset_dirac_music">Dirac Music</string>
     <string name="eq_preset_dirac_movie">Dirac Movie</string>
     <string name="eq_preset_dirac_game">Dirac Game</string>
-    <string name="eq_enable_title">mochyEqualizer</string>
+    <string name="eq_enable_title">SWAG Equalizer</string>
     <string name="eq_enable_summary">Toggle professional audio processing</string>
     <string name="eq_label_mochy">SWAG Signature</string>
     <string name="eq_label_dolby">Dolby Atmos</string>
@@ -1022,7 +1022,7 @@
     <string name="computer_songs_empty">%1$s isn\'t sharing any songs yet. Turn on sharing songs in SWAG there, and keep it open.</string>
     <string name="computer_save">Copy to this phone</string>
     <string name="computer_copying">Copying %1$s to this phone…</string>
-    <string name="computer_copied">%1$s is on this phone now, in Music/Mochy</string>
+    <string name="computer_copied">%1$s is on this phone now, in Music/SWAG</string>
     <string name="computer_copy_failed">Couldn\'t copy %1$s. Check both are on the same Wi-Fi and try again.</string>
     <string name="all_time_hits">All Time Hits</string>
     <string name="most_played_genre">Most played %1$s</string>

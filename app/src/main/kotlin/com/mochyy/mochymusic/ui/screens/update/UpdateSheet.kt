@@ -354,8 +354,7 @@ private fun ChannelBadge(latestRelease: GithubRelease?) {
     val aheadOfReleases = latestRelease != null &&
         parseFullVersion(latestRelease.version).copy(buildNumber = 0) < parseFullVersion(BuildConfig.VERSION_NAME).copy(buildNumber = 0)
     val label = when {
-        installedIsNightly -> "NIGHTLY"
-        aheadOfReleases -> "BETA"
+        installedIsNightly || aheadOfReleases -> "BETA"
         else -> StableLabel
     }
     AnimatedContent(

@@ -20,7 +20,7 @@
     <string name="installing_system_update">正在安装系统\n更新…</string>
     <string name="making_update_ready">正在准备更新，可能需要一段时间</string>
     <string name="your_app_getting_better">你的应用正在变得更好…</string>
-    <string name="update_includes_features">本次更新包含新功能和 mochy-music %1$s 的最新内容，让你的应用更加好用。了解更多：%2$s。</string>
+    <string name="update_includes_features">本次更新包含新功能和 SWAG %1$s 的最新内容，让你的应用更加好用。了解更多：%2$s。</string>
     <string name="whats_new">有什么新内容？</string>
     <string name="update_available">更新</string>
     <string name="checking_for_updates">正在检查更新…</string>

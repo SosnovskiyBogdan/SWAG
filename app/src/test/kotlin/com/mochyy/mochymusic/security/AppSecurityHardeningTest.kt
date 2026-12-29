@@ -172,16 +172,16 @@ class AppSecurityHardeningTest {
 
     @Test
     fun apkVerifierUrlAllowlistAndSafeFilename() {
-        assertTrue(ApkVerifier.isAllowedUpdateUrl("https://github.com/SosnovskiyBogdan/SWAG/releases/download/v8.4.0/mochy.apk"))
-        assertTrue(ApkVerifier.isAllowedUpdateUrl("https://objects.githubusercontent.com/github-production-release-asset/mochy.apk"))
-        assertTrue(ApkVerifier.isAllowedUpdateUrl("https://release-assets.githubusercontent.com/abc/mochy.apk"))
+        assertTrue(ApkVerifier.isAllowedUpdateUrl("https://github.com/SosnovskiyBogdan/SWAG/releases/download/v8.4.0/SWAG.apk"))
+        assertTrue(ApkVerifier.isAllowedUpdateUrl("https://objects.githubusercontent.com/github-production-release-asset/SWAG.apk"))
+        assertTrue(ApkVerifier.isAllowedUpdateUrl("https://release-assets.githubusercontent.com/abc/SWAG.apk"))
 
-        assertFalse(ApkVerifier.isAllowedUpdateUrl("http://github.com/SosnovskiyBogdan/SWAG/releases/download/v8.4.0/mochy.apk"))
-        assertFalse(ApkVerifier.isAllowedUpdateUrl("https://github.com/attacker/Mochy-Music/releases/download/v9.0/evil.apk"))
-        assertFalse(ApkVerifier.isAllowedUpdateUrl("https://evil.example/mochy.apk"))
+        assertFalse(ApkVerifier.isAllowedUpdateUrl("http://github.com/SosnovskiyBogdan/SWAG/releases/download/v8.4.0/SWAG.apk"))
+        assertFalse(ApkVerifier.isAllowedUpdateUrl("https://github.com/attacker/SWAG/releases/download/v9.0/evil.apk"))
+        assertFalse(ApkVerifier.isAllowedUpdateUrl("https://evil.example/SWAG.apk"))
         assertFalse(ApkVerifier.isAllowedUpdateUrl("https://user:pass@github.com/SosnovskiyBogdan/SWAG/releases/download/v1/a.apk"))
         assertFalse(ApkVerifier.isAllowedUpdateUrl("https://nightly.link/SosnovskiyBogdan/SWAG/workflows/nightly.yml/main/app.zip"))
-        assertTrue(ApkVerifier.isAllowedUpdateUrl("https://nightly.link/SosnovskiyBogdan/SWAG/workflows/nightly.yml/main/app.zip", allowNightlyLink = true))
+        assertFalse(ApkVerifier.isAllowedUpdateUrl("https://example.actions.githubusercontent.com/app.apk"))
 
         assertTrue(ApkVerifier.isSafeExternalWebUrl("https://github.com/SosnovskiyBogdan/SWAG/releases"))
         assertFalse(ApkVerifier.isSafeExternalWebUrl("http://github.com/SosnovskiyBogdan/SWAG/releases"))

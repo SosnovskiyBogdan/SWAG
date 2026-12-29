@@ -23,12 +23,12 @@ import java.io.File
 import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 
-// copies a song file from a paired computer onto this phone as a real file in Music/Mochy, then adds it to the library like any song file here
+// copies a song file from a paired computer onto this phone as a real file in Music/SWAG, then adds it to the library like any song file here
 object ComputerCopy {
     // a few megabytes at a time, so a long flac carries on from the same byte when the wi-fi blinks instead of starting over
     private const val PieceBytes = 8L * 1024 * 1024
     private const val Tries = 6
-    private const val Folder = "Mochy"
+    private const val Folder = "SWAG"
 
     // copies outlive the sheet that started them, a long flac takes a while
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -120,7 +120,7 @@ object ComputerCopy {
         else -> "m4a"
     }
 
-    // where the copy is written: a pending entry in Music/Mochy from android 10, which needs no permission, or mochy's own music folder before that
+    // where the copy is written: a pending entry in Music/SWAG from android 10, which needs no permission, or mochy's own music folder before that
     private class Target(val output: OutputStream, private val entry: Uri?, private val file: File?) {
         fun finish(context: Context): Uri? {
             val entry = entry
