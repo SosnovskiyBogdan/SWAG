@@ -63,6 +63,7 @@ fun PlaylistSearchBar(
     onClose: () -> Unit,
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
+    jumpToCurrent: (() -> Unit)? = null,
 ) {
     val focusManager = LocalFocusManager.current
     // the keyboard comes up with the bar, so typing can start straight away
@@ -103,6 +104,12 @@ fun PlaylistSearchBar(
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
             )
+        }
+        if (jumpToCurrent != null) {
+            androidx.compose.material3.TextButton(onClick = {
+                focusManager.clearFocus()
+                jumpToCurrent()
+            }) { Text("К треку", color = Color.White) }
         }
         Spacer(Modifier.width(8.dp))
         Box(

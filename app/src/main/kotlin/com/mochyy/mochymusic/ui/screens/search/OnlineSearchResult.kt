@@ -199,7 +199,16 @@ fun OnlineSearchResult(
     val peopleState by peopleViewModel.state.collectAsState()
     val activeListState = rememberLazyListState()
 
-    val listState = rememberLazyListState()
+    val sectionId = "${viewModel.selectedSource}|${searchFilter?.value}|$showingUsers"
+    val positions = rememberSaveable(viewModel.query) { android.os.Bundle() }
+    val listState = remember(viewModel.query, sectionId) {
+        val saved = positions.getIntArray(sectionId)
+        androidx.compose.foundation.lazy.LazyListState(saved?.get(0) ?: 0, saved?.get(1) ?: 0)
+    }
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset }
+            .collect { (index, offset) -> positions.putIntArray(sectionId, intArrayOf(index, offset)) }
+    }
     val glassState = remember { GlassState() }
     val collapse = rememberCollapseProgress(listState)
     val searchActiveProgress = androidx.compose.animation.core.animateFloatAsState(
@@ -219,7 +228,7 @@ fun OnlineSearchResult(
     LaunchedEffect(searchActive, query.text, viewModel.query, web, showingUsers) {
         peopleViewModel.limit.value = if (searchActive) 5 else 20
         peopleViewModel.includeSelf.value = !searchActive
-        peopleViewModel.query.value = if (web != null || (!showingUsers && !searchActive)) "" else if (searchActive) query.text else viewModel.query
+        peopleViewModel.updateQuery(if (web != null || (!showingUsers && !searchActive)) "" else if (searchActive) query.text else viewModel.query)
         if (searchActive) {
             suggestionViewModel.query.value = query.text
         }
@@ -231,14 +240,6 @@ fun OnlineSearchResult(
         } else {
             activeCategories.indexOfFirst { it is SearchCategory.Catalog && it.filter?.value == searchFilter?.value }.coerceAtLeast(0)
         }
-    }
-
-    // Do not jump to the beginning when Navigation restores a saved list position.
-    val sectionId = "${viewModel.selectedSource}|${searchFilter?.value}|$showingUsers"
-    var previousSection by rememberSaveable { mutableStateOf(sectionId) }
-    LaunchedEffect(sectionId) {
-        if (previousSection != sectionId) listState.scrollToItem(0)
-        previousSection = sectionId
     }
 
     LaunchedEffect(listState, itemsPage) {
@@ -340,15 +341,16 @@ fun OnlineSearchResult(
     }
     // Only use releases explicitly linked by catalogue ID. Names alone merge unrelated artists.
     val examples = remember(summary, itemsPage) {
-        buildMap<String, String> {
+        val credits = buildList<Pair<String, String>> {
             val rows = summary?.summaries.orEmpty().flatMap { it.items } + itemsPage?.items.orEmpty()
             rows.filterIsInstance<AlbumItem>().forEach { album ->
-                album.artists.orEmpty().forEach { ref -> ref.id?.let { putIfAbsent(it, album.title) } }
+                album.artists.orEmpty().forEach { ref -> ref.id?.let { add(it to album.title) } }
             }
             rows.filterIsInstance<SongItem>().forEach { track ->
-                track.artists.forEach { ref -> ref.id?.let { putIfAbsent(it, track.title) } }
+                track.artists.forEach { ref -> ref.id?.let { add(it to track.title) } }
             }
         }
+        com.mochyy.mochymusic.viewmodels.artistExamples(credits)
     }
     val bottomInset = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
     // on its side the field is in the pane at the left (SearchSidePane): only the kinds of result sit over the list

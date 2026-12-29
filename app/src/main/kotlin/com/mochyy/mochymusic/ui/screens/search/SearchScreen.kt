@@ -312,11 +312,11 @@ fun SearchScreen(
                     LaunchedEffect(active, query.text) {
                         if (active) {
                             suggestionViewModel.query.value = query.text
-                            peopleViewModel.query.value = query.text
+                            peopleViewModel.updateQuery(query.text)
                         }
                     }
                     DisposableEffect(peopleViewModel) {
-                        onDispose { peopleViewModel.query.value = "" }
+                        onDispose { peopleViewModel.updateQuery("") }
                     }
                     val suggestionState by suggestionViewModel.viewState.collectAsStateWithLifecycle()
                     val peopleState by peopleViewModel.state.collectAsStateWithLifecycle()

@@ -270,19 +270,21 @@ fun LocalPlaylistScreen(
     var isSearching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
 
-    val queryText = query.text
-    val asyncFilteredSongs by produceState(initialValue = songs, songs, queryText) {
-        value = if (queryText.isEmpty()) {
-            songs
-        } else {
-            withContext(Dispatchers.Default) {
-                songs.filter { song ->
-                    song.song.matchesMetadata(queryText)
+    val queryText = query.text.trim()
+    val terms = remember(queryText) { com.mochyy.mochymusic.viewmodels.playlistTerms(queryText) }
+    val filteredSongs = if (terms.isEmpty()) songs else androidx.compose.runtime.key(songs, terms) {
+        produceState(initialValue = songs.take(0), songs, terms) {
+            value = withContext(Dispatchers.Default) {
+                songs.filter { row ->
+                    val song = row.song
+                    val text = listOfNotNull(song.title, song.artists.joinToString(" ") { it.name },
+                        song.song.albumName, song.album?.title, song.song.genre, song.song.year ?: song.album?.year)
+                        .joinToString(" ").lowercase().replace('ё', 'е')
+                    terms.all { it in text }
                 }
             }
-        }
+        }.value
     }
-    val filteredSongs = if (queryText.isEmpty()) songs else asyncFilteredSongs
 
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(isSearching) {
@@ -625,7 +627,13 @@ fun LocalPlaylistScreen(
         onMoreClick = openPlaylistMenu,
         topBarOverride = if (isSearching) {
             {
+                val current = occurrence.value
+                val match = remember(filteredSongs, current) { filteredSongs.indexOfFirst { it.map.id == current } }
                 PlaylistSearchBar(
+                    jumpToCurrent = if (match < 0) null else ({
+                        coroutineScope.launch { lazyListState.scrollToItem(match) }
+                        Unit
+                    }),
                     query = query,
                     onQueryChange = { query = it },
                     placeholder = stringResource(R.string.search_in_playlist),
@@ -771,7 +779,8 @@ fun LocalPlaylistScreen(
                     )
                     if (!isMixItMode && !inSelectMode && occurrence.value != null && tracksReady) {
                         TextButton(onClick = {
-                            val position = songs.indexOfFirst { it.map.id == occurrence.value }
+                            val order = if (needsMutableOrder && mutableSongs.isNotEmpty()) mutableSongs else songs
+                            val position = order.indexOfFirst { it.map.id == occurrence.value }
                             if (position >= 0) coroutineScope.launch { lazyListState.scrollToItem(position + 1) }
                         }) { Text("К текущему треку") }
                     }

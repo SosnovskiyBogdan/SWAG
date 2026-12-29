@@ -99,7 +99,7 @@ fun SearchSidePane(
     val peopleState by peopleViewModel.state.collectAsState()
     LaunchedEffect(query.text, selected) {
         if (selected == null) suggestionViewModel.query.value = query.text
-        peopleViewModel.query.value = if (selected == null) query.text else ""
+        peopleViewModel.updateQuery(if (selected == null) query.text else "")
     }
 
     val listState = rememberLazyListState()

@@ -264,7 +264,7 @@ fun LyricsScreen(
             val timed = LyricsUtils.parseLyricsCached(raw)
             when {
                 timed.isEmpty() -> LyricsUtils.parsePlainLyrics(raw) to true
-                LyricsUtils.isUnsynced(timed) -> timed to true
+                LyricsUtils.isUnsynced(timed) -> timed.map { it.copy(words = null, syllables = null) } to true
                 else -> timed to false
             }
         }
@@ -272,7 +272,7 @@ fun LyricsScreen(
     val lines = parsedLyrics.first
     val unsynced = parsedLyrics.second
     val (storedSize, setSize) = rememberPreference(com.mochyy.mochymusic.constants.LyricsTextSizeKey, 32f)
-    val readerSize = storedSize.coerceIn(14f, 44f)
+    val readerSize = (storedSize.takeIf { it.isFinite() } ?: 32f).coerceIn(14f, 44f)
 
     // romanisation and translation, shared with the player styles that perform the lyrics
     LyricsReadings(lines, mediaMetadata?.id, viewModel.database, lyricsEntity)
@@ -294,7 +294,7 @@ fun LyricsScreen(
     }
 
     // every instrumental gap as its own list row, built up front so the list stops jumping, a gap grows in when it starts and collapses with the recenter scroll
-    val rows = remember(lines) { buildLyricRows(lines) }
+    val rows = remember(lines, unsynced) { if (unsynced) lines.mapIndexed { i, line -> LyricRow.Line(i, line) } else buildLyricRows(lines) }
 
     /** Lyric line index -> its row in [rows]. Gap rows sit between lines, so the two differ. */
     val rowOfLine = remember(rows, lines) {
@@ -410,7 +410,8 @@ fun LyricsScreen(
         lastSongId = currentId
         followPlayback = true
         immersive = false
-        listState.scrollToItem(0, 0)
+        autoScrollCount++
+        try { listState.scrollToItem(0, 0) } finally { autoScrollCount-- }
     }
 
     // collected rather than keyed on the line: a key is read in composition and recomposed the whole page on every line change
@@ -419,7 +420,10 @@ fun LyricsScreen(
         snapshotFlow { anchorIndex }.collectLatest { target ->
         if (target !in lines.indices) {
             // before the first line the page glides back to the top, unsynced lyrics have no line to follow so they stay where they were read
-            if (!unsynced && lines.isNotEmpty()) listState.animateScrollToItem(0)
+            if (!unsynced && lines.isNotEmpty()) {
+                autoScrollCount++
+                try { listState.animateScrollToItem(0) } finally { autoScrollCount-- }
+            }
             return@collectLatest
         }
         val targetRow = rowOfLine[target]
@@ -729,7 +733,7 @@ fun LyricsScreen(
                                 val textStart = remember { floatArrayOf(Float.NaN) }
                                 LyricsGlowLine(
                                     readerSizeSp = readerSize,
-                                    partLabel = if (useAgentAlignment) com.mochyy.mochymusic.lyrics.lyricPart(entry.agent, entry.isBackground) else null,
+                                    partLabel = if (useAgentAlignment || entry.isBackground || (!entry.agent.isNullOrBlank() && entry.agent != "v1")) com.mochyy.mochymusic.lyrics.lyricPart(entry.agent, entry.isBackground) else null,
                                     onTextStart = if (growsFromCard) {
                                         { x -> textStart[0] = x }
                                     } else {
@@ -798,7 +802,9 @@ fun LyricsScreen(
                                     onClick = {
                                         // Untimed lines have nowhere to seek to.
                                         com.mochyy.mochymusic.lyrics.lyricSeekPosition(
-                                            entry.time, lyricsOffsetMs.value, !unsynced,
+                                            entry.time, lyricsOffsetMs.value, !unsynced && mediaMetadata?.id != null &&
+                                                mediaMetadata?.id == playerConnection.player.currentMediaItem?.mediaId,
+                                            playerConnection.player.duration,
                                         )?.let { target ->
                                             playerConnection.player.seekTo(target)
                                             followPlayback = true
@@ -838,10 +844,11 @@ fun LyricsScreen(
 
             if (lines.isNotEmpty() && shareSession == null) {
                 LyricReaderTools(
+                    plain = unsynced,
                     lines = lines,
                     size = readerSize,
                     changeSize = setSize,
-                    resume = if (!unsynced && !followPlayback) ({ followPlayback = true }) else null,
+                    resume = if (!unsynced && !followPlayback) ({ jumpToLine = null; followPlayback = true }) else null,
                     jump = { followPlayback = false; jumpToLine = it },
                     modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 8.dp),
                 )

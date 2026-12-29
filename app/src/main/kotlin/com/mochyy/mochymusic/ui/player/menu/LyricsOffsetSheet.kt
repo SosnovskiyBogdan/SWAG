@@ -59,7 +59,7 @@ import com.mochyy.mochymusic.ui.component.sheetHandleRoom
 import com.mochyy.mochymusic.ui.theme.RoundedCornerShape
 
 /** The slider and the typed value both stop here: 10 seconds either way, shown in ms. */
-private const val MaxOffsetMs = 10_000
+private const val MaxOffsetMs = 5_000
 
 /** The slider snaps to this many ms, so a drag lands on clean numbers instead of 4137. */
 private const val SliderStepMs = 100
@@ -91,7 +91,7 @@ fun LyricsOffsetSheet(onDismiss: () -> Unit) {
     // Moves that don't come from the keyboard also close it, so the box never shows a stale draft.
     fun setOffset(value: Int) {
         focusManager.clearFocus()
-        offset = value.coerceIn(-MaxOffsetMs, MaxOffsetMs)
+        offset = com.mochyy.mochymusic.lyrics.manualOffset(value)
         draft = offset.toString()
     }
 
@@ -107,7 +107,7 @@ fun LyricsOffsetSheet(onDismiss: () -> Unit) {
     val autoRunning = autoHere is LyricsAutoSync.State.Listening || autoHere is LyricsAutoSync.State.Matching
     // the sync saves the offset itself; the slider and the box catch up with it
     LaunchedEffect(autoHere) {
-        (autoHere as? LyricsAutoSync.State.Synced)?.let { setOffset(it.offsetMs) }
+        (autoHere as? LyricsAutoSync.State.Synced)?.let { previous = it.offsetMs; offset = it.offsetMs; draft = offset.toString() }
     }
 
     MenuSheetSurface(onDismiss = onDismiss, wrapHeight = true) { _ ->
@@ -138,8 +138,7 @@ fun LyricsOffsetSheet(onDismiss: () -> Unit) {
                     draft = cleaned
                     // "" and "-" are halfway through typing a number, so they change nothing yet.
                     cleaned.toIntOrNull()?.let { parsed ->
-                        offset = parsed.coerceIn(-MaxOffsetMs, MaxOffsetMs)
-                        if (offset != parsed) draft = offset.toString()
+                        offset = com.mochyy.mochymusic.lyrics.manualOffset(parsed)
                     }
                 },
                 onFocusChange = { focused -> if (!focused) draft = offset.toString() },

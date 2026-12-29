@@ -31,4 +31,17 @@ class LyricNavigationTest {
         assertEquals("Бэк-вокал", lyricPart("v2", true))
         assertEquals("Анна", lyricPart("Анна", false))
     }
+
+    @Test fun timingBounds() {
+        assertNull(lyricSeekPosition(-1, -500, true))
+        assertEquals(3000L, lyricSeekPosition(2900, -500, true, 3000))
+        assertEquals(3400L, lyricSeekPosition(2900, -500, true, -1))
+        assertEquals(listOf(-5000, -200, 0, 100, 5000), listOf(-9000, -160, 4, 144, 7500).map(::manualOffset))
+    }
+
+    @Test fun originalRangesAndNames() {
+        assertEquals(listOf(LyricHit(0, 1, 8)), lyricHits(listOf(" ёж   да!"), "Еж да"))
+        assertEquals("Бэк-вокал · Анна", lyricPart(" Анна ", true))
+        assertEquals("Вместе", lyricPart(" V1000 ", false))
+    }
 }

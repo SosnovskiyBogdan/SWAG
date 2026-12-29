@@ -111,7 +111,7 @@ fun OnlineSearchScreen(
         ?: com.mochyy.mochymusic.viewmodels.SearchSuggestionViewState()
     // people on mochy, only once signed in to socials
     val people by peopleViewModel.people.collectAsState()
-    LaunchedEffect(query) { peopleViewModel.query.value = query }
+    LaunchedEffect(query) { peopleViewModel.updateQuery(query) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val recentSearches by remember { RecentSearches.items(context) }.collectAsState()
 
@@ -159,7 +159,7 @@ fun OnlineSearchScreen(
                     }
                     onDismiss()
                 },
-                onRemove = { RecentSearches.remove(context, it.id) },
+                onRemove = { RecentSearches.remove(context, it) },
                 onClear = { RecentSearches.clear(context) },
             )
         }

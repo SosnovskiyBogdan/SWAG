@@ -38,7 +38,14 @@ class PeopleSearchViewModel @Inject constructor(
     private val socials: Socials,
 ) : ViewModel() {
 
-    val query = MutableStateFlow("")
+    private val query = MutableStateFlow("")
+
+    fun updateQuery(text: String) {
+        if (query.value == text) return
+        query.value = text
+        publish(PeopleSearchState())
+    }
+
     val limit = MutableStateFlow(MaxShown)
     val includeSelf = MutableStateFlow(false)
     private val retryTick = MutableStateFlow(0)
@@ -60,6 +67,7 @@ class PeopleSearchViewModel @Inject constructor(
             ) { typed, account, max, showSelf, _ ->
                 SearchInput(typed, account, max, showSelf)
             }.collectLatest { input ->
+                if (input.typed != query.value) return@collectLatest
                 val text = input.typed.trim()
                 val unofficial = !OfficialApp.isAllowed(context) ||
                     (input.account as? SocialAccount.Failed)?.problem == SocialProblem.Unofficial

@@ -17,8 +17,8 @@ internal fun String.searchRank(key: String): Int {
     return if (short.regionMatches(offset, long, first+1, short.length-offset)) 3 else 4
 }
 
-private const val latinBoard = "qwertyuiop[]asdfghjkl;'zxcvbnm,."
-private const val russianBoard = "йцукенгшщзхъфывапролджэячсмитьбю"
+private const val latinBoard = "`qwertyuiop[]asdfghjkl;'zxcvbnm,."
+private const val russianBoard = "ёйцукенгшщзхъфывапролджэячсмитьбю"
 private val letters = "абвгдежзийклмнопрстуфхцчшщъыьэюя".toList().zip(
     listOf("a","b","v","g","d","e","zh","z","i","y","k","l","m","n","o","p","r","s","t","u","f","h","ts","ch","sh","shch","","y","","e","yu","ya")
 ).toMap()
@@ -79,6 +79,7 @@ internal fun layoutSuggestion(input: String): String? {
     if (raw.length !in 3..64 || raw.none(Char::isLetter) || raw.contains("://") ||
         raw.startsWith("www.", ignoreCase = true) || '@' in raw) return null
     val key = raw.lowercase()
+    if (Regex("""[a-z0-9.-]+\.[a-z]{2,}""").matches(key)) return null
     if (key.any { it !in latinBoard && !it.isDigit() && it != ' ' }) return null
     return key.correctBoard().takeIf { it != key }
 }
@@ -102,3 +103,17 @@ internal fun List<SearchCredit>.previewIds(query: String, limit: Int): List<Stri
     }
     return grouped.flatMap { it }.take(limit)
 }
+
+internal fun artistExamples(credits: List<Pair<String, String>>): Map<String, String> {
+    val valid = credits.filter { it.first.isNotBlank() && it.second.isNotBlank() }.distinct()
+    val owners = valid.groupingBy { it.second.searchKey() }.eachCount()
+    val used = mutableSetOf<String>()
+    return valid.groupBy({ it.first }, { it.second }).entries.sortedBy { it.value.size }.associate { (id, titles) ->
+        val title = titles.firstOrNull { owners[it.searchKey()] == 1 }
+            ?: titles.firstOrNull { it.searchKey() !in used } ?: titles.first()
+        used += title.searchKey()
+        id to title
+    }
+}
+
+internal fun playlistTerms(input: String) = input.searchKey().split(Regex("[\\s\\u00a0]+")).filter(String::isNotEmpty)

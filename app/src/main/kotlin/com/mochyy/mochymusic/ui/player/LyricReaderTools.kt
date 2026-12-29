@@ -14,11 +14,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mochyy.mochymusic.lyrics.*
 
 @Composable
 internal fun LyricReaderTools(
     lines: List<LyricsEntry>,
+    plain: Boolean,
     size: Float,
     changeSize: (Float) -> Unit,
     resume: (() -> Unit)?,
@@ -35,23 +37,25 @@ internal fun LyricReaderTools(
             ) { Text("Аа", color = Color.White) }
         }
     }
-    if (!show) return
-    var query by remember { mutableStateOf("") }
+    var query by remember(lines) { mutableStateOf("") }
     val original = remember(lines) { lines.map { it.text } }
     val hits = remember(original, query) { lyricHits(original, query) }
-    var cursor by remember(hits) { mutableIntStateOf(0) }
+    var cursor by remember(lines, query) { mutableIntStateOf(0) }
+    if (!show) return
     val hit = hits.getOrNull(cursor)
     AlertDialog(
         onDismissRequest = { show = false },
         title = { Text("Текст песни") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (plain) Text("Текст без синхронизации")
                 Text("Размер букв · ${size.toInt()}")
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { changeSize((size - 2f).coerceAtLeast(14f)) }) { Text("А−") }
+                    TextButton(enabled = size > 14f, onClick = { changeSize((size - 2f).coerceAtLeast(14f)) }) { Text("А−") }
                     TextButton(onClick = { changeSize(32f) }) { Text("Сбросить") }
-                    TextButton(onClick = { changeSize((size + 2f).coerceAtMost(44f)) }) { Text("А+") }
+                    TextButton(enabled = size < 44f, onClick = { changeSize((size + 2f).coerceAtMost(44f)) }) { Text("А+") }
                 }
+                Text(original.firstOrNull { it.isNotBlank() }.orEmpty(), fontSize = size.sp, lineHeight = (size * 1.25f).sp)
                 OutlinedTextField(
                     value = query, onValueChange = { query = it.take(160) }, singleLine = true,
                     label = { Text("Найти в оригинале") }, modifier = Modifier.fillMaxWidth(),
@@ -65,9 +69,10 @@ internal fun LyricReaderTools(
                             modifier = Modifier.semantics { contentDescription = "Следующее совпадение" }) { Text("↓") }
                     }
                     val highlight = SpanStyle(background = MaterialTheme.colorScheme.primary, color = MaterialTheme.colorScheme.onPrimary)
+                    val other = SpanStyle(background = MaterialTheme.colorScheme.secondaryContainer, color = MaterialTheme.colorScheme.onSecondaryContainer)
                     Text(buildAnnotatedString {
                         append(original[hit.line])
-                        addStyle(highlight, hit.start, hit.end)
+                        hits.filter { it.line == hit.line }.forEach { addStyle(if (it == hit) highlight else other, it.start, it.end) }
                     })
                 } else if (query.isNotBlank()) Text("Совпадений нет")
             }

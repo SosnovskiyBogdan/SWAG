@@ -47,4 +47,15 @@ class SearchTextTest {
         assertEquals("19997", rows.previewIds("песня 19997", 8).first())
         assertEquals(8, rows.previewIds("песня", 8).size)
     }
+
+    @Test fun extraKeysAndDomains() {
+        assertEquals("ёлка", layoutSuggestion("`krf"))
+        assertEquals(null, layoutSuggestion("example.com"))
+        assertEquals(listOf("еж", "море"), playlistTerms(" Ёж   мОре "))
+    }
+
+    @Test fun separateArtistCatalogues() {
+        val pairs = listOf("1" to "Дуэт", "2" to "Дуэт", "2" to "Соло", "" to "Пусто")
+        assertEquals(mapOf("1" to "Дуэт", "2" to "Соло"), artistExamples(pairs))
+    }
 }

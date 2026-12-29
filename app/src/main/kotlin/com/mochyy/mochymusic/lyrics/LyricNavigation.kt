@@ -5,15 +5,12 @@ internal data class LyricHit(val line: Int, val start: Int, val end: Int)
 internal fun lyricHits(lines: List<String>, input: String): List<LyricHit> {
     val term = input.trim().replace('Ё', 'Е').replace('ё', 'е')
     if (term.isEmpty()) return emptyList()
+    val spaces = Regex("[\\s\\u00a0]+")
+    val pattern = Regex(term.split(spaces).joinToString(spaces.pattern) { Regex.escape(it) }, RegexOption.IGNORE_CASE)
     return buildList {
         lines.forEachIndexed { index, text ->
-            val plain = text.replace('Ё', 'Е').replace('ё', 'е')
-            var from = 0
-            while (from < text.length) {
-                val hit = plain.indexOf(term, from, ignoreCase = true)
-                if (hit < 0) break
-                add(LyricHit(index, hit, hit + term.length))
-                from = hit + term.length
+            pattern.findAll(text.replace('Ё', 'Е').replace('ё', 'е')).forEach {
+                add(LyricHit(index, it.range.first, it.range.last + 1))
             }
         }
     }
@@ -22,13 +19,21 @@ internal fun lyricHits(lines: List<String>, input: String): List<LyricHit> {
 internal fun nextLyricHit(index: Int, delta: Int, count: Int): Int =
     if (count < 1) 0 else Math.floorMod(index + delta, count)
 
-internal fun lyricSeekPosition(startMs: Long, correctionMs: Int, timed: Boolean): Long? =
-    if (timed) (startMs - correctionMs).coerceAtLeast(0L) else null
+internal fun lyricSeekPosition(startMs: Long, correctionMs: Int, timed: Boolean, durationMs: Long = 0): Long? {
+    if (!timed || startMs < 0) return null
+    return (startMs - correctionMs).coerceIn(0L, durationMs.takeIf { it > 0 } ?: Long.MAX_VALUE)
+}
 
-internal fun lyricPart(agent: String?, background: Boolean): String = when {
-    background -> "Бэк-вокал"
-    agent == "v1000" -> "Вместе"
-    agent.isNullOrBlank() -> "Голос 1"
-    agent.startsWith('v') && agent.drop(1).toIntOrNull() != null -> "Голос ${agent.drop(1)}"
-    else -> agent
+internal fun manualOffset(ms: Int) = kotlin.math.round(ms.coerceIn(-5000, 5000) / 100.0).toInt() * 100
+
+internal fun lyricPart(agent: String?, background: Boolean): String {
+    val name = agent.orEmpty().trim()
+    val voice = name.takeIf { it.startsWith("v", true) }?.drop(1)?.toIntOrNull()
+    return when {
+        background && name.isNotEmpty() && voice == null -> "Бэк-вокал · $name"
+        background -> "Бэк-вокал"
+        voice == 1000 -> "Вместе"
+        voice != null -> "Голос $voice"
+        else -> name.ifBlank { "Голос 1" }
+    }
 }

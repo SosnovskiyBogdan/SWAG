@@ -74,6 +74,7 @@ object RecentSearches {
         return _items.asStateFlow()
     }
 
+    @Synchronized
     fun add(context: Context, item: CatalogItem) {
         val entry = when (item) {
             is SongItem -> RecentSearch(item.id, RecentSearch.Kind.Song, item.title, item.artists.joinToString { it.name }, item.thumbnail)
@@ -81,11 +82,14 @@ object RecentSearches {
             is ArtistItem -> RecentSearch(item.id, RecentSearch.Kind.Artist, item.title, null, item.thumbnail)
             is PlaylistItem -> RecentSearch(item.id, RecentSearch.Kind.Playlist, item.title, item.author?.name, item.thumbnail)
         }
-        save(context, (listOf(entry) + current(context).filterNot { it.id == entry.id }).take(MaxKept))
+        save(context, (listOf(entry) + current(context).filterNot { it.kind == entry.kind && it.id == entry.id }).take(MaxKept))
     }
 
-    fun remove(context: Context, id: String) = save(context, current(context).filterNot { it.id == id })
+    @Synchronized
+    fun remove(context: Context, entry: RecentSearch) =
+        save(context, current(context).filterNot { it.kind == entry.kind && it.id == entry.id })
 
+    @Synchronized
     fun clear(context: Context) = save(context, emptyList())
 
     private fun current(context: Context): List<RecentSearch> = _items.value ?: read(context)
