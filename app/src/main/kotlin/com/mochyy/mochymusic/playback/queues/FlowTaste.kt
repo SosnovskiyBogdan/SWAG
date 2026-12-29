@@ -9,6 +9,8 @@ internal object FlowTaste {
     @Volatile var privateSession = false
     @Volatile private var muted = emptyMap<String, Long>()
     private fun prefix(name: String) = if (second) name + "_alt" else name
+    @Volatile private var signals = emptyMap<String, List<Long>>()
+    fun cooling(id: String, now: Long = System.currentTimeMillis()) = flowCooling(signals[id].orEmpty(), now)
     fun mutedUntil(id: String) = muted[id] ?: 0L
     @Synchronized fun mute(context: Context, id: String, until: Long) {
         val now = System.currentTimeMillis()
@@ -45,7 +47,7 @@ internal object FlowTaste {
     fun recentIds() = stamps.entries.sortedByDescending { it.value }.take(32).mapTo(hashSetOf()) { it.key }
     fun knownIds() = stamps.keys.toSet()
     @Synchronized fun reset(context: Context) {
-        listOf("flow_taste","flow_artists","flow_rules","flow_period","flow_snooze").forEach {
+        listOf("flow_taste","flow_artists","flow_rules","flow_period","flow_snooze","flow_signals").forEach {
             context.getSharedPreferences(prefix(it),0).edit().clear().apply()
         }
         session = emptyMap()
@@ -101,6 +103,9 @@ internal object FlowTaste {
         excluded = context.getSharedPreferences(prefix("flow_rules"), 0).getStringSet("hidden", emptySet()).orEmpty().toSet()
         artists = context.getSharedPreferences(prefix("flow_artists"), 0).all.mapNotNull { (k,v) -> (v as? Long)?.let { k to it } }.toMap()
         periods = context.getSharedPreferences(prefix("flow_period"),0).all.mapNotNull { (k,v) -> (v as? Int)?.let { k to it } }.toMap()
+        signals = context.getSharedPreferences(prefix("flow_signals"), 0).all.mapValues { (_, raw) ->
+            (raw as? String)?.split(',')?.mapNotNull { it.toLongOrNull() }?.takeLast(6).orEmpty()
+        }
         val rows = context.getSharedPreferences(prefix("flow_taste"), 0).all
         stamps = rows.mapValues { (it.value as? Long ?: 0L) / 32 }
         weights = rows.mapValues {
@@ -117,6 +122,12 @@ internal object FlowTaste {
         val stale = if (id !in weights && weights.size >= 400) stamps.minByOrNull { it.value }?.key else null
         if (stale != null) edit.remove(stale)
         edit.apply()
+        val updated = flowSignals(signals[id].orEmpty(), delta, now)
+        val changes = context.getSharedPreferences(prefix("flow_signals"), 0).edit()
+        if (stale != null) changes.remove(stale)
+        if (updated.isEmpty()) changes.remove(id) else changes.putString(id, updated.joinToString(","))
+        changes.apply()
+        signals = (if (stale == null) signals else signals - stale) + (id to updated)
         weights = (if (stale == null) weights else weights - stale) + (id to (next - 10))
         stamps = (if (stale == null) stamps else stamps - stale) + (id to now)
     }

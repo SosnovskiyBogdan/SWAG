@@ -101,11 +101,12 @@ class App : Application(), SingletonImageLoader.Factory {
             Timber.plant(Timber.DebugTree())
         }
         // mboh
-        if (isMainProcess(this)) com.mochyy.mochymusic.utils.chylog.ChyLog.start(this)
+        val mainProcess = isMainProcess(this)
+        if (mainProcess) com.mochyy.mochymusic.utils.chylog.ChyLog.start(this)
 
         PreferencesCache.start(this, applicationScope)
         com.mochyy.mochymusic.profiles.ProfileIdentity.start(this, applicationScope)
-        if (!isTelevision() && isMainProcess(this)) AppFonts.start(this, applicationScope)
+        if (mainProcess && !isTelevision()) AppFonts.start(this, applicationScope)
         // tokens saved before the vault existed are sealed on the first start after the update
         applicationScope.launch(kotlinx.coroutines.Dispatchers.IO) { (dataStore as? com.mochyy.mochymusic.utils.SecretPreferences)?.sealLeftovers() }
         com.mochyy.mochymusic.utils.NotRecommended.init(this)
@@ -149,8 +150,8 @@ class App : Application(), SingletonImageLoader.Factory {
 
         applicationScope.launch(Dispatchers.IO) {
             // only boot the background link service at process start when the user opted in and a paired tv needs it, otherwise the main activity brings the link up while on screen and tears it down wehn closed
-            if (isTelevision() || !com.mochyy.mochymusic.link.phone.PhoneLinkHost.shouldStartInBackground(this@App)) return@launch
             com.mochyy.mochymusic.ui.launch.LaunchGate.awaitIntro()
+            if (isTelevision() || !com.mochyy.mochymusic.link.phone.PhoneLinkHost.shouldStartInBackground(this@App)) return@launch
             phoneLink.get().refresh()
             com.mochyy.mochymusic.link.phone.PhoneLinkService.start(this@App)
         }
@@ -368,19 +369,20 @@ class App : Application(), SingletonImageLoader.Factory {
                 }
                 MemoryCache.Builder()
                     .maxSizePercent(context, percent)
-                    .build()
+                    .build().also { com.mochyy.mochymusic.utils.AppMemory.trackCovers(it) }
             }
             // build disk cache lazily off the first ui image bind so folder checks never stall the main thread
             diskCache {
                 val cacheSize = com.mochyy.mochymusic.utils.PreferencesCache.current(dataStore)[MaxImageCacheSizeKey] ?: defaultDiskCacheMb
-                if (cacheSize == 0) {
+                val budget = com.mochyy.mochymusic.utils.coverDiskBytes(cacheSize, noBackupFilesDir.usableSpace)
+                if (budget == 0L) {
                     null
                 } else {
                     val coverDir = noBackupFilesDir.resolve("coil")
                     cacheDir.resolve("coil").let { old -> if (old.exists() && !coverDir.exists()) old.renameTo(coverDir) }
                     DiskCache.Builder()
                         .directory(coverDir)
-                        .maxSizeBytes(cacheSize * 1024 * 1024L)
+                        .maxSizeBytes(budget)
                         .build()
                 }
             }

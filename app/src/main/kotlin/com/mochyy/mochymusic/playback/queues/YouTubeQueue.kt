@@ -39,7 +39,7 @@ class YouTubeQueue(
             val m = item.metadata
             val key = recordingKey(m?.title.orEmpty(), m?.artists?.firstOrNull()?.name.orEmpty(), item.mediaId)
             flowAllowed(m?.explicit == true, cleanFlow, FlowTaste.mutedUntil(item.mediaId), System.currentTimeMillis()) &&
-                !FlowTaste.blocked(m?.artists.orEmpty().map { it.name }) && versions.add(key).also { if (versions.size > 400) versions.remove(versions.first()) }
+                (item.mediaId == preloadItem?.id || !FlowTaste.cooling(item.mediaId)) && !FlowTaste.blocked(m?.artists.orEmpty().map { it.name }) && versions.add(key).also { if (versions.size > 400) versions.remove(versions.first()) }
         }, { it.mediaId }, { it.metadata?.artists?.firstOrNull()?.name.orEmpty() })
 
     private var continuation: String? = null

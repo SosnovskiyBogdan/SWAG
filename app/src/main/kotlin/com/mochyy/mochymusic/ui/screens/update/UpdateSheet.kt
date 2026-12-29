@@ -308,7 +308,14 @@ private fun ColumnScope.UpdateSheetContent(
                     label = "Скопировать диагностику",
                     hint = "Версия SWAG, Android, канал и статус проверки. Без отправки.",
                     onClick = {
-                        val report = "SWAG ${com.mochyy.mochymusic.BuildConfig.VERSION_NAME} · Android ${android.os.Build.VERSION.SDK_INT} · $channel · ${state.javaClass.simpleName}"
+                        val channelName = if (channel == UpdateChannel.Nightly) "Beta" else "Стабильный"
+                        val status = when (val current = state) {
+                            UpdateState.Checking -> "Проверка"
+                            UpdateState.UpToDate -> "Установлена последняя версия"
+                            is UpdateState.Failed -> "Ошибка проверки"
+                            is UpdateState.Available -> "Доступна ${current.release.version}"
+                        }
+                        val report = "SWAG ${BuildConfig.VERSION_NAME} · Android ${android.os.Build.VERSION.SDK_INT} · $channelName · $status"
                         val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
                         clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("SWAG", report))
                         android.widget.Toast.makeText(context, "Диагностика скопирована", android.widget.Toast.LENGTH_SHORT).show()
@@ -638,7 +645,7 @@ private fun ColumnScope.UpdateDetailContent(
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = release.apkName ?: "mochy.apk",
+                text = release.apkName ?: "SWAG.apk",
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,

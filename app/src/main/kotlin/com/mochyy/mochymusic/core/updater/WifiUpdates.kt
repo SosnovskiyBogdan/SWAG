@@ -7,16 +7,25 @@ import java.util.concurrent.TimeUnit
 class WifiUpdates(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val app = applicationContext
-        if (!enabled(app)) return Result.success()
+        if (!enabled(app) || com.mochyy.mochymusic.utils.OfflineMode.isOn) return Result.success()
+        val channel = updateChannel(app)
         val cm = app.getSystemService(android.net.ConnectivityManager::class.java) ?: return Result.success()
         if (cm.getNetworkCapabilities(cm.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) != true)
             return Result.success()
-        val release = getLatestRelease(UpdateChannel.Release, true).getOrNull() ?: return Result.success()
+        val release = getLatestRelease(channel, true).getOrElse {
+            return if (runAttemptCount < 2) Result.retry() else Result.failure()
+        } ?: return Result.success()
+        if (channel != updateChannel(app) || com.mochyy.mochymusic.utils.OfflineMode.isOn) return Result.success()
         if (!enabled(app) || !isNewerThanInstalled(release.version) || release.sha256.isNullOrEmpty() ||
             release.apkSizeBytes !in 1..ApkVerifier.MaxApkBytes || app.cacheDir.usableSpace < 3 * release.apkSizeBytes)
             return Result.success()
-        val result = downloadApk(app,release) {
-            if (isStopped) throw kotlinx.coroutines.CancellationException()
+        if (getUpdateNotificationsSetting(app) && getAutoUpdateCheckSetting(app)) {
+            com.mochyy.mochymusic.ui.screens.update.maybeNotifyUpdate(app, release)
+        }
+        val result = downloadApk(app, release) {
+            if (isStopped || com.mochyy.mochymusic.utils.OfflineMode.isOn || !enabled(app) || channel != updateChannel(app)) {
+                throw kotlinx.coroutines.CancellationException()
+            }
         }
         return if (result.isFailure && runAttemptCount < 2) Result.retry() else Result.success()
     }

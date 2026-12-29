@@ -52,7 +52,7 @@ constructor(
         }
     }
         .distinctUntilChanged()
-        .shareIn(scope, SharingStarted.WhileSubscribed(), replay = 1)
+        .shareIn(scope, SharingStarted.WhileSubscribed(replayExpirationMillis = 0), replay = 1)
 
     // the songs cached whole, most recently played first, the database is only asked again when the set of songs in the cache changes and not on every look
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -62,7 +62,7 @@ constructor(
         .flatMapLatest(::songsWithIds)
         .combine(snapshots) { songs, snapshot -> wholeSongs(songs, snapshot) }
         .distinctUntilChanged()
-        .shareIn(scope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+        .shareIn(scope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), replay = 1)
 
     /** Deletes these songs from the cache. They stream again the next time they play. */
     fun remove(songIds: Collection<String>) {
@@ -79,6 +79,7 @@ constructor(
 
     private fun readCache(): Map<String, CacheEntry> = runCatching {
         playerCache.keys.mapNotNull { key ->
+            if (isResolvedUrlCacheKey(key)) return@mapNotNull null
             val spans = playerCache.getCachedSpans(key)
             if (spans.isEmpty()) return@mapNotNull null
             key to CacheEntry(
@@ -105,7 +106,7 @@ constructor(
     // the player streams in short ranges so the cache often never learns how long a song is, the length saved with the song's format fills in the same way playback checks it
     private fun isWhole(song: Song, entry: CacheEntry): Boolean {
         val length = entry.length.takeIf { it > 0 } ?: song.format?.contentLength ?: return false
-        return entry.cachedBytes >= length &&
+        return length > 0 && entry.cachedBytes >= length &&
             runCatching { playerCache.isCached(song.id, 0, length) }.getOrDefault(false)
     }
 

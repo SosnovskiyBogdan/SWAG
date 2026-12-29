@@ -5,7 +5,8 @@ package com.mochyy.mochymusic.utils
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import coil3.SingletonImageLoader
+import coil3.memory.MemoryCache
+import java.lang.ref.WeakReference
 import com.mochyy.mochymusic.backend.CanvasBackend
 import com.mochyy.mochymusic.backend.CatalogBackend
 import com.mochyy.mochymusic.backend.ServiceIntegrationBackend
@@ -18,6 +19,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 object AppMemory {
+    // A trim callback can precede the first image. Never create a loader just to clear it.
+    @Volatile private var covers: WeakReference<MemoryCache>? = null
+
+    internal fun trackCovers(cache: MemoryCache) {
+        covers = WeakReference(cache)
+    }
+
     private val listeners = java.util.concurrent.CopyOnWriteArrayList<(Int) -> Unit>()
 
     fun register(listener: (Int) -> Unit): () -> Unit {
@@ -27,17 +35,15 @@ object AppMemory {
 
     @Suppress("DEPRECATION")
     fun onTrimMemory(context: Context, level: Int, scope: CoroutineScope) {
-        val imageCache = SingletonImageLoader.get(context).memoryCache
+        val imageCache = covers?.get()
         when {
             level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND -> {
                 imageCache?.clear()
-                GlFallbackEngine.trimMemory(releasePrograms = true)
-                releaseHiddenUi(scope)
+                releaseHiddenUi(scope, releasePrograms = true)
             }
             level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> {
                 // keep a quarter of recent thumbnails warm so quick app switches avoid re-decoding visible grids
                 imageCache?.trimToSize(imageCache.size / 4)
-                GlFallbackEngine.trimMemory(releasePrograms = false)
                 releaseHiddenUi(scope)
             }
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
@@ -52,19 +58,19 @@ object AppMemory {
     }
 
     fun onWindowHidden(context: Context, scope: CoroutineScope) {
-        val imageCache = SingletonImageLoader.get(context).memoryCache
+        val imageCache = covers?.get()
         imageCache?.trimToSize(imageCache.size / 2)
         releaseHiddenUi(scope)
         listeners.forEach { runCatching { it(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) } }
     }
 
     // the engines and caches only the visible ui needs, freed once nothing is on screen
-    private fun releaseHiddenUi(scope: CoroutineScope) {
+    private fun releaseHiddenUi(scope: CoroutineScope, releasePrograms: Boolean = false) {
         BlurEffectCache.clear()
         com.mochyy.mochymusic.ui.component.GlassState.discardAll()
         com.mochyy.mochymusic.ui.component.ModuleGlassShaderCache.clear()
         com.mochyy.mochymusic.ui.player.styles.SurfaceSession.trimMemory()
-        GlFallbackEngine.trimMemory(releasePrograms = false)
+        GlFallbackEngine.trimMemory(releasePrograms = releasePrograms)
         YouTubeVideoSessions.releaseIdle()
         LyricsUtils.releaseKuromoji()
         ArtistPageCache.clear()

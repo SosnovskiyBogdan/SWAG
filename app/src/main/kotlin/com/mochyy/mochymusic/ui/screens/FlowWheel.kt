@@ -110,6 +110,8 @@ internal fun FlowWheel(
         recent.addAll(used)
         recent.addAll(FlowTaste.recentIds())
         val known = (favorites + history).distinctBy { it.id }
+        val familiar = known.mapTo(hashSetOf()) { it.id } + FlowTaste.knownIds()
+        val target = when (mode) { 1 -> 100; 2 -> 0; else -> novelty.toInt() }
         val preferred = if (mode != 1) (known + discovery + starters + downloads).filter { it.liked || chosen(it) }.mapTo(hashSetOf()) { it.id } else emptySet<String>()
         if (mode == 1) recent.addAll(known.map { it.id })
         val candidates = when (mode) {
@@ -125,7 +127,9 @@ internal fun FlowWheel(
         }
         val playable = if (network) pool else (pool.filter { it.localUri != null || it.id.startsWith("LOCAL_") } +
             downloads.filter { (!clean || !it.explicit) && !RecommendationFilter.unwanted(it.toMediaItem()) && (!hideAi || !AiMusicFilter.looksAi(it)) }).distinctBy { it.id }
-        val distinct = playable.filterNot { song -> FlowTaste.mutedUntil(song.id) > System.currentTimeMillis() || FlowTaste.blocked(song.artists.map { it.name }) }.distinctBy { recordingKey(it.title, it.artists.firstOrNull()?.name.orEmpty(), it.id) }
+        val available = playable.filterNot { song -> FlowTaste.mutedUntil(song.id) > System.currentTimeMillis() || FlowTaste.blocked(song.artists.map { it.name }) }.distinctBy { recordingKey(it.title, it.artists.firstOrNull()?.name.orEmpty(), it.id) }
+        // A one-song offline library must still be playable.
+        val distinct = available.filterNot { FlowTaste.cooling(it.id) }.ifEmpty { available }
         val choices = distinct.filter { it.id !in used && it.id != current?.id }
         val candidatesForMode = when (mode) {
             in 3..7, in 9..12 -> choices.filter { song -> starters.any { it.id == song.id } }
@@ -160,10 +164,9 @@ internal fun FlowWheel(
         } + " · ${seed.title}"
         used = ArrayList((used + seed.id).takeLast(12))
         if (network && seed.localUri == null && !seed.id.startsWith("LOCAL_")) {
-            val target = when (mode) { 1 -> 100; 2 -> 0; else -> novelty.toInt() }
-            player.playQueue(YouTubeQueue.flow(seed, recent, preferred, target, known.mapTo(hashSetOf()) { it.id } + FlowTaste.knownIds(), clean))
+            player.playQueue(YouTubeQueue.flow(seed, recent, preferred, target, familiar, clean))
         } else {
-            val order = FlowOrder(recent, preferred, FlowTaste::artistWeight, taste = FlowTaste::weight)
+            val order = FlowOrder(recent, preferred, FlowTaste::artistWeight, target, familiar, FlowTaste::weight)
             val pick = listOf(seed) + distinct.filter { it.id != seed.id }
             val items = order.arrange(pick.take(1), { it.id }, { it.artists.firstOrNull()?.name.orEmpty() }) +
                 order.arrange(pick.drop(1), { it.id }, { it.artists.firstOrNull()?.name.orEmpty() })
@@ -355,17 +358,20 @@ internal fun FlowWheel(
                 val session = player.service.flowSession
                 val explanationText = when {
                     session == null -> "Из музыки на устройстве"
-                    session.seed == song.id -> reason.takeIf { it.endsWith(" · ${song.title}") } ?: "Старт подборки по настроению"
-                    song.id in session.familiar -> "Знакомая музыка из истории и избранного"
-                    FlowTaste.artistWeight(song.artists.firstOrNull()?.name.orEmpty()) > 0 -> "Похожая музыка • любимый исполнитель"
-                    else -> "Открытие из похожих песен каталога"
+                    session.seed == song.id -> reason.takeIf { it.endsWith(" · ${song.title}") }?.removeSuffix(" · ${song.title}") ?: "Начальная песня FLOW"
+                    else -> flowReason(
+                        song.id in session.familiar, song.liked || favorites.any { it.id == song.id },
+                        FlowTaste.artistWeight(song.artists.firstOrNull()?.name.orEmpty()) > 0,
+                        FlowTaste.weight(song.id), session.discovery,
+                    )
                 }
                 Text("${song.title} · $explanationText", color = Color.White, fontSize = 13.sp)
             }
         }
         androidx.compose.animation.AnimatedVisibility(tuning) {
             Column {
-                Text("Цель для следующего запуска FLOW · новинки · ${novelty.toInt()}%", color = Color.White, fontSize = 13.sp)
+                Text("Следующий FLOW · ${novelty.toInt()}% нового, ${100 - novelty.toInt()}% знакомого", color = Color.White, fontSize = 13.sp)
+                Text("После двух быстрых пропусков за 6 часов или трёх прослушиваний за сутки FLOW даст песне отдохнуть, если есть замена.", color = Color.White.copy(alpha = .8f), fontSize = 12.sp)
                 androidx.compose.material3.Slider(value = novelty, onValueChange = { novelty = it },
                     valueRange = 0f..100f, steps = 9, onValueChangeFinished = { prefs.edit().putInt("discovery",novelty.toInt()).apply() })
                 Row(verticalAlignment = Alignment.CenterVertically) {

@@ -89,7 +89,7 @@ object ChyLogEntries {
             deleteRecursively()
             mkdirs()
         }
-        val name = "chylog_${ChyLog.stamp(entry.at)}"
+        val name = "SWAG-log-${ChyLog.stamp(entry.at)}"
         when {
             entry.kind == ChyLogKind.LAUNCH && entry.file != null -> zipSession(entry.file, File(out, "$name.zip"))
             entry.file != null -> File(out, "$name.txt").apply { writeText(CrashHandler.sanitizeCrashLog(entry.file.readText())) }

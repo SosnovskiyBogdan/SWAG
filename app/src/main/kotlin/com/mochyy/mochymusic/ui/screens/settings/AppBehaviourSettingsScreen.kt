@@ -475,7 +475,7 @@ private fun logItems(): List<SettingsItem> {
     val context = LocalContext.current
     return listOf(
         linkItem(
-            key = "Chy'Logs",
+            key = "SWAG Logs",
             title = stringResource(R.string.chylog_title),
             icon = painterResource(R.drawable.shortcut_chylog),
             onClick = {

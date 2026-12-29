@@ -17,7 +17,6 @@ import java.net.URL
 const val GithubOwner = "SosnovskiyBogdan"
 const val GithubRepo = "SWAG"
 
-const val GithubProfileUrl = "https://github.com/$GithubOwner"
 const val GithubRepoUrl = "https://github.com/$GithubOwner/$GithubRepo"
 const val InstagramUrl = "https://www.instagram.com/furfurrfoxx/"
 // Threads names follow the Instagram one
@@ -138,7 +137,7 @@ private suspend fun fetchReleases(): Result<List<ParsedRelease>> = withContext(D
                 if (fullVer.major == 0 && fullVer.minor == 0 && fullVer.patch == 0) continue
                 if (fullVer.copy(buildNumber = 0) < FirstReleaseWithThisId) continue
 
-                val displayVersion = if (fullVer.buildNumber > 0) "${fullVer.name} (${fullVer.buildNumber})" else fullVer.name
+                val displayVersion = displayReleaseVersion(tag, fullVer)
 
                 val assets = release.optJSONArray("assets")
                 val digests = mutableMapOf<String,String>()

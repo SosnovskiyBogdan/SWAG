@@ -2360,13 +2360,14 @@ class MusicService :
             delay(delayMs)
 
             if (waitingForNetworkConnection.value && (isNetworkConnected.value || connectivityObserver.isCurrentlyConnected())) {
-                retryCount++
                 triggerRetry()
             }
         }
     }
 
     private fun triggerRetry() {
+        if (!waitingForNetworkConnection.value) return
+        retryCount++
         waitingForNetworkConnection.value = false
         retryJob?.cancel()
 
@@ -4321,17 +4322,17 @@ class MusicService :
         when {
             isRangeNotSatisfiableError(error) -> {
                 Timber.tag(TAG).d("Range Not Satisfiable (416) detected, performing strict recovery")
-                handleRangeNotSatisfiableError(mediaId)
+                retryStream(mediaId, rangeError = true)
                 return
             }
             isPageReloadError(error) -> {
                 Timber.tag(TAG).d("Page reload error detected, performing strict recovery")
-                handlePageReloadError(mediaId)
+                retryStream(mediaId)
                 return
             }
             isExpiredUrlError(error) -> {
                 Timber.tag(TAG).d("Expired URL (403) detected, refreshing stream URL")
-                handleExpiredUrlError(mediaId)
+                retryStream(mediaId)
                 return
             }
 
@@ -4348,7 +4349,7 @@ class MusicService :
             error.errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS ||
             isContainerParseError(error)) {
             Timber.tag(TAG).d("IO error detected (${error.errorCode}), attempting recovery")
-            handleGenericIOError(mediaId)
+            retryStream(mediaId)
             return
         }
 
@@ -4452,105 +4453,28 @@ class MusicService :
         }
     }
 
-    private fun handleRangeNotSatisfiableError(mediaId: String?) {
-        if (mediaId == null) {
-            handleFinalFailure()
-            return
-        }
-
-        incrementRetryCount(mediaId)
-        // a restored song asks its old expired stream for its place and gets 416, so the first retry keeps the place and only a song that keeps failing starts over
-        val fromStart = (currentMediaIdRetryCount[mediaId] ?: 0) > 1
-
-        retryJob?.cancel()
-        retryJob = scope.launch {
-
-            performAggressiveCacheClear(mediaId)
-
-            delay(RETRY_DELAY_MS)
-
-            val currentIndex = player.currentMediaItemIndex
-            player.seekTo(currentIndex, if (fromStart) 0 else player.currentPosition)
-            player.prepare()
-
-            Timber.tag(TAG).d("Retrying playback for $mediaId after 416 error (${if (fromStart) "from the start" else "where it was"})")
-        }
+    private fun retryWindow(): RetryWindow? {
+        val timeline = player.currentTimeline
+        val index = player.currentMediaItemIndex
+        if (index !in 0 until timeline.windowCount) return null
+        return RetryWindow(timeline.getWindow(index, Timeline.Window()).uid, player.getMediaItemAt(index).mediaId)
     }
 
-    private fun handlePageReloadError(mediaId: String?) {
-        if (mediaId == null) {
-            handleFinalFailure()
-            return
-        }
-
+    // onPlayerError already evicted this stream. A delayed retry belongs only to the original window.
+    private fun retryStream(mediaId: String?, rangeError: Boolean = false) {
+        if (mediaId == null) return handleFinalFailure()
+        val window = retryWindow() ?: return
+        if (window.mediaId != mediaId) return
+        val failedPlayer = player
         incrementRetryCount(mediaId)
-
-        retryJob?.cancel()
-        retryJob = scope.launch {
-            Timber.tag(TAG).d("Handling page reload error for $mediaId")
-
-            performAggressiveCacheClear(mediaId)
-
-            delay(RETRY_DELAY_MS)
-
-            val currentPosition = player.currentPosition
-            val currentIndex = player.currentMediaItemIndex
-            player.seekTo(currentIndex, currentPosition)
-            player.prepare()
-
-            Timber.tag(TAG).d("Retrying playback for $mediaId after page reload error")
-        }
-    }
-
-    private fun handleExpiredUrlError(mediaId: String?) {
-        if (mediaId == null) {
-            handleFinalFailure()
-            return
-        }
-
-        incrementRetryCount(mediaId)
-
-        songUrlCache.remove(mediaId)
-        Timber.tag(TAG).d("Cleared cached URL for $mediaId")
-
-        try {
-            CatalogBackend.forceRefreshStream(mediaId)
-        } catch (e: Exception) {
-            Timber.tag(TAG).e(e, "Failed to clear stream caches")
-        }
-
+        val attempt = currentMediaIdRetryCount[mediaId] ?: 1
         retryJob?.cancel()
         retryJob = scope.launch {
             delay(RETRY_DELAY_MS)
-
-            val currentPosition = player.currentPosition
-            val currentIndex = player.currentMediaItemIndex
-            player.seekTo(currentIndex, currentPosition)
+            if (!playerInitialized.value || player !== failedPlayer || player.playbackState != Player.STATE_IDLE) return@launch
+            val position = window.position(retryWindow(), player.currentPosition, rangeError, attempt) ?: return@launch
+            player.seekTo(player.currentMediaItemIndex, position)
             player.prepare()
-
-            Timber.tag(TAG).d("Retrying playback for $mediaId after 403 error")
-        }
-    }
-
-    private fun handleGenericIOError(mediaId: String?) {
-        if (mediaId == null) {
-            handleFinalFailure()
-            return
-        }
-
-        incrementRetryCount(mediaId)
-
-        retryJob?.cancel()
-        retryJob = scope.launch {
-            performAggressiveCacheClear(mediaId)
-            delay(RETRY_DELAY_MS)
-
-            val currentPosition = player.currentPosition
-            val currentIndex = player.currentMediaItemIndex
-            player.seekTo(currentIndex, currentPosition)
-            player.prepare()
-
-            Timber.tag(TAG).d("Retrying playback for $mediaId after generic IO error")
         }
     }
 

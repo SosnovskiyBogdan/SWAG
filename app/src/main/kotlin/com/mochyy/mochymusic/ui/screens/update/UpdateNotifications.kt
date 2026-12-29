@@ -41,6 +41,7 @@ private const val ChannelId = "updates"
 private const val NotificationId = 1001
 
 /** call after a launch-time check found release newer than what's installed, posts a notification if one of its three reminders is due */
+@Synchronized
 fun maybeNotifyUpdate(context: Context, release: GithubRelease, now: Long = System.currentTimeMillis()) {
     val prefs = context.getSharedPreferences(PrefsName, Context.MODE_PRIVATE)
     val releaseKey = release.tag.ifBlank { release.version }

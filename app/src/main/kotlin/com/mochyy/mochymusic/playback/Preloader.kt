@@ -41,7 +41,6 @@ import com.mochyy.mochymusic.modules.graph.AppRoutes
 import com.mochyy.mochymusic.modules.graph.Slot
 import com.mochyy.mochymusic.utils.DataSaver
 import com.mochyy.mochymusic.utils.OfflineMode
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -190,7 +189,7 @@ class Preloader(
     @Volatile private var settings = PreloadSettings()
     private var job: Job? = null
     // the songs the last run went for, so a queue change that leaves them as they were doesn't start over
-    private var lastIds: List<String> = emptyList()
+    private var lastPlan: PreloadPlan? = null
     /** the songs coming up it gets ready, next one first, for the cache floatie */
     @Volatile var upcoming: List<MediaItem> = emptyList()
         private set
@@ -217,14 +216,14 @@ class Preloader(
         // a blended skip back needs the previous song too, a plain one finds it saved from when it just played
         val previous = player.previousMediaItemIndex.takeIf { blendAhead > 0 && it != C.INDEX_UNSET && it < player.mediaItemCount }
             ?.let(player::getMediaItemAt)
-        val ids = (upcoming.take(1) + listOfNotNull(previous) + upcoming.drop(1)).map { it.mediaId }.distinct()
+        val plan = PreloadPlan(upcoming.map { it.mediaId }, previous?.mediaId)
         this.upcoming = upcoming
-        if (onlyIfChanged && ids == lastIds) return
+        if (onlyIfChanged && plan == lastPlan) return
 
         job?.cancel()
         _next.value = null
-        lastIds = ids
-        if (ids.isEmpty()) return
+        lastPlan = plan
+        if (plan.empty) return
         job = host.scope.launch(Dispatchers.IO) { run(upcoming.map(::songOf), previous?.let(::songOf), blendAhead) }
     }
 
@@ -232,7 +231,7 @@ class Preloader(
         job?.cancel()
         job = null
         _next.value = null
-        lastIds = emptyList()
+        lastPlan = null
         upcoming = emptyList()
     }
 
@@ -356,6 +355,7 @@ class Preloader(
         val route = withTimeoutOrNull(PreloadTuning.ModuleTimeoutMs) {
             sourceModules.route(host.trackQuery(mediaId), host.recentFailures(mediaId), onAnswer = { id, answer -> said[id] = answer })
         } as? SourceModules.Route.Module
+        currentCoroutineContext().ensureActive()
         answers[mediaId] = said
         if (route != null) foundStreams[mediaId] = FoundStream(route)
         return route
@@ -392,7 +392,7 @@ class Preloader(
             val alreadySaved = cache.getCachedBytes(key, 0, wanted).coerceAtLeast(0L)
             val buffer = ByteArray(32 * 1024)
             var total = 0L
-            var checkedAt = 0L
+            var checkedAt = SystemClock.elapsedRealtime()
             while (total < wanted) {
                 currentCoroutineContext().ensureActive()
                 if (OfflineMode.isOn) throw IOException("Offline")
@@ -413,7 +413,10 @@ class Preloader(
 
     // the player loads in bursts and rests in between; preloading only downloads in the rests, so the playing song always comes first
     private suspend fun waitForPlayer() {
-        while (withContext(Dispatchers.Main) { host.player.run { playbackState != Player.STATE_READY || isLoading } }) {
+        while (true) {
+            // Suspend on the playback flow during pauses instead of waking twice a second.
+            host.awaitPlaying()
+            if (withContext(Dispatchers.Main) { host.player.run { playbackState == Player.STATE_READY && !isLoading } }) return
             delay(PreloadTuning.PlayerCheckMs)
         }
     }
@@ -425,7 +428,7 @@ class Preloader(
     private suspend fun <T : Any> attempt(what: String, block: suspend () -> T?): T? = try {
         block()
     } catch (e: Throwable) {
-        if (e is CancellationException) currentCoroutineContext().ensureActive()
+        currentCoroutineContext().ensureActive()
         Timber.tag(TAG).d(e, "Couldn't preload $what")
         null
     }
@@ -461,6 +464,7 @@ class Preloader(
         if (timeline.isEmpty) return emptyList()
         val repeat = if (player.repeatMode == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else player.repeatMode
         val current = player.currentMediaItemIndex
+        if (current !in 0 until timeline.windowCount) return emptyList()
         val indices = generateSequence(timeline.getNextWindowIndex(current, repeat, player.shuffleModeEnabled)) {
             timeline.getNextWindowIndex(it, repeat, player.shuffleModeEnabled)
         }

@@ -29,7 +29,8 @@
     <string name="cache_floatie_playing">PLAYING · %1$d s заряженный вперед</string>
     <string name="cache_floatie_total">Песенный кэш: %1$s</string>
     <string name="chylog_device">Устройство</string>
-    <string name="chylog_logs">Логс</string>
+    <string name="chylog_title">Диагностика SWAG</string>
+    <string name="chylog_logs">Журналы</string>
     <string name="chylog_next_launch">Следующий запуск</string>
     <string name="chylog_share_failed">Не могу поделиться этим журналом.</string>
     <string name="copy_mochy_playlist_link">Скопировать ссылку на плейлист SWAG</string>

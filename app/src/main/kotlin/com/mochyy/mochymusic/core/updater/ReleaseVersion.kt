@@ -37,3 +37,11 @@ fun parseFullVersion(text: String): FullVersion {
 
 internal fun isBetaBuild(name: String): Boolean =
     name.substringBefore(' ').split('.', '-').any { it.equals("beta", ignoreCase = true) }
+
+internal fun displayReleaseVersion(tag: String, version: FullVersion): String {
+    val label = tag.removePrefix("v").takeIf {
+        it.matches(Regex("""[0-9]+[.][0-9]+[.]BETA(?:[.][0-9]+)?""")) &&
+            parseFullVersion(it) == version.copy(buildNumber = 0)
+    } ?: version.name
+    return if (version.buildNumber > 0) "$label (${version.buildNumber})" else label
+}

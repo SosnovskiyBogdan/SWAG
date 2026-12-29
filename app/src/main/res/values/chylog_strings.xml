@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="chylog_title">Chy’Logs</string>
+    <string name="chylog_title">SWAG Logs</string>
     <string name="chylog_app_info">App info</string>
     <string name="chylog_version">VERSION %1$s</string>
     <string name="chylog_build">BUILD #%1$s</string>

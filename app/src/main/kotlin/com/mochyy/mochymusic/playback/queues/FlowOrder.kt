@@ -47,14 +47,15 @@ internal class FlowOrder(
                 val target = discovery?.coerceIn(0, 100)
                 if (target != null) quota += target
                 val wantNew = quota >= 100
-                if (wantNew) quota -= 100
                 val best = window.indices.minBy { index ->
                     val candidate = window[index]
                     val distance = if (candidate.artist.isEmpty()) -1 else artists.indexOf(candidate.artist)
                     val mismatch = target != null && (candidate.id in familiar) == wantNew
-                    index + candidate.penalty + (if (mismatch) 19 else 0) + (if (distance < 0) 0 else 120 - distance * 4)
+                    index + candidate.penalty + (if (mismatch) 36 else 0) + (if (distance < 0) 0 else 150 - distance * 4)
                 }
                 val next = window.removeAt(best)
+                // Pay for actual discoveries, including forced picks from single-category pages.
+                if (target != null) quota = (quota - if (next.id in familiar) 0 else 100).coerceIn(-50, 150)
                 add(next.item)
                 seen.add(next.id)
                 if (seen.size > 400) seen.remove(seen.first())
@@ -117,3 +118,29 @@ internal fun resumeFlow(active: Boolean, playing: Boolean, selected: Int, previo
     active && (playing || previous < 0 || selected == previous)
 
 internal fun snoozeUntil(now: Long) = now + 7L * 86_400_000L
+
+// Positive stamps are listens, negative stamps are early skips. Retain only the last day.
+internal fun flowSignals(previous: List<Long>, delta: Int, now: Long): List<Long> {
+    val events = previous.filter { kotlin.math.abs(it) in (now - 86_400_000L + 1)..now }
+    return when (delta) {
+        -4 -> events + (-now)
+        2 -> events + now
+        5 -> events + now + now
+        else -> events
+    }.takeLast(6)
+}
+
+internal fun flowCooling(events: List<Long>, now: Long): Boolean =
+    events.count { it > 0 && now - it in 0L until 86_400_000L } >= 3 ||
+        events.count { it < 0 && now + it in 0L until 21_600_000L } >= 2
+
+internal fun flowReason(familiar: Boolean, liked: Boolean, artist: Boolean, affinity: Int, target: Int): String {
+    val source = if (familiar) "Знакомый трек" else "Открытие из каталога"
+    val signal = when {
+        liked -> "есть в избранном"
+        artist -> "исполнитель с положительной оценкой FLOW"
+        affinity > 0 -> "учтены положительные реакции на трек"
+        else -> "подобран по сходству с начальной песней"
+    }
+    return "$source · $signal. Цель подборки — ${target.coerceIn(0, 100)}% нового."
+}
