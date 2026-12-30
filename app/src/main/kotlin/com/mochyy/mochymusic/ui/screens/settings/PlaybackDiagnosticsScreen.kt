@@ -1,5 +1,6 @@
 package com.mochyy.mochymusic.ui.screens.settings
 
+import com.mochyy.mochymusic.playback.EngineControl
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -54,6 +55,31 @@ fun PlaybackDiagnosticsScreen(navController: NavController) {
         title = stringResource(R.string.playback_diagnostics_title),
         onBack = { navController.navigateUp() },
     ) {
+        item(key = "engine_control") {
+            val active = remember { androidx.compose.runtime.mutableStateOf(EngineControl.read(context)) }
+            val stats by EngineControl.stats.collectAsStateWithLifecycle()
+            Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("SWAG Engine 2.0", style = MaterialTheme.typography.titleLarge)
+                    Text(if (active.value) "Адаптивный старт" else "Классический старт")
+                    androidx.compose.material3.Switch(
+                        checked = active.value,
+                        onCheckedChange = {
+                            EngineControl.configure(context, it)
+                            active.value = it
+                        }
+                    )
+                    Text("Ожидание буфера · ${stats.samples} из 60", style = MaterialTheme.typography.titleSmall)
+                    Text(if (stats.samples == 0) "Появится после буферизации"
+                        else "Последнее ${stats.last} мс · медиана ${stats.median} мс · P95 ${stats.p95} мс")
+                    Text("Только на этом устройстве. Смена режима сбрасывает замеры. В режиме поездки сохраняется обычный порог.",
+                        style = MaterialTheme.typography.bodySmall)
+                    androidx.compose.material3.TextButton(onClick = { EngineControl.reset() }) {
+                        Text("Сбросить замеры")
+                    }
+                }
+            }
+        }
         item(key = "diag_summary") {
             Card(
                 modifier =

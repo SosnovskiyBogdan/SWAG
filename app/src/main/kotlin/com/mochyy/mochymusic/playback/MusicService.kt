@@ -1302,6 +1302,7 @@ class MusicService :
         audioFx.normalize = dataStore.get(AudioNormalizationKey, true)
         audioOutputs.start()
         audioPass.start()
+        EngineControl.initialize(this)
         player = createExoPlayer()
         player.addListener(this@MusicService)
         scope.launch {
@@ -2004,13 +2005,8 @@ class MusicService :
         val instantSkip = dataStore.get(SkipSilenceInstantKey, false)
         silenceProcessor.instantModeEnabled = skipSilence && instantSkip
 
-        // 15 s always, so a 24/192 dac stream keeps it even past the 6 mb cap, then up to 60 s while it fits under the cap so a weak signal doesn't stall the song
         val train = dataStore.get(com.mochyy.mochymusic.constants.TrainBufferKey, false)
-        val loadControl = androidx.media3.exoplayer.DefaultLoadControl.Builder()
-            .setBufferDurationsMs(if (train) 45000 else 18000, if (train) 150000 else 65000, 1200, if (train) 4500 else 3000)
-            .setTargetBufferBytes((if (train) 12 else 6) * 1024 * 1024)
-            .setPrioritizeTimeOverSizeThresholds(true)
-            .build()
+        val loadControl = EngineLoadControl(train)
 
         val chainProcessor = com.mochyy.mochymusic.playback.audio.AudioFxChainProcessor(
             eq = eqProcessor,
@@ -4019,6 +4015,14 @@ class MusicService :
         player: Player,
         events: Player.Events,
     ) {
+        if (player === this.player && events.containsAny(
+                Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION,
+                Player.EVENT_PLAY_WHEN_READY_CHANGED, Player.EVENT_POSITION_DISCONTINUITY
+            )) {
+            EngineControl.observe(player, events.containsAny(
+                Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_POSITION_DISCONTINUITY
+            ))
+        }
         if (events.containsAny(
                 Player.EVENT_PLAYBACK_STATE_CHANGED,
                 Player.EVENT_PLAY_WHEN_READY_CHANGED
