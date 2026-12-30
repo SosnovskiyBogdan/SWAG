@@ -61,6 +61,8 @@ fun PlaybackDiagnosticsScreen(navController: NavController) {
             Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Column(Modifier.padding(16.dp)) {
                     Text("SWAG Engine 2.0", style = MaterialTheme.typography.titleLarge)
+                    val animation by com.mochyy.mochymusic.ui.player.lastPlayerMotion.collectAsStateWithLifecycle()
+                    Text(animation, style = MaterialTheme.typography.bodySmall)
                     Text(if (active.value) "Адаптивный старт" else "Классический старт")
                     androidx.compose.material3.Switch(
                         checked = active.value,

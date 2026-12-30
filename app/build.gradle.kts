@@ -34,8 +34,8 @@ extensions.configure<ApplicationExtension> {
         applicationId = "com.bogdash.swag"
         minSdk = 24
         targetSdk = 37
-        versionCode = 116
-        versionName = "12.0.BETA.8 build#1356"
+        versionCode = 117
+        versionName = "12.0.BETA.9 build#1357"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true

@@ -600,7 +600,10 @@ class MainActivity : ComponentActivity() {
                 if (enableHighRefreshRate) {
                     layoutParams.preferredDisplayModeId = highRefreshModeId()
                 } else {
-                    val modes = window.windowManager.defaultDisplay.supportedModes
+                    val screen = window.windowManager.defaultDisplay
+                    val modes = screen.supportedModes.filter {
+                        it.physicalWidth == screen.mode.physicalWidth && it.physicalHeight == screen.mode.physicalHeight
+                    }
                     val mode60 = modes.firstOrNull { kotlin.math.abs(it.refreshRate - 60f) < 1f }
                         ?: modes.minByOrNull { kotlin.math.abs(it.refreshRate - 60f) }
 
@@ -1706,6 +1709,7 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun PlayerSystemBarsSync(state: BottomSheetState) {
+        com.mochyy.mochymusic.ui.player.PlayerMotionProbe(state)
         // the status bar goes too when customize's top bar is off, on every player style
         val (statusBarShown) = rememberPreference(com.mochyy.mochymusic.constants.PlayerStatusBarKey, defaultValue = com.mochyy.mochymusic.constants.PlayerStatusBarDefault)
         // the full video mode fills the screen sideways, a status bar down one side of it would cut into the picture

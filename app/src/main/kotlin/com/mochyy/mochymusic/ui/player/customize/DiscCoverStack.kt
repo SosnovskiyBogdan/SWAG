@@ -21,7 +21,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -106,19 +105,17 @@ fun DiscCoverStack(
     val shownBefore = remember { HashSet<Int>() }
 
     val angle = remember { mutableFloatStateOf(0f) }
-    val lastFrameNanos = remember { mutableLongStateOf(0L) }
+
     val spinning = rotatingEnabled && isPlaying && spinActive
     LaunchedEffect(spinning) {
-        if (!spinning) {
-            lastFrameNanos.longValue = 0L
-            return@LaunchedEffect
-        }
+        if (!spinning) return@LaunchedEffect
+        var lastFrameNanos = 0L
         while (isActive) {
             withInfiniteAnimationFrameNanos { frameTimeNanos ->
-                val previous = lastFrameNanos.longValue
-                lastFrameNanos.longValue = frameTimeNanos
+                val previous = lastFrameNanos
+                lastFrameNanos = frameTimeNanos
                 if (previous != 0L) {
-                    val deltaSeconds = (frameTimeNanos - previous) / 1_000_000_000f
+                    val deltaSeconds = com.mochyy.mochymusic.ui.player.spinStepSeconds(frameTimeNanos - previous)
                     angle.floatValue = (angle.floatValue + SpinDegreesPerSecond * deltaSeconds).mod(360f)
                 }
             }
@@ -209,15 +206,16 @@ internal fun discSpacingPx(style: PlayerCoverStyle, size: androidx.compose.ui.ge
 private val PlayerCoverStyle.hasAlbumCard: Boolean get() = discGeometryFor(this).albumCard != null
 
 /** album covers already looked up, by song */
-private val albumArtworkCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+private val albumArtworkCache = android.util.LruCache<String, String>(192)
 
 // the cover of the album the song is on, from the library first then youtube's album page, falling back to the song's own artwork
 @Composable
 internal fun rememberAlbumArtwork(mediaId: String, fallback: String?): String? {
     val database = com.mochyy.mochymusic.LocalDatabase.current
     val found by androidx.compose.runtime.produceState(albumArtworkCache[mediaId], mediaId) {
-        if (mediaId.isBlank() || albumArtworkCache.containsKey(mediaId)) {
-            value = albumArtworkCache[mediaId]
+        val cached = albumArtworkCache[mediaId]
+        if (mediaId.isBlank() || cached != null) {
+            value = cached
             return@produceState
         }
         val url = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -230,7 +228,7 @@ internal fun rememberAlbumArtwork(mediaId: String, fallback: String?): String? {
                     }
             }.getOrNull()
         }
-        if (url != null) albumArtworkCache[mediaId] = url
+        if (url != null) albumArtworkCache.put(mediaId, url)
         value = url
     }
     return found ?: fallback

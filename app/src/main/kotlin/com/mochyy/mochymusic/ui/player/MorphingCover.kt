@@ -337,10 +337,8 @@ private fun discWeight(
     progressProvider: () -> Float,
     lyricsProgressProvider: () -> Float,
 ): Float {
-    // a record is never edge-to-edge, so it shows as its cover grows rather than while the thumbnail is still travelling
-    val expanded = ((coverGrowth(progressProvider(), growLate = true) - 0.55f) / 0.30f).coerceIn(0f, 1f)
-    val lyrics = ((lyricsProgressProvider() - 0.10f) / 0.40f).coerceIn(0f, 1f)
-    return expanded * (1f - lyrics)
+    // Finish the handoff near the mini player, before the cover reaches the stage.
+    return recordOpacity(progressProvider(), lyricsProgressProvider())
 }
 
 // writes the cover box at sheet progress p and lyrics progress lp into an existing array
@@ -611,7 +609,7 @@ fun MorphingCover(
     }
 
     val currentCoverOffset by androidx.compose.runtime.rememberUpdatedState(coverOffsetProvider)
-    val endpointsPx = remember(endpoints, density, moduleCover) {
+    val endpointsPx = remember(endpoints, density, moduleCover, coverStyle, isDiscStyle) {
         with(density) {
             MorphEndpointsPx(
                 // the collapsed mini player doesn't play the video any more, so a video song keeps the same square squircle cover as any other
@@ -641,7 +639,7 @@ fun MorphingCover(
                 miniHeightPx = endpoints.miniHeight.toPx(),
                 fullHeightPx = endpoints.fullHeight.toPx(),
                 boxedStage = coverStyle.usesBoxedStage,
-                growLate = coverStyle != PlayerCoverStyle.EDGE_TO_EDGE,
+                growLate = !isDiscStyle && coverStyle != PlayerCoverStyle.EDGE_TO_EDGE,
                 statusTopPx = statusBarTop.toPx(),
                 dpPx = density.density,
                 coverOffset = { currentCoverOffset() },

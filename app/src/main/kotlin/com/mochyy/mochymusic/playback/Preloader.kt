@@ -60,9 +60,6 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** the numbers behind preloading that aren't settings; their names and ranges in settings are in PreferenceKeys */
 internal object PreloadTuning {
-    /** how long the song that just started has the network to itself */
-    const val StartDelayMs = 4_000L
-
     /** how long the modules get to find a song before youtube is used instead */
     const val ModuleTimeoutMs = 8_000L
 
@@ -248,7 +245,7 @@ class Preloader(
 
     /** a song the user just picked: its first seconds, when it starts on youtube; it carries on when the caller stops waiting */
     suspend fun preloadPicked(mediaId: String) {
-        if (OfflineMode.isOn || !host.startsOnYouTube()) return
+        if (OfflineMode.isOn || settings.cacheOff || !host.startsOnYouTube()) return
         host.scope.async(Dispatchers.IO) {
             if (!host.isOnPhone(mediaId)) attempt("picked $mediaId") { saveFromYouTube(Song(mediaId, null, urgent = true), amountNow().seconds) }
         }.await()
@@ -256,7 +253,7 @@ class Preloader(
 
     /** listen 2gather's next song, so switching to it doesn't wait on the network */
     fun preloadForRoom(mediaId: String) {
-        if (OfflineMode.isOn) return
+        if (OfflineMode.isOn || settings.cacheOff) return
         host.scope.launch(Dispatchers.IO) { attempt("the room's $mediaId") { saveFromYouTube(Song(mediaId, null, urgent = true), amountNow().seconds) } }
     }
 
@@ -272,7 +269,7 @@ class Preloader(
         if (OfflineMode.isOn) return
         // asking a pack whether it's signed in is a call into its sandbox, too slow for the main thread
         val askModules = settings.modules && !playsFromYouTubeFirst()
-        if (!askModules && !host.startsOnYouTube()) return
+        if (!askModules && (settings.cacheOff || !host.startsOnYouTube())) return
         pausedByBattery()?.let { return show(it) }
 
         val amount = amountNow()
@@ -282,19 +279,23 @@ class Preloader(
         val songs = (ahead + listOfNotNull(previous.takeUnless { lean || connectivity.isActiveNetworkMetered })).distinctBy { it.id }
         val next = ahead.firstOrNull()
         if (next != null) show(NextPreload.Working)
-        delay(if (lean || connectivity.isActiveNetworkMetered) PreloadTuning.StartDelayMs else 1800L)
+        val constrained = lean || connectivity.isActiveNetworkMetered
+        val buffered = if (constrained) 0L else withContext(Dispatchers.Main) { host.player.totalBufferedDuration }
+        delay(preloadDelayMs(constrained, buffered))
         for (song in songs) {
             // paused halfway, the rest waits for play like the first one did
             host.awaitPlaying()
             pausedByBattery()?.let { return show(it) }
-            if (song != next && (connectivity.isActiveNetworkMetered || NetworkBudget.limited(connectivity) || DataSaver.isActive(context))) break
+            if (OfflineMode.isOn) return
             val savingData = DataSaver.isActive(context)
+            val limited = lean || NetworkBudget.limited(connectivity)
+            if (song != next && (connectivity.isActiveNetworkMetered || limited || savingData)) break
             val seconds = when {
                 savingData -> minOf(6, amount.seconds)
                 settings.train && song == next && !settings.cacheOff -> maxOf(45, amountNow().seconds)
-                (lean || NetworkBudget.limited(connectivity)) && song == next && !settings.cacheOff ->
+                limited && song == next && !settings.cacheOff ->
                     amount.seconds.coerceIn(12, 25)
-                lean || NetworkBudget.limited(connectivity) -> minOf(6, amount.seconds)
+                limited -> minOf(6, amount.seconds)
                 song != next -> minOf(10, amount.seconds)
                 else -> amountNow().seconds
             }
@@ -325,6 +326,7 @@ class Preloader(
         val module = route?.let { saveFromModule(song, it, seconds) }
         val youTube = when {
             !youTubeOn -> null
+            settings.cacheOff -> Fetch.NotNeeded
             !needsYouTubeStart(module, host.startsOnYouTube(), settings.cacheOff) -> Fetch.NotNeeded
             else -> attempt("the start of ${song.id}") { saveFromYouTube(song, seconds) } ?: Fetch.Failed
         }
@@ -341,7 +343,7 @@ class Preloader(
         if (ready.module == null && !settings.modules && !playsFromYouTubeFirst()) return null
         waitForPlayer()
         // asked after the wait, the network or the battery may have changed by then
-        if (!networkAllowsWhole() || DataSaver.isActive(context) || pausedByBattery() != null) return null
+        if (!networkAllowsWhole() || NetworkBudget.limited(connectivity) || DataSaver.isActive(context) || pausedByBattery() != null) return null
         return attempt("all of ${song.id}") {
             if (ready.module == null) saveFromYouTube(song, null) else findInModules(song.id)?.let { saveFromModule(song, it, null) }
         } ?: Fetch.Failed
@@ -378,26 +380,32 @@ class Preloader(
 
     // reads the first [seconds] of a stream, or all of it when null, through a source that keeps what it reads in the cache
     private suspend fun save(song: Song, uri: Uri, key: String, seconds: Int?, usualBytesPerSecond: Long, open: () -> DataSource): Fetch.Done {
-        // a stream fetched before has its size saved, so one that's all there needs no request
-        val knownSize = ContentMetadata.getContentLength(cache.getContentMetadata(key))
-        if (knownSize > 0 && cache.isCached(key, 0, preloadBytes(seconds, knownSize, song.lengthSec, usualBytesPerSecond))) return Fetch.Done(0)
         if (!song.urgent) waitForPlayer()
         currentCoroutineContext().ensureActive()
-        if (OfflineMode.isOn) throw IOException("Offline")
+        if (OfflineMode.isOn || settings.cacheOff) throw IOException("Preload disabled")
+        // Recheck after yielding to playback. It may have filled the cache while we waited.
+        val knownSize = ContentMetadata.getContentLength(cache.getContentMetadata(key))
+        val target = preloadTarget(knownSize, preloadBytes(seconds, knownSize, song.lengthSec, usualBytesPerSecond))
+        val offset = if (knownSize > 0) preloadOffset(knownSize, target, cache.getCachedLength(key, 0, target)) else 0L
+        if (offset == target) return Fetch.Done(0)
         val source = open()
         try {
-            // opened without a length, so the answer says how big the whole stream is
-            val size = source.open(DataSpec.Builder().setUri(uri).setKey(key).build())
-            val wanted = preloadBytes(seconds, size, song.lengthSec, usualBytesPerSecond)
-            val alreadySaved = cache.getCachedBytes(key, 0, wanted).coerceAtLeast(0L)
+            val remaining = source.open(DataSpec.Builder().setUri(uri).setKey(key).setPosition(offset).build())
+            val size = if (remaining > 0 && remaining <= Long.MAX_VALUE - offset) remaining + offset else knownSize
+            val wanted = (preloadTarget(size, preloadBytes(seconds, size, song.lengthSec, usualBytesPerSecond)) - offset).coerceAtLeast(0L)
+            if (wanted == 0L) return Fetch.Done(0)
+            val alreadySaved = cache.getCachedBytes(key, offset, wanted).coerceAtLeast(0L)
             val buffer = ByteArray(32 * 1024)
             var total = 0L
+            val startedMetered = connectivity.isActiveNetworkMetered
             var checkedAt = SystemClock.elapsedRealtime()
             while (total < wanted) {
                 currentCoroutineContext().ensureActive()
                 if (OfflineMode.isOn) throw IOException("Offline")
                 if (!song.urgent && SystemClock.elapsedRealtime() - checkedAt >= PreloadTuning.PlayerCheckMs) {
                     waitForPlayer()
+                    if (settings.cacheOff || (!startedMetered && connectivity.isActiveNetworkMetered && seconds != null))
+                        throw IOException("Preload budget changed")
                     if (seconds == null && (!networkAllowsWhole() || NetworkBudget.limited(connectivity) || DataSaver.isActive(context) || pausedByBattery() != null)) throw IOException("wifi is gone, and whole songs aren't allowed on mobile data")
                     checkedAt = SystemClock.elapsedRealtime()
                 }
