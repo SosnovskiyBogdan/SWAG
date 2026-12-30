@@ -44,4 +44,30 @@ class DjPlanTest {
         check(preparedFadeMs(5000,5000,20000,Float.NaN)==0L)
         check(preparedFadeMs(5000,5000,-1,1f)==0L)
     }
+
+    @Test fun alignsMidpointAndPreservesIntro() {
+        val base = FadePlan(4000, 300)
+        val plan = pairedFade(base, 200000, 1f, 120f, 120f,
+            longArrayOf(197600, 198100, 198600), longArrayOf(1800, 2300, 2800))
+        check(plan.skipIntro == 300L)
+        check(200000L - plan.duration + 2300L - plan.skipIntro == 198100L)
+    }
+
+    @Test fun tempoClashUsesShortOverlapButHalfTimeDoesNot() {
+        val base = FadePlan(4000, 0)
+        check(pairedFade(base, 200000, 1f, 120f, 95f, null, null).duration == 2000L)
+        check(pairedFade(base, 200000, 1f, 120f, 60f, null, null) == base)
+    }
+
+    @Test fun speedConvertsMediaGridToPlaybackClock() {
+        val base = FadePlan(4000, 200)
+        check(pairedFade(base, 200000, 2f, 120f, null, null, null) == FadePlan(2000, 200))
+        check(pairedFade(base, 200000, 0.25f, 120f, null, null, null).duration == 8000L)
+        check(pairedFade(base, 200000, Float.NaN, null, null, null, null) == base)
+    }
+
+    @Test fun staleGridCannotMoveFadeOutOfRange() {
+        val base = FadePlan(4000, 0)
+        check(pairedFade(base, 200000, 1f, 120f, 120f, longArrayOf(16000), longArrayOf(2000)) == base)
+    }
 }

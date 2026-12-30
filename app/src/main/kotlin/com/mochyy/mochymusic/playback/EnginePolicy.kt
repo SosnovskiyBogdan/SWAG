@@ -6,6 +6,7 @@ internal class EnginePolicy {
     private var since = 0L
     private var initial = 0L
     private var last = 0L
+    private var previousSpeed = 0f
     private var conservativeUntil = 0L
 
     fun reset() { period = null }
@@ -17,7 +18,9 @@ internal class EnginePolicy {
             return false
         }
         val duration = (bufferedUs / speed.toDouble()).toLong()
-        if (id != period || duration < last || now < since) {
+        // Changing playback speed resizes the same buffer without downloading any bytes.
+        if (id != period || speed != previousSpeed || duration < last || now < since) {
+            previousSpeed = speed
             period = id
             since = now
             initial = duration
@@ -27,8 +30,8 @@ internal class EnginePolicy {
         val gain = duration - initial
         // A prefilled first sample has no rate evidence. Keep a larger margin in that case.
         val enough = duration >= 900000 && elapsed == 0L ||
-            duration >= 450000 && elapsed in 1..1000 && gain >= elapsed * 3000 ||
-            duration >= 750000 && elapsed in 1..1000 && gain >= elapsed * 1800
+            duration >= 450000 && elapsed in 30..1000 && gain >= elapsed * 3000 ||
+            duration >= 750000 && elapsed in 30..1000 && gain >= elapsed * 1800
         if (enough) reset()
         return enough
     }

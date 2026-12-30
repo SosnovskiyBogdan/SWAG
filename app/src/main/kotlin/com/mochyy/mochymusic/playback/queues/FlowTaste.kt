@@ -29,9 +29,9 @@ internal object FlowTaste {
     }
     @Volatile var excluded = emptySet<String>()
         private set
-    fun blocked(names: List<String>) = names.any { it.trim().lowercase() in excluded }
+    fun blocked(names: List<String>) = names.any { flowArtistKey(it) in excluded }
     @Synchronized fun exclude(context: Context, artist: String, hide: Boolean) {
-        val key = artist.trim().lowercase()
+        val key = flowArtistKey(artist)
         if (key.isBlank()) return
         excluded = if (hide) excluded + key else excluded - key
         context.getSharedPreferences(prefix("flow_rules"), 0).edit().putStringSet("hidden", excluded).apply()
@@ -63,6 +63,9 @@ internal object FlowTaste {
             else -> score / 3
         }
     }
+    fun likesAtThisHour(name: String): Boolean =
+        (periods["${slot()}:${flowArtistKey(name)}"] ?: 0) >= 2
+
     fun artistWeight(name: String): Int {
         val key = flowArtistKey(name)
         if (key.isEmpty()) return 0
@@ -100,7 +103,7 @@ internal object FlowTaste {
         muted = context.getSharedPreferences(prefix("flow_snooze"), 0).all.mapNotNull { (k,v) ->
             (v as? Long)?.let { k to it }
         }.toMap()
-        excluded = context.getSharedPreferences(prefix("flow_rules"), 0).getStringSet("hidden", emptySet()).orEmpty().toSet()
+        excluded = context.getSharedPreferences(prefix("flow_rules"), 0).getStringSet("hidden", emptySet()).orEmpty().mapTo(hashSetOf(), ::flowArtistKey)
         artists = context.getSharedPreferences(prefix("flow_artists"), 0).all.mapNotNull { (k,v) -> (v as? Long)?.let { k to it } }.toMap()
         periods = context.getSharedPreferences(prefix("flow_period"),0).all.mapNotNull { (k,v) -> (v as? Int)?.let { k to it } }.toMap()
         signals = context.getSharedPreferences(prefix("flow_signals"), 0).all.mapValues { (_, raw) ->

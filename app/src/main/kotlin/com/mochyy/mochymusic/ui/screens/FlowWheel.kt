@@ -64,7 +64,7 @@ internal fun FlowWheel(
     val active = title == "FLOW" && player.service.personalFlow
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("swag_home",0) }
-    val sessionMode = remember { prefs.getInt("flow_mode", 0).coerceIn(0, 12) }
+    val sessionMode = remember { prefs.getInt("flow_mode", 0).coerceIn(0, 13) }
     var mode by rememberSaveable { mutableIntStateOf(sessionMode) }
     var lastMode by rememberSaveable { mutableIntStateOf(if (active) sessionMode else -1) }
     var used by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
@@ -78,11 +78,11 @@ internal fun FlowWheel(
     var compact by remember { mutableStateOf(prefs.getBoolean("compact",false)) }
     var tuning by rememberSaveable { mutableStateOf(false) }
     var privacy by remember { mutableStateOf(FlowTaste.paused) }
-    var novelty by remember { mutableFloatStateOf(prefs.getInt("discovery", 40).toFloat()) }
+    var novelty by remember { mutableFloatStateOf(prefs.getInt("discovery", 40).coerceIn(0, 100).toFloat()) }
     var explanation by rememberSaveable { mutableStateOf(false) }
     var reason by rememberSaveable { mutableStateOf("") }
     val modes = remember {
-        (0..12).map { index ->
+        (0..13).map { index ->
             when (index) {
                 0 -> "Мой FLOW"
                 1 -> "Открытия"
@@ -101,17 +101,17 @@ internal fun FlowWheel(
     if (editing) FlowSetup(auto = false) { editing = false }
     var preparing by remember { mutableStateOf(false) }
     val settings by context.dataStore.data.collectAsState(initial = null)
-    val favoriteNames = remember(settings?.get(FlowArtists)) { settings?.get(FlowArtists).orEmpty().map { it.trim().lowercase() }.toSet() }
+    val favoriteNames = remember(settings?.get(FlowArtists)) { settings?.get(FlowArtists).orEmpty().map(::flowArtistKey).toSet() }
     val clean = settings?.get(HideExplicitKey) == true
     val hideVideo = settings?.get(com.mochyy.mochymusic.constants.HideVideoSongsKey) == true
-    fun chosen(item: MediaMetadata) = item.artists.any { it.name.trim().lowercase().removeSuffix(" - topic") in favoriteNames }
+    fun chosen(item: MediaMetadata) = item.artists.any { flowArtistKey(it.name) in favoriteNames }
     fun begin(network: Boolean, downloads: List<MediaMetadata>, starters: List<MediaMetadata> = emptyList()) {
         val recent = history.take(24).mapTo(hashSetOf()) { it.id }
         recent.addAll(used)
         recent.addAll(FlowTaste.recentIds())
         val known = (favorites + history).distinctBy { it.id }
         val familiar = known.mapTo(hashSetOf()) { it.id } + FlowTaste.knownIds()
-        val target = when (mode) { 1 -> 100; 2 -> 0; else -> novelty.toInt() }
+        val target = flowDiscoveryTarget(mode, novelty.toInt())
         val preferred = if (mode != 1) (known + discovery + starters + downloads).filter { it.liked || chosen(it) }.mapTo(hashSetOf()) { it.id } else emptySet<String>()
         if (mode == 1) recent.addAll(known.map { it.id })
         val candidates = when (mode) {
@@ -133,13 +133,13 @@ internal fun FlowWheel(
         val distinct = if (fresh.size < 8) fresh + available.filter { FlowTaste.cooling(it.id) } else fresh
         val choices = distinct.filter { it.id !in used && it.id != current?.id }
         val candidatesForMode = when (mode) {
-            in 3..7, in 9..12 -> choices.filter { song -> starters.any { it.id == song.id } }
+            in 3..7, in 9..13 -> choices.filter { song -> starters.any { it.id == song.id } }
             2 -> choices.filter { (it.liked || chosen(it)) && it.id !in recent }.ifEmpty { choices.filter { it.liked } }
             else -> choices.filterNot { it.id in recent }
         }.ifEmpty { choices }
-        val currentArtist = current?.artists?.firstOrNull()?.name?.trim()?.lowercase()
+        val currentArtist = current?.artists?.firstOrNull()?.name?.let(::flowArtistKey)
         val varied = candidatesForMode.filter { item ->
-            val artist = item.artists.firstOrNull()?.name?.trim()?.lowercase()
+            val artist = item.artists.firstOrNull()?.name?.let(::flowArtistKey)
             (artist.isNullOrEmpty() || artist != currentArtist) && FlowTaste.weight(item.id) > -8
         }.ifEmpty { candidatesForMode }
         val seed = varied.asSequence()
@@ -193,12 +193,15 @@ internal fun FlowWheel(
                         val names = settings?.let { starterArtists(it) }.orEmpty()
                         val source = history + favorites + discovery
                         val enough = source.distinctBy { it.id }.size >= 15 &&
-                            source.mapNotNull { it.artists.firstOrNull()?.name }.distinct().size >= 5
+                            source.mapNotNull { it.artists.firstOrNull()?.name?.let(::flowArtistKey) }.distinct().size >= 5
+                        val timeQuery = flowTimeQuery(java.time.LocalTime.now().hour)
                         val queries = when {
                             mood != null -> listOf(mood)
                             enough && (names.isEmpty() || source.count { chosen(it) } >= 3) -> emptyList()
+                            names.isNotEmpty() && !enough && names.size < 3 && requested == 0 && novelty > 0f ->
+                                names + timeQuery
                             names.isNotEmpty() -> names.take(4)
-                            !enough && library.await().size < 8 -> listOf("популярные песни", "новая музыка")
+                            !enough && library.await().size < 8 -> listOf(timeQuery, "новая музыка")
                             else -> emptyList()
                         }
                         queries.map { term -> async { flowSource {
@@ -206,7 +209,7 @@ internal fun FlowWheel(
                                 CatalogBackend.search(term, SearchFilter.FILTER_SONG).getOrNull()?.items
                             }.orEmpty().filterIsInstance<SongItem>().filter { song ->
                                 !song.isVideoSong && (!clean || !song.explicit) && !RecommendationFilter.unwanted(song) &&
-                                    (mood != null || names.isEmpty() || song.artists.any { flowArtistKey(it.name) == flowArtistKey(term) })
+                                    (mood != null || names.isEmpty() || term == timeQuery || song.artists.any { flowArtistKey(it.name) == flowArtistKey(term) })
                             }
                             results.shuffled().take(if (queries.size == 1) 16 else 6).map { it.toMediaMetadata() }
                         } } }.awaitAll().flatten().shuffled()
@@ -365,13 +368,22 @@ internal fun FlowWheel(
                             FlowTaste.weight(song.id), session.discovery,
                         )
                     }
-                    Text("${song.title} · $explanationText", color = Color.White, fontSize = 13.sp)
+                    val artist = song.artists.firstOrNull()?.name.orEmpty()
+                    val detail = if (FlowTaste.likesAtThisHour(artist)) {
+                        " В это время суток ты часто слушаешь $artist."
+                    } else ""
+                    Text("${song.title} · $explanationText$detail", color = Color.White, fontSize = 13.sp)
                 }
             }
             Column {
-                    Text("Следующий FLOW · ${novelty.toInt()}% нового, ${100 - novelty.toInt()}% знакомого", color = Color.White, fontSize = 13.sp)
+                    val target = flowDiscoveryTarget(mode, novelty.toInt())
+                    Text("Цель микса · $target% нового, ${100 - target}% знакомого", color = Color.White, fontSize = 13.sp)
+                    if (mode == 1 || mode == 2) {
+                        Text("В этом режиме баланс задан автоматически", color = Color.White.copy(.75f), fontSize = 12.sp)
+                    } else {
                     androidx.compose.material3.Slider(value = novelty, onValueChange = { novelty = it },
                         valueRange = 0f..100f, steps = 9, onValueChangeFinished = { prefs.edit().putInt("discovery",novelty.toInt()).apply() })
+                    }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Компактный вид", color = Color.White, modifier = Modifier.weight(1f))
                         androidx.compose.material3.Switch(compact, { compact = it; prefs.edit().putBoolean("compact", it).apply() })

@@ -121,9 +121,9 @@ class FlowOrderTest {
         assertEquals(56, ids.size)
         assertEquals(50, ids.take(50).toSet().size)
     }
-    @Test fun eightDistinctScenarios() {
-        assertEquals(8, flowScenarios.values.map { it.second }.distinct().size)
-        assertEquals(setOf("Спорт","Ночь","За рулём","Грусть","Утро","Фокус","Вечеринка","Андеграунд"),
+    @Test fun nineDistinctScenarios() {
+        assertEquals(9, flowScenarios.values.map { it.second }.distinct().size)
+        assertEquals(setOf("Спорт","Ночь","За рулём","Грусть","Утро","Фокус","Вечеринка","Андеграунд","Энергия"),
             flowScenarios.values.map { it.first }.toSet())
     }
 
@@ -200,5 +200,40 @@ class FlowOrderTest {
         assertEquals(listOf("one"), session.page(listOf("one","one"), 5, { it }, { "solo" }))
         assertEquals(emptyList<String>(), session.page(listOf("one"), 5, { it }, { "solo" }))
         assertEquals(listOf("two"), session.page(listOf("one","two"), 5, { it }, { "solo" }))
+    }
+
+    @Test fun discoveryCanReachBeyondTheProviderWindow() {
+        val known = (1..100).map { "known$it" }
+        val fresh = (1..100).map { "fresh$it" }
+        for (source in listOf(known + fresh, fresh + known)) {
+            for (percent in listOf(0, 20, 50, 80, 100)) {
+                val order = FlowOrder(discovery = percent, familiar = known.toSet())
+                val songs = order.page(source, 10, { it }, { it })
+                assertEquals(percent / 10, songs.count { it in fresh })
+            }
+        }
+    }
+
+    @Test fun scoreIsSampledOncePerArtistButRefreshedOnNextPage() {
+        var samples = 0
+        val mix = FlowOrder(artistTaste = { samples++; 0 })
+        val ids = (1..60).map { it.toString() }
+        repeat(2) { mix.page(ids, 10, { it }, { if (it.length == 1) "A" else "A - Topic" }) }
+        assertEquals(2, samples)
+    }
+
+    @Test fun fixedModesReflectTheirEffectiveBalance() {
+        assertEquals(0, flowDiscoveryTarget(2, 60))
+        assertEquals(100, flowDiscoveryTarget(1, 20))
+        assertEquals(60, flowDiscoveryTarget(13, 60))
+        assertEquals(100, flowDiscoveryTarget(0, 300))
+    }
+
+    @Test fun localClockSelectsFourDistinctStartingPoints() {
+        assertEquals(4, (0..23).map(::flowTimeQuery).distinct().size)
+        assertEquals(flowTimeQuery(23), flowTimeQuery(5))
+        assertEquals(flowTimeQuery(6), flowTimeQuery(10))
+        assertEquals(flowTimeQuery(11), flowTimeQuery(16))
+        assertEquals(flowTimeQuery(17), flowTimeQuery(21))
     }
 }

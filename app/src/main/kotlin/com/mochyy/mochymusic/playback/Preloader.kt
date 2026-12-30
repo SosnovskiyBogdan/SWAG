@@ -280,8 +280,10 @@ class Preloader(
         val next = ahead.firstOrNull()
         if (next != null) show(NextPreload.Working)
         val constrained = lean || connectivity.isActiveNetworkMetered
-        val buffered = if (constrained) 0L else withContext(Dispatchers.Main) { host.player.totalBufferedDuration }
-        delay(preloadDelayMs(constrained, buffered))
+        val waitMs = if (constrained) preloadDelayMs(true, 0L) else withContext(Dispatchers.Main) {
+            host.player.run { preloadDelayMs(false, totalBufferedDuration, playbackParameters.speed) }
+        }
+        delay(waitMs)
         for (song in songs) {
             // paused halfway, the rest waits for play like the first one did
             host.awaitPlaying()

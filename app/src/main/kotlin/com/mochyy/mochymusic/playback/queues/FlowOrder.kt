@@ -37,6 +37,7 @@ internal class FlowOrder(
         val page = HashSet<String>()
         val rounds = ArrayList<MutableList<Candidate<T>>>()
         val counts = HashMap<String, Int>()
+        val artistScores = HashMap<String, Int>()
         for (item in items) {
             val key = id(item)
             if (key.isBlank() || key in seen || !page.add(key)) continue
@@ -46,10 +47,18 @@ internal class FlowOrder(
             if (round == rounds.size) rounds.add(ArrayList())
             val affinity = taste(key).coerceIn(-10, 10)
             val penalty = (if (key in recent) 32 else 0) + (if (affinity <= -8) 23 else 0) -
-                (if (key in preferred && affinity >= 0) 5 else 0) - affinity - artistTaste(name).coerceIn(-4, 4)
+                (if (key in preferred && affinity >= 0) 5 else 0) - affinity - artistScores.getOrPut(name) { artistTaste(name).coerceIn(-4, 4) }
             rounds[round].add(Candidate(item, key, name, penalty))
         }
-        val input = rounds.asSequence().flatten().iterator()
+        // A large, homogeneous first page can otherwise hide the entire other category
+        // behind the twelve-track scoring window. Keep the artist rounds intact.
+        val input = rounds.asSequence().flatMap { round ->
+            val target = discovery
+            if (target == null || round.size < 2) round else {
+                val (known, new) = round.partition { it.id in familiar }
+                blendDiscovery(known, new, target)
+            }
+        }.iterator()
         return buildList {
             while (size < limit) {
                 while (window.size < 12 && input.hasNext()) window.add(input.next())
@@ -108,8 +117,24 @@ internal val flowScenarios = mapOf(
     9 to ("Утро" to "лёгкая бодрая утренняя музыка"),
     10 to ("Фокус" to "инструментальная музыка для концентрации без слов"),
     11 to ("Вечеринка" to "танцевальные хиты для вечеринки"),
+    13 to ("Энергия" to "бодрые хиты энергичный поп и танцевальная электроника"),
     12 to ("Андеграунд" to "русский андеграунд альтернативный хип хоп"),
 )
+
+internal fun flowDiscoveryTarget(mode: Int, requested: Int) = when (mode) {
+    1 -> 100
+    2 -> 0
+    else -> requested.coerceIn(0, 100)
+}
+
+// A small library gets one broad starting point alongside the chosen artists.
+// Use the local clock only. No listening history or location is sent here.
+internal fun flowTimeQuery(hour: Int) = when (hour) {
+    in 6..10 -> "бодрая музыка для утра"
+    in 11..16 -> "популярная музыка дня"
+    in 17..21 -> "вечерний плейлист хиты"
+    else -> "спокойная музыка для ночи"
+}
 
 internal fun tripSize(seconds: Int): Long = (if (seconds > 0) seconds else 210) * 44_000L
 internal fun tripLimit(seconds: List<Int>, available: Long): Int {

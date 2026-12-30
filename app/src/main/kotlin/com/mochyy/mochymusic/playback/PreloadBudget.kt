@@ -1,8 +1,8 @@
 package com.mochyy.mochymusic.playback
 
-internal fun preloadDelayMs(constrained: Boolean, bufferedMs: Long): Long = when {
+internal fun preloadDelayMs(constrained: Boolean, bufferedMs: Long, speed: Float = 1f): Long = when {
     constrained -> 4000L
-    bufferedMs >= 12000 -> 900L
+    speed.isFinite() && speed > 0f && bufferedMs >= 12000.0 * speed -> 900L
     else -> 1800L
 }
 

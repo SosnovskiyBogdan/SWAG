@@ -20,4 +20,10 @@ class PreloadBudgetTest {
         assertEquals(4000L,preloadOffset(10000,4000,7000))
     }
     @Test fun wholeTrack() = assertEquals(10000L,preloadTarget(10000,Long.MAX_VALUE))
+
+    @Test fun reserveUsesListeningTime() {
+        assertEquals(1800L, preloadDelayMs(false, 12000, 2f))
+        assertEquals(900L, preloadDelayMs(false, 24000, 2f))
+        assertEquals(1800L, preloadDelayMs(false, 24000, Float.NaN))
+    }
 }

@@ -52,4 +52,15 @@ class EnginePolicyTest {
         }
         assertEquals(BufferStats(60,40,67,70),stats)
     }
+
+    @Test fun slowerSpeedIsNotNetworkProgress() {
+        assertFalse(attempt(0, 600, speed = 2f))
+        assertFalse(attempt(80, 600, speed = 1f))
+        assertTrue(attempt(150, 850, speed = 1f))
+    }
+    @Test fun singleBurstNeedsAnObservationWindow() {
+        assertFalse(attempt(0, 0))
+        assertFalse(attempt(1, 500))
+        assertTrue(attempt(60, 600))
+    }
 }

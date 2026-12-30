@@ -30,6 +30,7 @@ internal fun SwagCalendar(database: MusicDatabase, stats: ListeningStats, genres
     var day by remember(range) { mutableIntStateOf(-1) }
     val start = range.start
     val previous by produceState<List<String>?>(null,range) {
+        value = null
         value = RecapRepository.load(database,range.previous()).topArtists.take(5).map { it.name }
     }
     val week by produceState<Week?>(null,today) {
@@ -79,7 +80,19 @@ internal fun SwagCalendar(database: MusicDatabase, stats: ListeningStats, genres
                 }
             }
         }
-        if (day in stats.bucketMs.indices) Text("${if (month) "День" else "Месяц"} ${day+1} · ${stats.bucketMs[day]/60000} мин",color = Color.White)
+        if (day in stats.bucketMs.indices) {
+            val date = if (month) start.plusDays(day.toLong()) else start.plusMonths(day.toLong())
+            val label = date.format(java.time.format.DateTimeFormatter.ofPattern(
+                if (month) "d MMMM yyyy" else "LLLL yyyy", java.util.Locale.forLanguageTag("ru")))
+            Text("$label · ${stats.bucketMs[day]/60000} мин", color = Color.White)
+            stats.bucketLeaders.getOrNull(day)?.let { song ->
+                Text("Дольше всего слушали", color = Color.LightGray, fontSize = 13.sp)
+                Text("${song.title} · ${song.artistName}", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        } else {
+            Text("Выберите ${if (month) "день" else "месяц"}, чтобы увидеть любимый трек",
+                color = Color.LightGray, fontSize = 13.sp)
+        }
         val artists = stats.topArtists.take(5).map { it.name }
         val fresh = artists.filterNot { it in previous.orEmpty() }
         if (!previous.isNullOrEmpty()) Text(if (fresh.isEmpty()) "Топ-5 сохранился" else "Вошли в топ-5 · "+fresh.joinToString(),color = Color.LightGray)
@@ -90,7 +103,7 @@ internal fun SwagCalendar(database: MusicDatabase, stats: ListeningStats, genres
         TextButton(onClick = {
             val lines = listOf("${stats.totalMs / 60000} мин · ${stats.songCount} треков") +
                 artists.take(3) + genres.take(2).map { it.name }
-            scope.launch { shareSwagCard(context,range.label,lines) }
+            scope.launch { shareSwagCard(context,if (month) "${range.label} ${range.year}" else range.label,lines) }
         }) { Text("Поделиться итогами периода",color = red) }
     }
 }

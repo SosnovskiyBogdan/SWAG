@@ -130,9 +130,9 @@ fun StatsScreen(navController: NavController) {
         firstDay = RecapRepository.firstPlayDate(database) ?: today
     }
 
-    var stats by remember { mutableStateOf<ListeningStats?>(null) }
+    var stats by remember(range) { mutableStateOf<ListeningStats?>(null) }
     LaunchedEffect(range) { stats = RecapRepository.load(database, range) }
-    var genres by remember { mutableStateOf<GenreState>(GenreState.Loading) }
+    var genres by remember(range) { mutableStateOf<GenreState>(GenreState.Loading) }
     LaunchedEffect(stats) {
         val s = stats ?: return@LaunchedEffect
         genres = GenreState.Loading
@@ -265,7 +265,7 @@ fun StatsScreen(navController: NavController) {
                     }
                 }
 
-                val s = stats
+                val s = stats?.takeIf { it.range == range }
                 if (s == null) {
                     item(key = "loading") { Spacer(Modifier.height(400.dp)) }
                 } else if (s.isEmpty) {
@@ -306,6 +306,7 @@ fun StatsScreen(navController: NavController) {
                             modifier = Modifier.padding(start = PagePadding, end = PagePadding, top = 18.dp, bottom = 12.dp),
                         )
                     }
+                    item(key = "rhythm") { ActivityGrid(s, expanded) }
                     item(key = "weekday") { WeekdayCard(s, expanded) }
                     item(key = "hour") { HourCard(s, expanded) }
                     s.habits?.let { habits -> item(key = "habits") { HabitsCard(s, habits) } }
@@ -418,7 +419,7 @@ fun StatsScreen(navController: NavController) {
     }
 }
 
-private val CardKeys = listOf("total", "genre", "artist", "song", "new", "weekday", "hour")
+private val CardKeys = listOf("total", "genre", "artist", "song", "new", "rhythm", "weekday", "hour")
 
 internal sealed interface GenreState {
     data object Loading : GenreState
@@ -1188,5 +1189,64 @@ private fun <T> Wheel(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ActivityGrid(s: ListeningStats, expanded: MutableMap<String, Boolean>) {
+    val values = s.weekdayHourMs
+    if (values.size != 168) return
+    val busiest = remember(values) { values.indices.maxByOrNull { values[it] } ?: 0 }
+    val peak = values[busiest]
+    if (peak <= 0L) return
+    val locale = Locale.forLanguageTag("ru")
+    fun dayName(day: Int) = DayOfWeek.of(day + 1).getDisplayName(JavaTextStyle.SHORT, locale)
+    fun describe(cell: Int): String {
+        val hour = cell % 24
+        val minutes = values[cell] / 60_000
+        return "${dayName(cell / 24)} · ${hourLabel(hour)}–${hourLabel((hour + 1) % 24)} · " +
+            if (minutes == 0L) "< 1 мин" else "$minutes мин"
+    }
+    StatsCardBox("rhythm", expanded, detail = {
+        var chosen by remember(s.range) { mutableStateOf(busiest / 24) }
+        val accent = Color(0xFFFF697F)
+        Row(Modifier.fillMaxWidth().padding(start = 36.dp)) {
+            for (h in 0..20 step 4) {
+                Text(h.toString().padStart(2, '0'), Modifier.weight(1f), style = statsText(11f, color = StatsInkMuted))
+            }
+        }
+        repeat(7) { day ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
+                    .background(if (day == chosen) ChipBg else Color.Transparent)
+                    .clickable { chosen = day }.height(48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(dayName(day), Modifier.width(36.dp).padding(start = 4.dp),
+                    style = statsText(13f, color = if (day == chosen) accent else StatsInk))
+                androidx.compose.foundation.Canvas(Modifier.weight(1f).height(26.dp)) {
+                    val step = size.width / 24
+                    repeat(24) { h ->
+                        val ratio = values[day * 24 + h].toFloat() / peak
+                        drawRoundRect(
+                            color = if (ratio == 0f) Color.White.copy(alpha = 0.07f)
+                                else accent.copy(alpha = 0.24f + 0.76f * kotlin.math.sqrt(ratio)),
+                            topLeft = androidx.compose.ui.geometry.Offset(h * step, 0f),
+                            size = androidx.compose.ui.geometry.Size(step * 0.83f, size.height),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(step * 0.25f),
+                        )
+                    }
+                }
+            }
+        }
+        val first = chosen * 24
+        val best = (first until first + 24).maxByOrNull { values[it] } ?: first
+        Text(if (values[best] == 0L) "В этот день музыки не было" else "Пик · ${describe(best)}",
+            Modifier.padding(top = 10.dp), style = statsText(14f))
+        Text("Выберите день недели. Чем ярче час, тем больше времени заняли треки, запущенные в этот час.",
+            Modifier.padding(top = 6.dp), style = statsText(12f, FontWeight.Medium, StatsInkMuted))
+    }) {
+        Text("Ритм недели", style = statsText(19f))
+        Text(describe(busiest), Modifier.padding(top = 4.dp), style = statsText(14f, color = StatsInkMuted))
     }
 }

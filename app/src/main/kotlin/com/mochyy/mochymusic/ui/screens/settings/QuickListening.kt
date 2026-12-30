@@ -58,6 +58,20 @@ internal fun QuickListening(open: (String) -> Unit, modifier: Modifier) {
         (if (train) "В поездке" else "Обычный режим") + if (auto) " · Лайки скачиваются" else ""
     )
     val icons = listOf(R.drawable.equalizer, R.drawable.lyrics, R.drawable.storage)
+    var looks by rememberSaveable { mutableStateOf(false) }
+    val style = prefs?.get(PlayerStyleKey) ?: PlayerStyle.FLAGSHIP.name
+    val currentLook = when (style) {
+        PlayerStyle.TURNTABLE.name -> "Винил"
+        PlayerStyle.LYRICS.name -> "Текст"
+        PlayerStyle.POSTER.name -> if (prefs?.get(PosterVisualizerKey) == true) "Студия" else "Постер"
+        PlayerStyle.FLAGSHIP.name -> when {
+            minimal -> "Минимализм"
+            prefs?.get(FlagshipBackgroundStyleKey) == PlayerBackgroundStyle.SOLID.name -> "Классика"
+            (prefs?.get(FlagshipBackgroundStyleKey) ?: PlayerBackgroundStyle.AMBIENT.name) == PlayerBackgroundStyle.AMBIENT.name -> "Атмосфера"
+            else -> "Свой стиль"
+        }
+        else -> "Свой стиль"
+    }
     var news by rememberSaveable { mutableStateOf(false) }
     var help by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
@@ -115,11 +129,20 @@ internal fun QuickListening(open: (String) -> Unit, modifier: Modifier) {
                     }
                 }
             }
+            add(linkItem("LookPicker", "Стиль плеера", painterResource(R.drawable.tune),
+                value = currentLook, onClick = { looks = true }))
             add(switchItem("QuickMinimal", "Чистый плеер", painterResource(R.drawable.music_note), minimal, setMinimal,
                 description = if (minimal) "Карточки и громкость скрыты" else "Скрыть нижние карточки и полосу громкости"))
         })
+        SettingsSection("Звук и данные", listOf(
+            linkItem("SoundLabQuick", "Обработка звука", painterResource(R.drawable.equalizer),
+                value = "Эквалайзер, эффекты и профили", onClick = { open("audio_lab") }),
+            linkItem("CloudQuick", "Облачные копии", painterResource(R.drawable.backup),
+                value = if (prefs?.get(CloudBackupAutoKey) == true) "По расписанию" else "Автосохранение выключено",
+                onClick = { open("integrations_settings/backup") })
+        ))
         SettingsSection("О приложении", listOf(
-            linkItem("SwagChanges", "Что нового в SWAG 12", painterResource(R.drawable.info),
+            linkItem("SwagChanges", "Что нового в SWAG 12.1", painterResource(R.drawable.info),
                 value = "FLOW, переходы и настройки", onClick = { news = true }),
             linkItem("QuickHelp", "Помощь и диагностика", painterResource(R.drawable.settings),
                 onClick = { help = true }),
@@ -127,9 +150,45 @@ internal fun QuickListening(open: (String) -> Unit, modifier: Modifier) {
                 value = "Engine 2.0 · Буфер и плавность", onClick = { open("playback_diagnostics") })
         ))
     }
+    if (looks) AlertDialog(onDismissRequest = { looks = false },
+        title = { Text("Стиль плеера") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                listOf(
+                    Triple("Классика", "Обложка на однотонном фоне", PlayerStyle.FLAGSHIP),
+                    Triple("Винил", "Пластинка с тонармом", PlayerStyle.TURNTABLE),
+                    Triple("Атмосфера", "Движущиеся цвета обложки", PlayerStyle.FLAGSHIP),
+                    Triple("Текст", "Слова песни крупным планом", PlayerStyle.LYRICS),
+                    Triple("Минимализм", "Без карточек и полосы громкости", PlayerStyle.FLAGSHIP),
+                    Triple("Студия", "Постер с визуализатором", PlayerStyle.POSTER)
+                ).forEach { (name, hint, target) ->
+                    Row(Modifier.fillMaxWidth().clickable {
+                        scope.launch {
+                            context.dataStore.edit { values ->
+                                values[PlayerStyleKey] = target.name
+                                values[androidx.datastore.preferences.core.booleanPreferencesKey("swag_minimal_player")] = name == "Минимализм"
+                                if (target == PlayerStyle.POSTER) values[PosterVisualizerKey] = true
+                                if (target == PlayerStyle.FLAGSHIP) {
+                                    values[FlagshipBackgroundStyleKey] = if (name == "Атмосфера") PlayerBackgroundStyle.AMBIENT.name else PlayerBackgroundStyle.SOLID.name
+                                    values[PlayerCoverStyleKey] = if (name == "Атмосфера") PlayerCoverStyle.EDGE_TO_EDGE.name else PlayerCoverStyle.SQUARED.name
+                                }
+                            }
+                            looks = false
+                        }
+                    }.padding(vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = currentLook == name, onClick = null)
+                        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                            Text(name, style = MaterialTheme.typography.titleMedium)
+                            Text(hint, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { looks = false }) { Text("Закрыть") } })
     if (help) ListeningHelp(modeLabel) { help = false }
-    if (news) AlertDialog(onDismissRequest = { news = false }, title = { Text("SWAG 12") },
-        text = { Text("FLOW запускается кнопкой «Слушать». Режим, доля новых песен и приватность — под значком настройки микса.\n\nВ разделе «Звук и переходы» можно включить автопереход или выбрать ручной режим.\n\nВ диагностике можно сравнить адаптивный и классический старт, посмотреть время ожидания и плавность плеера.") },
+    if (news) AlertDialog(onDismissRequest = { news = false }, title = { Text("SWAG 12.1") },
+        text = { Text("В FLOW появился режим «Энергия». Знакомые песни чередуются с открытиями.\n\nВ быстрых настройках можно выбрать один из шести стилей плеера.\n\nВ статистике выберите день недели, чтобы увидеть активность по часам.\n\nАвтопереход учитывает ритм, когда доступны данные обоих треков.") },
         confirmButton = { TextButton(onClick = { news = false }) { Text("Понятно") } })
 }
 

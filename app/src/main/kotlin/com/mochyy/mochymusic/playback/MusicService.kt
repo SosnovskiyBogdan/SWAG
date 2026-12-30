@@ -5886,8 +5886,12 @@ class MusicService :
                 withContext(Dispatchers.IO) {
                     val from = cachedTrackAnalysis(currentId)
                     val to = cachedTrackAnalysis(nextId)
-                    autoFade(from?.takeIf { it.isBeatReliable }?.bpm, duration,
+                    val first = from?.takeIf { it.isBeatReliable }
+                    val second = to?.takeIf { it.isBeatReliable }
+                    val base = autoFade(first?.bpm, duration,
                         from?.takeIf { it.complete }?.trailingSilenceStartMs, to?.leadingSilenceEndMs)
+                    pairedFade(base, duration, speed, first?.bpm, second?.bpm,
+                        first?.takeIf { it.complete }?.beatsMs, second?.beatsMs)
                 }
             } else FadePlan(effectiveDuration.toLong(), 0L)
             val fadeMs = plan.duration

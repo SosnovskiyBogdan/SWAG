@@ -115,6 +115,9 @@ class ListeningStats(
     // the period before this one, null when nothing was played then; partial means only up to the same day
     val previousTotalMs: Long? = null,
     val previousIsPartial: Boolean = false,
+    // Time credited to the start of a play, Monday 00:00 through Sunday 23:00.
+    val weekdayHourMs: List<Long> = emptyList(),
+    val bucketLeaders: List<RecapSong?> = emptyList(),
 ) {
     val isEmpty: Boolean get() = plays == 0
 
@@ -341,9 +344,19 @@ private fun ListeningStats.withExtras(
     if (events.isEmpty()) return this
     val dayMs = HashMap<LocalDate, Long>()
     val daySongPlays = HashMap<LocalDate, HashMap<String, Int>>()
+    val hours = LongArray(7 * 24)
+    val leaders = List(range.bucketCount) { linkedMapOf<String, Long>() }
     val sorted = events.sortedBy { it.timestamp }
     for (e in sorted) {
-        val day = storedMillisToDateTime(e.timestamp).toLocalDate()
+        val at = storedMillisToDateTime(e.timestamp)
+        val day = at.toLocalDate()
+        val played = e.playTime.coerceAtLeast(0L)
+        hours[(day.dayOfWeek.value - 1) * 24 + at.hour] += played
+        val bucket = if (range.kind == StatsRange.Kind.Month) day.dayOfMonth - 1 else day.monthValue - 1
+        if (played > 0 && e.songId in songsById && bucket in leaders.indices) {
+            val times = leaders[bucket]
+            times[e.songId] = (times[e.songId] ?: 0L) + played
+        }
         dayMs[day] = (dayMs[day] ?: 0L) + e.playTime.coerceAtLeast(0L)
         val counts = daySongPlays.getOrPut(day) { HashMap() }
         counts[e.songId] = (counts[e.songId] ?: 0) + 1
@@ -382,6 +395,10 @@ private fun ListeningStats.withExtras(
         repeat = repeat,
         previousTotalMs = previousTotalMs,
         previousIsPartial = previousIsPartial,
+        weekdayHourMs = hours.toList(),
+        bucketLeaders = leaders.map { times ->
+            times.maxByOrNull { it.value }?.let { songsById[it.key] }
+        },
     )
 }
 

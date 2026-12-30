@@ -40,3 +40,31 @@ internal fun preparedFadeMs(left: Long, planned: Long, buffered: Long, speed: Fl
     val available = (buffered / speed.toDouble()).toLong()
     return if (available >= duration + 250L) duration else 0L
 }
+
+/**
+ * Match a beat near the midpoint (where both songs are audible) without changing pitch.
+ * All analysis timestamps are media time. Only the returned duration uses wall time.
+ * Keep the incoming intro intact except for silence already detected by autoFade.
+ */
+internal fun pairedFade(
+    base: FadePlan, length: Long, speed: Float,
+    fromBpm: Float?, toBpm: Float?, outgoing: LongArray?, incoming: LongArray?,
+): FadePlan {
+    if (!speed.isFinite() || speed <= 0f) return base
+    val rate = speed.toDouble()
+    fun plan(ms: Long) = base.copy(duration = (ms / rate).roundToLong().coerceIn(1000L, 8000L))
+    if (fromBpm == null || toBpm == null || fromBpm !in 45f..230f || toBpm !in 45f..230f)
+        return plan(base.duration)
+    val ratio = toBpm / fromBpm
+    val mismatch = minOf(abs(1f - ratio), abs(1f - ratio * 2), abs(1f - ratio / 2))
+    // Divergent pulses will drift apart rapidly. Limit exposure to one outgoing bar.
+    if (mismatch > .08f) return plan(minOf(base.duration, (240000f / fromBpm).roundToLong()))
+    if (outgoing == null || incoming == null) return plan(base.duration)
+    val center = base.skipIntro + base.duration / 2
+    val beat = incoming.asSequence().filter { it >= base.skipIntro && it in center - 750..center + 750 }
+        .minByOrNull { abs(it - center) } ?: return plan(base.duration)
+    val target = length - base.duration + (beat - base.skipIntro)
+    val anchor = outgoing.asSequence().filter { it in target - 500..target + 500 && it in 0L until length }
+        .minByOrNull { abs(it - target) } ?: return plan(base.duration)
+    return plan(base.duration + target - anchor)
+}
