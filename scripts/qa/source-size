@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+"""Compare shallow Git pack payloads without changing repository history or downloading APKs."""
+import subprocess,sys
+ref=sys.argv[1]
+def git(*args):
+ return subprocess.check_output(['git',*args])
+entries=git('ls-tree','-rtz',ref).split(b'\0')
+def measure(skip):
+ ids={git('rev-parse',ref+'^{commit}').strip(),git('rev-parse',ref+'^{tree}').strip()}
+ for row in entries:
+  if not row:continue
+  info,path=row.split(b'\t',1)
+  mode,kind,oid=info.split()
+  if kind!=b'commit' and not (skip and path.startswith(b'apk/') and path.endswith(b'.apk')):ids.add(oid)
+ p=subprocess.Popen(['git','pack-objects','--window=0','--threads=1','--stdout'],stdin=subprocess.PIPE,stdout=subprocess.PIPE)
+ p.stdin.write(b'\n'.join(sorted(ids))+b'\n')
+ p.stdin.close()
+ n=0
+ while block:=p.stdout.read(1024*1024):n+=len(block)
+ assert p.wait()==0
+ return n
+print(ref,'shallow pack estimate, no deltas, bytes')
+for skip in [True,False]:print('omit historical APK' if skip else 'all',measure(skip))

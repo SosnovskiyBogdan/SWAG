@@ -179,7 +179,9 @@ fun PlaylistMenu(
             onDismiss = { showDeletePlaylistDialog = false },
             content = {
                 Text(
-                    text = stringResource(R.string.delete_playlist_confirm, playlist.playlist.name),
+                    text = if (com.mochyy.mochymusic.db.entities.PlaylistTrash.eligible(currentPlaylist.playlist))
+                        "Переместить «${currentPlaylist.playlist.name}» в корзину на 30 дней? Восстановление — в разделе «Плейлисты»."
+                    else stringResource(R.string.delete_playlist_confirm, currentPlaylist.playlist.name),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = 18.dp)
                 )
@@ -197,11 +199,7 @@ fun PlaylistMenu(
                     onClick = {
                         showDeletePlaylistDialog = false
                         onDismiss()
-                        database.transaction {
-                            delete(playlist.playlist)
-                        }
-                        // runs on SyncUtils' application scope + durable offline queue so closing the menu never cancels deletion on YouTube
-                        syncUtils.deleteSyncedPlaylist(playlist.playlist, deleteLocally = false)
+                        syncUtils.discardPlaylist(currentPlaylist.playlist)
                     }
                 ) {
                     Text(text = stringResource(android.R.string.ok))

@@ -4,6 +4,7 @@ import argparse, os, re, subprocess, time, xml.etree.ElementTree as ET
 from pathlib import Path
 p=argparse.ArgumentParser()
 p.add_argument('--variant',choices=['fast','debug'],required=True)
+p.add_argument('--first-launch',action='store_true',help='Check the welcome screen and wait for manual setup on a fresh isolated profile')
 args=p.parse_args()
 package='com.bogdash.swag.'+args.variant
 marker='SWAG QA 001'
@@ -43,12 +44,18 @@ def open_player():
 if call('get-state')!='device' or not call('shell','pm','path',package).startswith('package:'):
     raise SystemExit('Install isolated test build first')
 launch()
+if args.first_launch:
+    tap('Нажмите в любом месте, чтобы продолжить','Tap anywhere to continue')
+    print('Finish setup manually. Open the isolated local playlist containing SWAG QA 001.')
+    locate([marker],timeout=300)
 open_player()
 tap('Поставить «Нравится»','Like')
 locate(['Убрать «Нравится»','Remove like'])
 time.sleep(2)
 call('shell','am','force-stop',package)
 launch()
+print('After restart, return to the same test playlist if the default page changed.')
+locate([marker],timeout=90)
 open_player()
 locate(['Убрать «Нравится»','Remove like'])
 print('OK: liked state persisted after process restart')

@@ -34,6 +34,7 @@ fun MusicFoldersScreen(navController: NavController) {
     val hidden by viewModel.hidden.collectAsState()
     val files by viewModel.files.collectAsState()
     val localImports by importViewModel.localImports.collectAsState()
+    val reconnect = rememberFolderReconnect(files, localImports.isRunning)
     val actions = rememberLocalImportActions(importViewModel)
     val menuState = LocalMenuState.current
     val context = LocalContext.current
@@ -77,6 +78,14 @@ fun MusicFoldersScreen(navController: NavController) {
         SettingsSection(
             stringResource(R.string.music_folders_options),
             listOf(
+                linkItem(
+                    key = "reconnect_local",
+                    title = "Переподключить папку",
+                    value = "После переноса файлов с сохранением имён и подпапок",
+                    icon = painterResource(R.drawable.folder),
+                    visible = reconnect != null,
+                    onClick = { reconnect?.invoke() },
+                ),
                 linkItem(
                     key = "scan_again",
                     title = stringResource(R.string.lib_manage_rescan_local),

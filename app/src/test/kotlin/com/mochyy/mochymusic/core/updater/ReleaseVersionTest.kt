@@ -4,6 +4,24 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class ReleaseVersionTest {
+    @Test fun endOfBeta() {
+        val installed = parseFullVersion("12.0.BETA.6 build#1352")
+        val end = parseFullVersion("SWAG 12.0.BETA.END build#1353")
+        assertTrue(end > installed)
+        assertTrue(parseFullVersion("12.0.0 (1353)") > installed)
+        assertTrue(isBetaBuild("12.0.BETA.END build#1353"))
+        assertEquals("12.0.BETA.END (1353)", displayReleaseVersion("v12.0.BETA.END", end))
+        assertTrue(parseFullVersion("12.0.0 build#1354") > end)
+    }
+
+    @Test fun rejectPreviousCachedBeta() {
+        val name = "SWAG 12.0.BETA.END build#1353 v12.0.BETA.END"
+        assertFalse(archiveMatchesRelease("12.0.BETA.6 build#1352", name))
+        assertTrue(archiveMatchesRelease("12.0.BETA.END build#1353", name))
+        assertTrue(archiveMatchesRelease("11.3.0 build#1344", "v11.3.0"))
+        assertFalse(archiveMatchesRelease("unknown", "unknown"))
+    }
+
     @Test fun betaKeepsItsLabelAndSortsByBuild() {
         val current = parseFullVersion("12.0.BETA.2 build#1348")
         val next = parseFullVersion("SWAG 12.0.BETA.3 build#1349")

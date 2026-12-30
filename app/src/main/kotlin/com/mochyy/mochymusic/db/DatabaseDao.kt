@@ -1266,6 +1266,9 @@ interface DatabaseDao {
     @Query("SELECT * FROM playlist WHERE id = :playlistId")
     fun playlistEntity(playlistId: String): PlaylistEntity?
 
+    @Query("SELECT * FROM playlist WHERE bookmarkedAt IS NULL AND browseId IS NULL AND remoteId IS NULL AND isEditable = 0 AND playEndpointParams LIKE 'swag-trash-v1:%' ORDER BY playEndpointParams DESC")
+    fun playlistTrash(): Flow<List<PlaylistEntity>>
+
     // the newest entry in a playlist, where "download new songs" starts counting from
     @Query("SELECT MAX(id) FROM playlist_song_map WHERE playlistId = :playlistId")
     fun lastPlaylistEntryId(playlistId: String): Long?
@@ -1472,7 +1475,7 @@ interface DatabaseDao {
 
     @Transaction
     @Query(
-        "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE name LIKE '%' || :query || '%' LIMIT :previewSize",
+        "SELECT *, (SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = playlist.id) AS songCount FROM playlist WHERE (playEndpointParams IS NULL OR playEndpointParams NOT LIKE 'swag-trash-v1:%') AND name LIKE '%' || :query || '%' LIMIT :previewSize",
     )
     fun searchPlaylists(
         query: String,
@@ -2111,6 +2114,9 @@ interface DatabaseDao {
     /** Every file already in the library, so a storage scan only offers the new ones. */
     @Query("SELECT localUri FROM song WHERE localUri IS NOT NULL")
     fun localUris(): List<String>
+
+    @Query("UPDATE song SET localUri = :target, localFolder = :folder WHERE id = :id AND isLocal AND localUri = :source AND NOT EXISTS (SELECT 1 FROM song WHERE localUri = :target AND id != :id)")
+    fun reconnectLocalSong(id: String, source: String, target: String, folder: String): Int
 
     // how many songs, albums, playlists and artists show this picture: local songs share cover files, so one only goes with its last user
     @Query(

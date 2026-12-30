@@ -177,7 +177,7 @@ internal fun searchLibrary(
 ): List<CatalogItem> {
     // lazy sequences with ignoreCase stop at the first cap matches without lowercasing the entire library
     val results = ArrayList<CatalogItem>(26)
-    songs.asSequence().filter { it.song.title.contains(query, ignoreCase = true) }.take(8).forEach {
+    songs.asSequence().filter { it.matchesMetadata(query) }.take(8).forEach {
         results += SongItem(
             id = it.id,
             title = it.title,

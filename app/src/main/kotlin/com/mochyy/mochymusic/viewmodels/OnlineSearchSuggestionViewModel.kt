@@ -165,7 +165,15 @@ constructor(
                     // local-only mode: search only the device library with zero network requests
                     combine(
                         database.searchHistory(query).map { it.take(3) },
-                        database.searchSongs(query, OfflinePreviewSize),
+                        combine(localIndex, database.searchSongs(query, OfflinePreviewSize)) { rows, direct ->
+                            val ids = rows.previewIds(query, OfflinePreviewSize)
+                            val ranked = if (ids.isEmpty()) emptyMap() else database.getSongsByIds(ids).associateBy { it.id }
+                            val noExplicit = context.dataStore.get(HideExplicitKey, false)
+                            val noVideos = context.dataStore.get(HideVideoSongsKey, false)
+                            (ids.mapNotNull { ranked[it] } + direct).distinctBy { it.id }
+                                .filterNot { it.song.explicit && noExplicit }
+                                .filterNot { it.song.isVideo && noVideos }
+                        }.flowOn(Dispatchers.Default),
                         database.searchAlbums(query, OfflinePreviewSize),
                         artistRows.map { list ->
                             list.asSequence().filter { it.title.contains(query, ignoreCase = true) }

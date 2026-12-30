@@ -195,5 +195,17 @@ object LocalFolders {
         )
     }
 
+    internal fun replaceRoot(context: Context, oldKey: String, tree: Uri) = synchronized(lock) {
+        val roots = read(context).filterNot { treeKey(it) == oldKey } + tree
+        val target = file(context)
+        val pending = File.createTempFile("music_folders", ".tmp", context.filesDir)
+        try {
+            pending.writeText(roots.distinct().joinToString("\n"))
+            check(pending.renameTo(target))
+        } finally {
+            pending.delete()
+        }
+    }
+
     private fun file(context: Context) = File(context.filesDir, FILE_NAME)
 }

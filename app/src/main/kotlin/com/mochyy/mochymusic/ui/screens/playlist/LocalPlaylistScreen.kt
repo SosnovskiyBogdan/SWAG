@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -382,13 +383,53 @@ fun LocalPlaylistScreen(
         )
     }
 
+    var syncReview by remember(viewModel.playlistId) {
+        mutableStateOf<com.mochyy.mochymusic.utils.PlaylistReview?>(null)
+    }
+    var checkingSync by remember(viewModel.playlistId) { mutableStateOf(false) }
+    syncReview?.let { review ->
+        AlertDialog(
+            onDismissRequest = { syncReview = null },
+            title = { Text("Сравнение плейлиста") },
+            text = {
+                Column {
+                    Text("Добавится — ${review.delta.added.size}, переместится — ${review.delta.moved.size}, удалится — ${review.delta.removed.size}")
+                    if (review.changes.isEmpty()) Text("Состав и порядок совпадают")
+                    androidx.compose.foundation.lazy.LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                        items(review.changes) { change ->
+                            Text(change, modifier = Modifier.padding(vertical = 5.dp))
+                        }
+                    }
+                }
+            },
+            dismissButton = { TextButton(onClick = { syncReview = null }) { Text("Отмена") } },
+            confirmButton = {
+                TextButton(onClick = {
+                    syncReview = null
+                    checkingSync = true
+                    coroutineScope.launch {
+                        val applied = try { viewModel.applySync(review) } finally { checkingSync = false }
+                        snackbarHostState.showSnackbar(
+                            if (applied) context.getString(R.string.playlist_synced)
+                            else "Список изменился или недоступен. Повторите сравнение."
+                        )
+                    }
+                }) {
+                    Text(if (review.delta.removed.isNotEmpty() || review.outgoingRemovals.isNotEmpty()) "Применить с удалением" else "Применить")
+                }
+            },
+        )
+    }
+
     var showDeletePlaylistDialog by remember { mutableStateOf(false) }
     if (showDeletePlaylistDialog) {
         DefaultDialog(
             onDismiss = { showDeletePlaylistDialog = false },
             content = {
                 Text(
-                    text = stringResource(R.string.delete_playlist_confirm, playlist?.playlist?.name.orEmpty()),
+                    text = if (playlist?.playlist?.let { com.mochyy.mochymusic.db.entities.PlaylistTrash.eligible(it) } == true)
+                        "Переместить «${playlist?.playlist?.name.orEmpty()}» в корзину на 30 дней? Восстановление — в разделе «Плейлисты»."
+                    else stringResource(R.string.delete_playlist_confirm, playlist?.playlist?.name.orEmpty()),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = 18.dp)
                 )
@@ -401,7 +442,7 @@ fun LocalPlaylistScreen(
                     onClick = {
                         showDeletePlaylistDialog = false
                         playlist?.playlist?.let { entity ->
-                            syncUtils.deleteSyncedPlaylist(entity, deleteLocally = true)
+                            syncUtils.discardPlaylist(entity)
                         }
                         navController.popBackStack()
                     }
@@ -544,9 +585,12 @@ fun LocalPlaylistScreen(
                         )
                     },
                     onSync = {
-                        coroutineScope.launch {
-                            val synced = viewModel.syncNow()
-                            snackbarHostState.showSnackbar(context.getString(if (synced) R.string.playlist_synced else R.string.playlist_sync_failed))
+                        if (!checkingSync) {
+                            checkingSync = true
+                            coroutineScope.launch {
+                                syncReview = try { viewModel.reviewSync() } finally { checkingSync = false }
+                                if (syncReview == null) snackbarHostState.showSnackbar(context.getString(R.string.playlist_sync_failed))
+                            }
                         }
                     },
                     onDelete = { showDeletePlaylistDialog = true },

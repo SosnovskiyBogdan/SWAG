@@ -40,8 +40,15 @@ internal fun isBetaBuild(name: String): Boolean =
 
 internal fun displayReleaseVersion(tag: String, version: FullVersion): String {
     val label = tag.removePrefix("v").takeIf {
-        it.matches(Regex("""[0-9]+[.][0-9]+[.]BETA(?:[.][0-9]+)?""")) &&
+        it.matches(Regex("""[0-9]+[.][0-9]+[.]BETA(?:[.](?:[0-9]+|END))?""")) &&
             parseFullVersion(it) == version.copy(buildNumber = 0)
     } ?: version.name
     return if (version.buildNumber > 0) "$label (${version.buildNumber})" else label
+}
+
+internal fun archiveMatchesRelease(inside: String, release: String): Boolean {
+    val apk = parseFullVersion(inside)
+    val expected = parseFullVersion(release)
+    return apk.major > 0 && (apk == expected ||
+        (expected.buildNumber == 0 && apk.copy(buildNumber = 0) == expected))
 }

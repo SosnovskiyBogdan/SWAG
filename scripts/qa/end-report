@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+"""Regenerate the end-of-beta handoff using the same evidence as the status map."""
+import runpy,sys
+from pathlib import Path
+from html import escape
+base=Path(__file__).resolve().parents[2]/'docs/v12'
+target=Path(sys.argv[1]) if len(sys.argv)>1 else base/'phone.html'
+sys.argv=['progress']
+data=runpy.run_path(str(Path(__file__).with_name('progress')))
+tasks,changes,phases,labels,counts=[data[k] for k in ('tasks','changes','phases','labels','counts')]
+intro=(base/'beta-end.md').read_text().split('[Подробный отчёт')[0].strip()
+checks=[
+('Обновление поверх BETA.6','078 014 129','Проверьте сборку 1353 и сохранность лайков, плейлистов и настроек. Стабильный канал переключать не нужно.'),
+('Лайк и очередь','032 072 097 098 100','Поставьте лайк, перемешайте очередь с повторами и перезапустите приложение. Сверьте порядок и избранное.'),
+('Корзина и перенос','121 122 034','На тестовом списке A–B–A проверьте восстановление. Переместите копию музыкальной папки без переименования файлов и переподключите её.'),
+('Синхронизация','117 118','Измените тестовый список в сервисе. Сначала отмените предпросмотр, затем повторите и подтвердите. Проверьте повторы.'),
+('История','124 123','Сверьте границы дат. Удалите только тестовые прослушивания, верните их до выхода с экрана. Проверьте приватный сеанс.'),
+('Импорт и резервная копия','111 115 125 128','Проверьте короткий CSV, повторный импорт и откат. Восстанавливайте резервную копию только на отдельном тестовом профиле.'),
+('Без сети','006 086 101 103','Скачайте несколько треков, включите авиарежим и перезапустите приложение. Проверьте очередь и поиск по артисту.'),
+('Плеер и текст','044 091 092 095 131 133','Раскройте мини-плеер медленным свайпом и вернитесь назад. Проверьте стык песен, перемотку, таймер и поправку текста.'),
+('FLOW и поиск','054 138 144 146 148 149','Переключите профиль, отложите песню, проверьте ручной запуск, поиск по раскладке и фильтры. Для оценки повторов нужен сеанс из 50 треков.'),
+('Фон и внешние устройства','076 077 107 108 109 110','Проверьте блокировку, звонок, отключение гарнитуры и фон. Отсутствующее оборудование оставьте без оценки.')]
+summary=' · '.join(f'{labels[k]} — {counts[k]}' for k in labels if counts[k])
+lines=['# SWAG 12.0.BETA.END · отчёт по карте','',summary,'','Статус «Частично» охватывает как доступные функции без проверки на телефоне, так и незавершённые реализации. В каждой карточке указано, что осталось. Проверки на телефоне не засчитаны по результатам JVM.','',intro,'','## Маршрут проверки на телефоне','']
+route=''
+for name,ids,desc in checks:
+    lines.extend(['**'+name+'** · '+', '.join('SW-'+n for n in ids.split()),'',desc,''])
+    route+='<li><strong>'+name+'</strong><p>'+desc+'</p>'+' · '.join(f'<a href="#SW-{n}">SW-{n}</a>' for n in ids.split())+'</li>'
+for i,title in enumerate(phases,1):
+    lines.extend(['## '+str(i)+'. '+title,''])
+    for n,(p,g,name,criterion) in sorted(tasks.items()):
+        if i!=p:continue
+        status,result,evidence=changes[n]
+        if n==14:criterion='Раздельно проверить сборку, подпись, сертификат и доставку.'
+        lines.extend([f'### SW-{n:03} · {name} — {labels[status]}','',f'**Цель** · {criterion}','',f'**Результат** · {result}','',f'**Проверка и остаток** · {evidence}',''])
+(base/'END.md').write_text('\n'.join(lines).strip()+'\n')
+page=(base/'index.html').read_text().replace('ЛОКАЛЬНАЯ РАЗРАБОТКА','BETA.END · 1353').replace('Публикация заблокирована.','').replace('Журнал приёмки','Проверка SWAG')
+page=page.replace('</header>', '''</header><style>article,article>div,li{min-width:0;overflow-wrap:anywhere}details,.qa{margin:18px 0;padding:16px;background:#1a191e;border-radius:16px}summary{cursor:pointer;font-weight:650}li{margin:15px 0}textarea,.qa button,.mark button{font:inherit;background:#26252d;color:#fff;border:1px solid #52515e;border-radius:10px;padding:10px;margin:4px 4px 4px 0}button[aria-pressed=true]{background:#92203e;border-color:#ffc1cd}textarea{width:98%;display:block;min-height:64px}article{scroll-margin:12px}.qa strong{display:block}button{cursor:pointer}</style>
+<details open><summary>С чего начать · 10 сценариев</summary><ol>'''+route+'''</ol></details>
+<div class="qa"><strong id="sum"></strong><p>Оценки хранятся в этом браузере, если доступна локальная память. Чтобы сохранить результат отдельным файлом, выгрузите отчёт. Отправки по сети нет. Не вписывайте данные аккаунта.</p><button id="problems" aria-pressed="false">Только ошибки</button><button id="download">Скачать мои результаты</button><p id="warn"></p></div>''')
+page=page.replace("document.querySelector('button').onclick","document.querySelector('nav button').onclick").replace("a.hidden=v.some","a.hidden=(onlyBad && marks[a.id]?.status!=='Ошибка')||v.some").replace("const all=s=>","let onlyBad=false;let marks={};const all=s=>")
+page=page.replace('</script>', '''const key='swag-1353-checks';const warn=()=>document.querySelector('#warn').textContent='Локальная память недоступна. Скачайте результаты перед закрытием.'
+try{marks=JSON.parse(localStorage.getItem(key)||'{}')||{}}catch{warn()}
+function count(){let rated=Object.values(marks).filter(x=>x.status);document.querySelector('#sum').textContent='Мои оценки · '+rated.length+' из 150 · ошибок '+rated.filter(x=>x.status==='Ошибка').length}
+function save(){try{localStorage.setItem(key,JSON.stringify(marks))}catch{warn()}count()}
+for(const a of all('article')){
+ const box=document.createElement('div');box.className='mark';a.lastElementChild.append(box)
+ const id=a.id;const item=marks[id]||{status:'',note:''}
+ function draw(){for(const b of box.querySelectorAll('button'))b.setAttribute('aria-pressed',String(item.status===b.textContent))}
+ for(const text of ['Прошло','Ошибка','Нет условий']){
+ const b=document.createElement('button');b.textContent=text;b.onclick=()=>{item.status=item.status===text?'':text;marks[id]=item;draw();save();update()};box.append(b)}
+ const memo=document.createElement('textarea');memo.placeholder='Шаги, ожидание, что произошло';memo.maxLength=1200;memo.setAttribute('aria-label','Заметка '+id);memo.value=item.note;memo.oninput=()=>{item.note=memo.value;marks[id]=item;save()};box.append(memo);draw()
+}
+const bad=document.querySelector('#problems')
+function filter(flag){onlyBad=flag;bad.setAttribute('aria-pressed',String(flag));update()}
+bad.onclick=()=>filter(!onlyBad)
+document.querySelector('nav button').addEventListener('click',()=>filter(false))
+for(const link of all('li a'))link.onclick=()=>document.querySelector('nav button').click()
+document.querySelector('#download').onclick=()=>{
+ const link=document.createElement('a');const file=new Blob([JSON.stringify({version:'12.0.BETA.END',build:1353,results:marks},null,2)],{type:'application/json'})
+ link.href=URL.createObjectURL(file);link.download='SWAG-1353-test.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000)}
+count()
+</script>''')
+target.write_text(page)

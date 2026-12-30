@@ -102,13 +102,13 @@ suspend fun getLatestRelease(channel: UpdateChannel, force: Boolean = false): Re
 
 // what downgrade to offers or null when there's none, on release the newest release before the installed version where an older build of the same version doesn't count, on nightly the nightly before this one, and a nightly never steps down to a release since that can break the library
 suspend fun getPreviousRelease(channel: UpdateChannel, force: Boolean = false): Result<GithubRelease?> {
-    val installed = parseFullVersion(BuildConfig.VERSION_NAME).copy(buildNumber = 0)
+    val installed = parseFullVersion(BuildConfig.VERSION_NAME)
     return getReleases(force).map { list ->
         when {
             channel == UpdateChannel.Release && installedIsNightly -> null
-            channel == UpdateChannel.Release -> list.filter { !it.release.isNightly && it.version.copy(buildNumber = 0) < installed }
+            channel == UpdateChannel.Release -> list.filter { !it.release.isNightly && it.version < installed }
             !installedIsNightly -> null
-            else -> list.filter { it.release.isNightly && it.version.copy(buildNumber = 0) < installed }
+            else -> list.filter { it.release.isNightly && it.version < installed }
         }?.maxByOrNull { it.version }?.release
     }
 }
@@ -314,7 +314,7 @@ fun isDownloaded(context: Context, release: GithubRelease): Boolean {
 // the apk has to say it's this release itself, or the installer says it's already installed and nothing changes
 private fun isApkOf(context: Context, apk: File, release: GithubRelease): Boolean {
     val inside = ApkVerifier.archiveVersionName(context, apk) ?: return false
-    return parseFullVersion(inside).copy(buildNumber = 0) == parseFullVersion("${release.title} ${release.tag}").copy(buildNumber = 0)
+    return archiveMatchesRelease(inside, "${release.title} ${release.tag}")
 }
 
 fun canInstallPackages(context: Context): Boolean =

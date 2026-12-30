@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Exercise the actual Room SQL against synthetic data. Never touches a user's DB."""
+from pathlib import Path
+import sqlite3, re, statistics, time
+src=Path(__file__).resolve().parents[2]/'app/src/main/kotlin'
+dao=next(src.rglob('DatabaseDao.kt')).read_text()
+migration=next(src.rglob('MusicDatabase.kt')).read_text().split('val MIGRATION_50_51 =')[1]
+def query(name):
+    return re.search(r'@Query\("([^"]+)"\)\s+fun '+name+r'\(',dao)[1]
+db=sqlite3.connect(':memory:')
+db.executescript("""
+PRAGMA foreign_keys=ON;
+CREATE TABLE song(id TEXT PRIMARY KEY, liked INTEGER, isLocal INTEGER, localUri TEXT, localFolder TEXT);
+CREATE TABLE event(id INTEGER PRIMARY KEY, songId TEXT REFERENCES song(id), timestamp INTEGER, playTime INTEGER);
+CREATE TABLE playlist_event(id INTEGER PRIMARY KEY, timestamp INTEGER);
+CREATE TABLE playlist(id TEXT PRIMARY KEY, bookmarkedAt INTEGER, browseId TEXT, remoteId TEXT, isEditable INTEGER, playEndpointParams TEXT);
+CREATE TABLE playlist_song_map(playlistId TEXT REFERENCES playlist(id), songId TEXT REFERENCES song(id), position INTEGER);
+INSERT INTO song VALUES ('a',1,1,'old/a','old'), ('b',0,1,'old/b','old');
+INSERT INTO playlist VALUES ('l',null,null,null,0,'swag-trash-v1:9999999999999:10'), ('s',null,'remote',null,0,'swag-trash-v1:9999999999999:11');
+INSERT INTO playlist_song_map VALUES ('l','a',0),('l','b',1),('l','a',2);
+""")
+db.executemany('insert into event values(?,?,?,?)',((n,'ab'[n%2],n,100) for n in range(50000)))
+db.commit()
+sql='SELECT COALESCE(SUM(playTime), 0) FROM event WHERE timestamp >= :from AND timestamp < :to'
+assert sql in dao
+def measure():
+    args={'from':49700,'to':49900}
+    plan=list(db.execute('explain query plan '+sql,args))
+    times=[]
+    for i in range(11):
+        start=time.perf_counter()
+        assert db.execute(sql,args).fetchone()==(20000,)
+        times.append((time.perf_counter()-start)*1000)
+    print(plan, 'median %.3f ms' % statistics.median(times[1:]))
+    return str(plan)
+assert 'SCAN' in measure()
+ddl=re.findall(r'db.execSQL\("(CREATE INDEX IF NOT EXISTS [^"]+)"\)',migration)
+assert len(ddl)==3
+for cmd in ddl*2: db.execute(cmd)
+assert 'index_event_timestamp' in measure()
+assert db.execute('select count(*) from event').fetchone()==(50000,)
+assert [r[0] for r in db.execute(query('playlistTrash'))]==['l']
+db.execute("update playlist set playEndpointParams=null, isEditable=1, bookmarkedAt=10 where id='l'")
+assert not list(db.execute(query('playlistTrash')))
+assert [r[0] for r in db.execute("select songId from playlist_song_map where playlistId='l' order by position")]==['a','b','a']
+db.commit()
+def move(id,old,new):
+    return db.execute(query('reconnectLocalSong'),dict(id=id,source=old,target=new,folder='new')).rowcount
+try:
+    with db:
+        assert move('a','old/a','new/a')==1
+        if not move('b','old/b','new/a'): raise ValueError()
+except ValueError: pass
+else: raise AssertionError('occupied destination accepted')
+assert move('a','stale','new/a')==0 and move('a','old/a','new/a')==1
+assert db.execute("select liked,localUri from song where id='a'").fetchone()==(1,'new/a')
+assert db.execute('pragma integrity_check').fetchone()==('ok',)
+assert not list(db.execute('pragma foreign_key_check'))
+print('OK 50→51 index DDL, 50000 events, trash selector, repeated entries, reconnect conflict, rollback, likes')

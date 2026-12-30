@@ -72,11 +72,11 @@ constructor(
     /** Catches a shared playlist up with everyone else's edits; the page calls it while it's open. */
     suspend fun syncShared() = sharedPlaylists.sync(playlistId)
 
-    // the same two way merge as the automatic sync, so songs added here that youtube doesn't have yet stay instead of being wiped
-    suspend fun syncNow(): Boolean {
-        val browseId = playlist.value?.playlist?.browseId ?: return false
-        return syncUtils.syncPlaylistNow(browseId, playlistId)
-    }
+    internal suspend fun reviewSync() =
+        playlist.value?.playlist?.browseId?.let { syncUtils.reviewPlaylist(it, playlistId) }
+
+    internal suspend fun applySync(review: com.mochyy.mochymusic.utils.PlaylistReview) =
+        review.playlistId == playlistId && syncUtils.applyPlaylist(review)
 
     /** Custom Mix It transitions saved for consecutive song pairs in this playlist. */
     val transitions: StateFlow<Map<Pair<String, String>, PlaylistTransition>> =

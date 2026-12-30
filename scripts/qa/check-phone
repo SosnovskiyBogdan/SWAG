@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+from pathlib import Path
+import tempfile,json,sys
+from playwright.sync_api import sync_playwright
+src=Path(sys.argv[1]).resolve()
+with sync_playwright() as pw, tempfile.TemporaryDirectory() as work:
+ b=pw.chromium.launch(executable_path='/usr/bin/chromium', args=['--no-sandbox'])
+ for width in [360,1280]:
+  p=b.new_page(viewport=dict(width=width,height=820))
+  p.set_default_timeout(5000)
+  p.route('https://swag.test/**',lambda route:route.fulfill(content_type='text/html',body=src.read_bytes()))
+  p.goto('https://swag.test/')
+  assert p.evaluate('document.documentElement.scrollWidth <= innerWidth')
+  assert p.locator('.mark').count()==150
+  p.locator('#SW-121 textarea').fill('A–B–A')
+  p.locator('#SW-121 .mark button').nth(1).click()
+  p.reload()
+  p.locator('#problems').click()
+  assert p.locator('article:not([hidden])').count()==1
+  assert p.locator('#SW-121 textarea').input_value()=='A–B–A'
+  with p.expect_download() as info:p.locator('#download').click()
+  file=Path(work)/'results.json'
+  info.value.save_as(file)
+  assert json.loads(file.read_text())['results']['SW-121']==dict(note='A–B–A',status='Ошибка')
+  p.locator('li a[href="#SW-078"]').first.click()
+  assert p.locator('#SW-078').is_visible()
+  print(width,'px OK, 150 cards, saved flags, navigation, JSON export')
+  p.close()
+ b.close()

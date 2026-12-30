@@ -291,6 +291,7 @@ fun <T> LibraryCollectionPage(
                         runCatching { searchFocus.requestFocus() }
                     }
                 },
+                sortControl = if (pageKey == "playlists") ({ PlaylistTrashButton() }) else null,
                 actionsEnd = { ViewSwitch(grid = grid, onChange = { grid = it }) },
                 below = if (searching) {
                     {

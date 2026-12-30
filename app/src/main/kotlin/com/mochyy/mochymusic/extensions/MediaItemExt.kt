@@ -3,6 +3,7 @@
 package com.mochyy.mochymusic.extensions
 
 import android.os.Bundle
+import com.mochyy.mochymusic.models.RecordingLocation
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata.MEDIA_TYPE_MUSIC
 import com.mochyy.mochymusic.module.catalog.SongItem
@@ -15,10 +16,12 @@ import com.mochyy.mochymusic.songedit.SongEdits
 val MediaItem.metadata: MediaMetadata?
     get() = localConfiguration?.tag as? MediaMetadata
 
-fun Song.toMediaItem() = MediaItem.Builder()
-    .setMediaId(song.id)
-    .setUri(if (song.isLocal && song.localUri != null) song.localUri else song.id)
-    .setCustomCacheKey(song.id)
+private fun RecordingLocation.itemBuilder() = MediaItem.Builder()
+    .setMediaId(recordingId)
+    .setUri(playbackUri)
+    .setCustomCacheKey(recordingId)
+
+fun Song.toMediaItem() = RecordingLocation.fromLegacy(song.id, song.localUri).itemBuilder()
     .setTag(toMediaMetadata())
     .setMediaMetadata(
         androidx.media3.common.MediaMetadata.Builder()
@@ -46,10 +49,7 @@ fun SongItem.toMediaItem() = toMediaMetadata().toMediaItem()
 // the hand edits from the song edit sheet go on here, so the notification, the lock screen and the queue show them
 fun MediaMetadata.toMediaItem(): MediaItem = SongEdits.applyTo(this).buildMediaItem()
 
-private fun MediaMetadata.buildMediaItem() = MediaItem.Builder()
-    .setMediaId(id)
-    .setUri(localUri ?: id)
-    .setCustomCacheKey(id)
+private fun MediaMetadata.buildMediaItem() = RecordingLocation.fromLegacy(id, localUri).itemBuilder()
     .setTag(this)
     .setMediaMetadata(
         androidx.media3.common.MediaMetadata.Builder()
