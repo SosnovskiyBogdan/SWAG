@@ -4,6 +4,13 @@ import org.junit.Test
 import org.junit.Assert.*
 
 class ReleaseVersionTest {
+    @Test fun betaHotfix() {
+        val update = parseFullVersion("SWAG 12.0.BETA.7.1 build#1355")
+        assertTrue(update > parseFullVersion("12.0.BETA.7 build#1354"))
+        assertEquals("12.0.BETA.7.1 (1355)", displayReleaseVersion("v12.0.BETA.7.1", update))
+        assertFalse(archiveMatchesRelease("12.0.BETA.7 build#1354", "SWAG 12.0.BETA.7.1 build#1355"))
+    }
+
     @Test fun endOfBeta() {
         val installed = parseFullVersion("12.0.BETA.6 build#1352")
         val end = parseFullVersion("SWAG 12.0.BETA.END build#1353")

@@ -13,6 +13,8 @@ import com.mochyy.mochymusic.models.MediaMetadata
 import com.mochyy.mochymusic.utils.AiMusicFilter
 import com.mochyy.mochymusic.utils.RecommendationFilter
 import kotlinx.coroutines.Dispatchers.IO
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
@@ -67,7 +69,12 @@ class YouTubeQueue(
         .map { flowArtistKey(it.credit()) }.filter { it.isNotBlank() }.distinct().take(4).count() >= 4
 
     // Only the personal mix uses the reserve. A normal track station retains its exact provider order.
-    private suspend fun personalPage(initial: Boolean): List<MediaItem> {
+    private val pageLock = Mutex()
+    private suspend fun personalPage(initial: Boolean): List<MediaItem> = pageLock.withLock {
+        loadPersonalPage(initial)
+    }
+
+    private suspend fun loadPersonalPage(initial: Boolean): List<MediaItem> {
         val seed = preloadItem ?: return emptyList()
         if (initial) {
             pending.clear()
@@ -134,9 +141,9 @@ class YouTubeQueue(
         return page
     }
 
-    internal fun personalFallback(items: List<MediaItem>): List<MediaItem> {
+    internal suspend fun personalFallback(items: List<MediaItem>): List<MediaItem> = pageLock.withLock {
         offer(items)
-        return takePersonal()
+        takePersonal()
     }
 
     private fun arrange(items: List<MediaItem>) = order.related(items) { it.mediaId }

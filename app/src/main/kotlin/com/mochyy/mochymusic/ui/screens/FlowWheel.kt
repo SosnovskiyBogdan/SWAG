@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import kotlinx.coroutines.launch
+import com.mochyy.mochymusic.playback.queues.flowSource
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import androidx.compose.material3.Icon
@@ -180,13 +181,13 @@ internal fun FlowWheel(
         preparing = true
         val before = player.mediaMetadata.value?.id
         val requested = mode
-        offlineJob = offlineScope.launch {
+        offlineJob = offlineScope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
             try {
                 val connected = requested != 8 && online && !OfflineMode.isOn && player.service.flowConnected
-                val device = async { offlineDb.flowDeviceTracks().map { it.toMediaMetadata() } }
-                val library = async { if (connected) offlineDb.flowLibrarySample().map { it.toMediaMetadata() } else emptyList() }
+                val device = async { flowSource { offlineDb.flowDeviceTracks().map { it.toMediaMetadata() } } }
+                val library = async { flowSource { if (connected) offlineDb.flowLibrarySample().map { it.toMediaMetadata() } else emptyList() } }
                 val starters = when {
-                    requested == 7 -> offlineDb.longUnplayed(System.currentTimeMillis() - 30L * 86400000L, false).map { it.toMediaMetadata() }
+                    requested == 7 -> flowSource { offlineDb.longUnplayed(System.currentTimeMillis() - 30L * 86400000L, false).map { it.toMediaMetadata() } }
                     !connected -> emptyList()
                     else -> {
                         val mood = flowScenarios[requested]?.second
@@ -201,7 +202,7 @@ internal fun FlowWheel(
                             !enough && library.await().size < 8 -> listOf("популярные песни", "новая музыка")
                             else -> emptyList()
                         }
-                        queries.map { term -> async {
+                        queries.map { term -> async { flowSource {
                             val results = kotlinx.coroutines.withTimeoutOrNull(3200L) {
                                 CatalogBackend.search(term, SearchFilter.FILTER_SONG).getOrNull()?.items
                             }.orEmpty().filterIsInstance<SongItem>().filter { song ->
@@ -209,7 +210,7 @@ internal fun FlowWheel(
                                     (mood != null || names.isEmpty() || song.artists.any { flowArtistKey(it.name) == flowArtistKey(term) })
                             }
                             results.shuffled().take(if (queries.size == 1) 16 else 6).map { it.toMediaMetadata() }
-                        } }.awaitAll().flatten().shuffled()
+                        } } }.awaitAll().flatten().shuffled()
                     }
                 }
                 val local = device.await()
@@ -226,6 +227,7 @@ internal fun FlowWheel(
                 if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job] == offlineJob) preparing = false
             }
         }
+        offlineJob?.start()
     }
 
     Column(
@@ -261,7 +263,7 @@ internal fun FlowWheel(
                 if (now - lastSample >= period) {
                     val engine = player.player
                     val available = player.service.spectrumOf(engine)?.read(engine.currentPosition, bands) == true
-                    target = if (available) ((bands[0] + bands[1] + bands[2]) / 3f).coerceIn(0f,1f) else 0f
+                    target = if (available && bands.all { it.isFinite() }) ((bands[0] + bands[1] + bands[2]) / 3f).coerceIn(0f,1f) else 0f
                     period = if (available) 50_000_000L else 250_000_000L
                     lastSample = now
                 }

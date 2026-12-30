@@ -2,8 +2,21 @@ package com.mochyy.mochymusic.playback.queues
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 
 class FlowOrderTest {
+    @Test fun brokenSearchKeepsLibrary() = runBlocking {
+        val search = async { flowSource<String> { error("catalog unavailable") } }
+        val library = async { flowSource { listOf("a:A", "b:B") } }
+        assertEquals(listOf("a:A", "b:B"), search.await() + library.await())
+    }
+
+    @Test(expected = kotlinx.coroutines.CancellationException::class)
+    fun cancelledMixStaysCancelled() {
+        runBlocking { flowSource<String> { throw kotlinx.coroutines.CancellationException("new mix") } }
+    }
+
     private val session = FlowOrder(setOf("old"))
 
     private fun rank(vararg raw: String) =

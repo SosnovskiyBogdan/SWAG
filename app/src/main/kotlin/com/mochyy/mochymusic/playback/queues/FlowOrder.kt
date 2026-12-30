@@ -154,3 +154,13 @@ internal fun flowReason(familiar: Boolean, liked: Boolean, artist: Boolean, affi
     }
     return "$source · $signal. Цель подборки — ${target.coerceIn(0, 100)}% нового."
 }
+
+// Handle failure inside the child, before it can cancel the caller and sibling sources.
+internal suspend fun <T> flowSource(load: suspend () -> List<T>): List<T> =
+    try {
+        load()
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        emptyList()
+    }
