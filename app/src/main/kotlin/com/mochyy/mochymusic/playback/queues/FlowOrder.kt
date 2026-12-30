@@ -18,6 +18,7 @@ internal class FlowOrder(
 
     private var quota = 50
     private val seen = linkedSetOf<String>()
+    fun played(id: String) = id in seen
     private val artists = ArrayDeque<String>()
     fun rememberArtist(artist: String) {
         artists.addFirst(flowArtistKey(artist))
@@ -26,23 +27,32 @@ internal class FlowOrder(
 
     private data class Candidate<T>(val item: T, val id: String, val artist: String, val penalty: Int)
 
-    fun <T> arrange(items: List<T>, id: (T) -> String, artist: (T) -> String): List<T> {
+    fun <T> arrange(items: List<T>, id: (T) -> String, artist: (T) -> String): List<T> =
+        page(items, Int.MAX_VALUE, id, artist)
+
+    // Artists can arrive in whole albums. Stage one track per artist before the next
+    // round so an artist beyond the scoring window can still play second.
+    fun <T> page(items: List<T>, limit: Int, id: (T) -> String, artist: (T) -> String): List<T> {
         val window = ArrayList<Candidate<T>>(12)
         val page = HashSet<String>()
-        val input = items.iterator()
+        val rounds = ArrayList<MutableList<Candidate<T>>>()
+        val counts = HashMap<String, Int>()
+        for (item in items) {
+            val key = id(item)
+            if (key.isBlank() || key in seen || !page.add(key)) continue
+            val name = flowArtistKey(artist(item))
+            val round = counts[name] ?: 0
+            counts[name] = round + 1
+            if (round == rounds.size) rounds.add(ArrayList())
+            val affinity = taste(key).coerceIn(-10, 10)
+            val penalty = (if (key in recent) 32 else 0) + (if (affinity <= -8) 23 else 0) -
+                (if (key in preferred && affinity >= 0) 5 else 0) - affinity - artistTaste(name).coerceIn(-4, 4)
+            rounds[round].add(Candidate(item, key, name, penalty))
+        }
+        val input = rounds.asSequence().flatten().iterator()
         return buildList {
-            while (true) {
-                while (window.size < 12 && input.hasNext()) {
-                    val item = input.next()
-                    val key = id(item)
-                    if (key.isBlank() || key in seen || !page.add(key)) continue
-                    val name = flowArtistKey(artist(item))
-                    val affinity = taste(key).coerceIn(-10, 10)
-                    // Strong skips and recent replays wait behind a full window of alternatives.
-                    val penalty = (if (key in recent) 32 else 0) + (if (affinity <= -8) 23 else 0) -
-                        (if (key in preferred && affinity >= 0) 5 else 0) - affinity - artistTaste(name).coerceIn(-4, 4)
-                    window.add(Candidate(item, key, name, penalty))
-                }
+            while (size < limit) {
+                while (window.size < 12 && input.hasNext()) window.add(input.next())
                 if (window.isEmpty()) break
                 val target = discovery?.coerceIn(0, 100)
                 if (target != null) quota += target
@@ -51,7 +61,7 @@ internal class FlowOrder(
                     val candidate = window[index]
                     val distance = if (candidate.artist.isEmpty()) -1 else artists.indexOf(candidate.artist)
                     val mismatch = target != null && (candidate.id in familiar) == wantNew
-                    index + candidate.penalty + (if (mismatch) 36 else 0) + (if (distance < 0) 0 else 150 - distance * 4)
+                    index + candidate.penalty + (if (mismatch) 36 else 0) + (if (distance < 0) 0 else 450 - distance * 125)
                 }
                 val next = window.removeAt(best)
                 // Pay for actual discoveries, including forced picks from single-category pages.

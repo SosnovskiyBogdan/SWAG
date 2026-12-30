@@ -1371,6 +1371,14 @@ interface DatabaseDao {
     suspend fun flowDownloads(): List<Song>
 
     @Transaction
+    @Query("SELECT * FROM song WHERE isDownloaded = 1 OR (isLocal = 1 AND localUri IS NOT NULL AND localUri != '') ORDER BY RANDOM() LIMIT 250")
+    suspend fun flowDeviceTracks(): List<Song>
+
+    @Transaction
+    @Query("SELECT * FROM song WHERE liked = 1 OR inLibrary IS NOT NULL ORDER BY RANDOM() LIMIT 90")
+    suspend fun flowLibrarySample(): List<Song>
+
+    @Transaction
     @Query("SELECT * FROM song WHERE isDownloaded = 1 ORDER BY title")
     fun downloadedSongsByNameAsc(): Flow<List<Song>>
 

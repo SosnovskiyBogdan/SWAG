@@ -2752,6 +2752,7 @@ class MusicService :
     // a queue's songs, with the ones the listener hides already taken out unless that would leave the queue empty
     private suspend fun readQueue(queue: Queue): Queue.Status =
         withContext(Dispatchers.IO) {
+            (queue as? YouTubeQueue)?.flowFilters(dataStore.get(HideExplicitKey, false), dataStore.get(HideVideoSongsKey, false))
             val status = queue.getInitialStatus()
             if ((queue as? ListQueue)?.exactHandoff == true) return@withContext status
             val raw = status.filterExplicit(dataStore.get(HideExplicitKey, false))
@@ -3100,6 +3101,8 @@ class MusicService :
         val hideVideos = dataStore.get(HideVideoSongsKey, false)
 
         val queue = currentQueue
+        val personal = (queue as? YouTubeQueue)?.takeIf { it.session != null }
+        personal?.flowFilters(hideExplicit, hideVideos)
         if (queue.hasOwnNextPage()) {
             val rawPage = runCatching { withContext(Dispatchers.IO) { queue.nextPage() } }
                 .onFailure { Timber.tag(TAG).w(it, "Failed to load next queue page") }
@@ -3114,7 +3117,11 @@ class MusicService :
         val rawInfinite = loadInfiniteQueueItems()
             .filterExplicit(hideExplicit)
         val infiniteItems = rawInfinite.filterVideoSongs(hideVideos).ifEmpty { rawInfinite }
-        return infiniteItems.takeIf { it.isNotEmpty() }?.let { it to true }
+        if (queue !== currentQueue) return null
+        val next = if (personal == null) infiniteItems else withContext(Dispatchers.IO) {
+            personal.personalFallback(infiniteItems)
+        }
+        return next.takeIf { it.isNotEmpty() }?.let { it to true }
     }
 
     // up next comes from the app graph's queue stack; the catalog's radio below is one of the sources it can ask

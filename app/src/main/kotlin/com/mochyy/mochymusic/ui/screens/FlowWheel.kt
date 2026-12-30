@@ -5,6 +5,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.res.painterResource
+import com.mochyy.mochymusic.R
 import com.mochyy.mochymusic.utils.dataStore
 import com.mochyy.mochymusic.ui.screens.setup.FlowSetup
 import com.mochyy.mochymusic.ui.screens.setup.FlowArtists
@@ -57,7 +63,7 @@ internal fun FlowWheel(
     val active = title == "FLOW" && player.service.personalFlow
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("swag_home",0) }
-    val sessionMode = remember { if (active) prefs.getInt("flow_mode", 0).coerceIn(0, 12) else 0 }
+    val sessionMode = remember { prefs.getInt("flow_mode", 0).coerceIn(0, 12) }
     var mode by rememberSaveable { mutableIntStateOf(sessionMode) }
     var lastMode by rememberSaveable { mutableIntStateOf(if (active) sessionMode else -1) }
     var used by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
@@ -87,23 +93,17 @@ internal fun FlowWheel(
         }
     }
     var incognito by remember { mutableStateOf(FlowTaste.privateSession) }
-    val diameter by animateDpAsState(if (compact) 112.dp else 196.dp, tween(360), label = "flow-size")
+    val diameter by animateDpAsState(if (compact) 106.dp else 156.dp, tween(360), label = "flow-size")
     val offlineDb = com.mochyy.mochymusic.LocalDatabase.current
     val offlineScope = rememberCoroutineScope()
     var offlineJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var editing by rememberSaveable { mutableStateOf(false) }
-    if (editing) FlowSetup(auto = false, existing = true) { editing = false }
+    if (editing) FlowSetup(auto = false) { editing = false }
     var preparing by remember { mutableStateOf(false) }
     val settings by context.dataStore.data.collectAsState(initial = null)
     val favoriteNames = remember(settings?.get(FlowArtists)) { settings?.get(FlowArtists).orEmpty().map { it.trim().lowercase() }.toSet() }
-    val username = settings?.get(com.mochyy.mochymusic.constants.UsernameKey)?.trim().orEmpty()
-    val greeting = remember { when (java.time.LocalTime.now().hour) {
-        in 5..11 -> "Доброе утро"
-        in 12..17 -> "Добрый день"
-        in 18..22 -> "Добрый вечер"
-        else -> "Доброй ночи"
-    } }
     val clean = settings?.get(HideExplicitKey) == true
+    val hideVideo = settings?.get(com.mochyy.mochymusic.constants.HideVideoSongsKey) == true
     fun chosen(item: MediaMetadata) = item.artists.any { it.name.trim().lowercase().removeSuffix(" - topic") in favoriteNames }
     fun begin(network: Boolean, downloads: List<MediaMetadata>, starters: List<MediaMetadata> = emptyList()) {
         val recent = history.take(24).mapTo(hashSetOf()) { it.id }
@@ -121,15 +121,16 @@ internal fun FlowWheel(
             else -> blendDiscovery(known.shuffled(), discovery.shuffled(), novelty.toInt())
         }
         val hideAi = AiMusicFilter.isOn
-        val pool = (starters + candidates.sortedByDescending { chosen(it) } + listOfNotNull(current)).distinctBy { it.id }.filter {
-            it.id.isNotBlank() && (!clean || !it.explicit) && !RecommendationFilter.unwanted(it.toMediaItem()) &&
+        val pool = (starters + candidates + downloads + listOfNotNull(current)).distinctBy { it.id }.filter {
+            it.id.isNotBlank() && (!clean || !it.explicit) && (!hideVideo || !it.isVideoSong) && !RecommendationFilter.unwanted(it.toMediaItem()) &&
                 (!hideAi || !AiMusicFilter.looksAi(it))
         }
-        val playable = if (network) pool else (pool.filter { it.localUri != null || it.id.startsWith("LOCAL_") } +
-            downloads.filter { (!clean || !it.explicit) && !RecommendationFilter.unwanted(it.toMediaItem()) && (!hideAi || !AiMusicFilter.looksAi(it)) }).distinctBy { it.id }
+        val deviceIds = downloads.mapTo(hashSetOf()) { it.id }
+        val playable = if (network) pool else pool.filter { it.localUri != null || it.id in deviceIds }
         val available = playable.filterNot { song -> FlowTaste.mutedUntil(song.id) > System.currentTimeMillis() || FlowTaste.blocked(song.artists.map { it.name }) }.distinctBy { recordingKey(it.title, it.artists.firstOrNull()?.name.orEmpty(), it.id) }
         // A one-song offline library must still be playable.
-        val distinct = available.filterNot { FlowTaste.cooling(it.id) }.ifEmpty { available }
+        val fresh = available.filterNot { FlowTaste.cooling(it.id) }
+        val distinct = if (fresh.size < 8) fresh + available.filter { FlowTaste.cooling(it.id) } else fresh
         val choices = distinct.filter { it.id !in used && it.id != current?.id }
         val candidatesForMode = when (mode) {
             in 3..7, in 9..12 -> choices.filter { song -> starters.any { it.id == song.id } }
@@ -164,7 +165,7 @@ internal fun FlowWheel(
         } + " · ${seed.title}"
         used = ArrayList((used + seed.id).takeLast(12))
         if (network && seed.localUri == null && !seed.id.startsWith("LOCAL_")) {
-            player.playQueue(YouTubeQueue.flow(seed, recent, preferred, target, familiar, clean))
+            player.playQueue(YouTubeQueue.flow(seed, recent, preferred, target, familiar, clean, distinct))
         } else {
             val order = FlowOrder(recent, preferred, FlowTaste::artistWeight, target, familiar, FlowTaste::weight)
             val pick = listOf(seed) + distinct.filter { it.id != seed.id }
@@ -176,55 +177,54 @@ internal fun FlowWheel(
 
     fun start() {
         offlineJob?.cancel()
-        preparing = false
-        if (mode == 7) {
-            offlineJob = offlineScope.launch {
-                val old = offlineDb.longUnplayed(System.currentTimeMillis() - 30L * 86400000L, false).map { it.toMediaMetadata() }
-                val connected = online && !OfflineMode.isOn && player.service.flowConnected
-                val downloaded = if (connected) emptyList() else offlineDb.downloadedSongsByCreateDateAsc().first().map { it.toMediaMetadata() }
-                begin(connected, downloaded, old)
-            }
-        } else if (mode != 8 && online && !OfflineMode.isOn && player.service.flowConnected) {
-            val mood = flowScenarios[mode]?.second
-            if (mood != null) {
-                offlineJob = offlineScope.launch {
-                    val before = player.mediaMetadata.value?.id
-                    preparing = true
-                    try {
-                        val songs = kotlinx.coroutines.withTimeoutOrNull(4500L) {
-                            CatalogBackend.search(mood, SearchFilter.FILTER_SONG).getOrNull()?.items
-                        }.orEmpty().filterIsInstance<SongItem>().filterNot { it.isVideoSong }.map { it.toMediaMetadata() }.shuffled()
-                        if (before == player.mediaMetadata.value?.id && !OfflineMode.isOn) begin(true, emptyList(), songs)
-                    } finally { preparing = false }
-                }
-                return
-            }
-            val names = settings?.let { starterArtists(it) }.orEmpty()
-            if (names.isEmpty() || (history.size >= 12 && mode != 2) ||
-                (favorites + discovery).any { chosen(it) && it.id !in used }) {
-                begin(true, emptyList())
-            } else offlineJob = offlineScope.launch {
-                val before = player.mediaMetadata.value?.id
-                preparing = true
-                try {
-                    val matches = mutableListOf<MediaMetadata>()
-                    for (artist in names.take(2)) {
-                        val result = kotlinx.coroutines.withTimeoutOrNull(2400L) {
-                            CatalogBackend.search(artist, SearchFilter.FILTER_SONG).getOrNull()
+        preparing = true
+        val before = player.mediaMetadata.value?.id
+        val requested = mode
+        offlineJob = offlineScope.launch {
+            try {
+                val connected = requested != 8 && online && !OfflineMode.isOn && player.service.flowConnected
+                val device = async { offlineDb.flowDeviceTracks().map { it.toMediaMetadata() } }
+                val library = async { if (connected) offlineDb.flowLibrarySample().map { it.toMediaMetadata() } else emptyList() }
+                val starters = when {
+                    requested == 7 -> offlineDb.longUnplayed(System.currentTimeMillis() - 30L * 86400000L, false).map { it.toMediaMetadata() }
+                    !connected -> emptyList()
+                    else -> {
+                        val mood = flowScenarios[requested]?.second
+                        val names = settings?.let { starterArtists(it) }.orEmpty()
+                        val source = history + favorites + discovery
+                        val enough = source.distinctBy { it.id }.size >= 15 &&
+                            source.mapNotNull { it.artists.firstOrNull()?.name }.distinct().size >= 5
+                        val queries = when {
+                            mood != null -> listOf(mood)
+                            enough && (names.isEmpty() || source.count { chosen(it) } >= 3) -> emptyList()
+                            names.isNotEmpty() -> names.take(4)
+                            !enough && library.await().size < 8 -> listOf("популярные песни", "новая музыка")
+                            else -> emptyList()
                         }
-                        matches += result?.items.orEmpty().filterIsInstance<SongItem>().filter { song ->
-                            song.artists.any { it.name.trim().lowercase().removeSuffix(" - topic") == artist.lowercase() } &&
-                                (!clean || !song.explicit) && !RecommendationFilter.unwanted(song)
-                        }.shuffled().take(6).map { it.toMediaMetadata() }
-                        if (matches.any { it.id !in used }) break
+                        queries.map { term -> async {
+                            val results = kotlinx.coroutines.withTimeoutOrNull(3200L) {
+                                CatalogBackend.search(term, SearchFilter.FILTER_SONG).getOrNull()?.items
+                            }.orEmpty().filterIsInstance<SongItem>().filter { song ->
+                                !song.isVideoSong && (!clean || !song.explicit) && !RecommendationFilter.unwanted(song) &&
+                                    (mood != null || names.isEmpty() || song.artists.any { flowArtistKey(it.name) == flowArtistKey(term) })
+                            }
+                            results.shuffled().take(if (queries.size == 1) 16 else 6).map { it.toMediaMetadata() }
+                        } }.awaitAll().flatten().shuffled()
                     }
-                    if (before == player.mediaMetadata.value?.id && !OfflineMode.isOn) begin(true, emptyList(), matches)
-                } finally { preparing = false }
+                }
+                val local = device.await()
+                val reserve = library.await()
+                if (requested == mode && before == player.mediaMetadata.value?.id) {
+                    val network = connected && !OfflineMode.isOn && player.service.flowConnected
+                    begin(network, if (network) reserve + local else local, starters)
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                android.widget.Toast.makeText(context, "Не удалось запустить FLOW. Попробуй ещё раз", android.widget.Toast.LENGTH_SHORT).show()
+            } finally {
+                if (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job] == offlineJob) preparing = false
             }
-        }
-        else offlineJob = offlineScope.launch {
-            val rows = offlineDb.flowDownloads()
-            begin(false, rows.shuffled().take(250).map { it.toMediaMetadata() })
         }
     }
 
@@ -233,24 +233,14 @@ internal fun FlowWheel(
             .clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(surface,Color(0xFF101114)))).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (!compact) Text(if (username.isBlank()) greeting else "$greeting, $username", color = Color.White.copy(.78f),
-            fontSize = 15.sp, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.fillMaxWidth().padding(start = 2.dp, bottom = 4.dp))
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("FLOW", color = Color.White, fontWeight = FontWeight.Black, fontSize = 25.sp)
-            Spacer(Modifier.weight(1f))
-            Text(if (compact) "Больше" else "Меньше", color = Color.White, fontSize = 12.sp,
-                modifier = Modifier.clip(CircleShape).clickable {
-                    compact = !compact
-                    prefs.edit().putBoolean("compact",compact).apply()
-                }.padding(9.dp))
-            Text("Новый микс  ↻", color = lime, modifier = Modifier.clip(CircleShape)
-                .clickable(role = Role.Button) { start() }.padding(12.dp))
+            Text(modes[mode], color = Color.White, fontWeight = FontWeight.Bold, fontSize = 23.sp,
+                modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            IconButton(onClick = { tuning = !tuning }) {
+                Icon(painterResource(R.drawable.tune), if (tuning) "Свернуть параметры FLOW" else "Параметры FLOW",
+                    tint = if (tuning) cloud else Color.White)
+            }
         }
-        Text(if (preparing) "Подбираем музыку…" else "Настроить FLOW и плеер", color = Color.White,
-            modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = .09f))
-                .clickable(role = Role.Button) { offlineJob?.cancel(); tap(); editing = true }
-                .padding(horizontal = 16.dp, vertical = 11.dp))
         val path = remember { Path() }
         val pause = active && playing
         val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
@@ -286,7 +276,7 @@ internal fun FlowWheel(
             animationSpec = infiniteRepeatable(tween(11000, easing = LinearEasing)), label = "orbit")
         else remember { mutableFloatStateOf(0f) }
         Box(Modifier.size(diameter).clip(CircleShape).clickable(
-            enabled = !preparing,
+            enabled = !preparing && settings != null,
             role = Role.Button, onClickLabel = when {
                 pause -> "Пауза"
                 resumeFlow(active, playing, mode, lastMode) -> "Продолжить FLOW"
@@ -337,84 +327,103 @@ internal fun FlowWheel(
                 }, Color.Black)
             }
         }
-        Text(if (active) current?.title ?: "Мой поток" else "Музыка по вашему вкусу",
-            color = Color.White, maxLines = 1, modifier = Modifier.padding(vertical = 12.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            modes.forEachIndexed { index, text ->
-                Text(text, fontSize = 13.sp, maxLines = 1, color = if (mode == index) Color.Black else Color.White,
-                    modifier = Modifier.clip(CircleShape).background(if (mode == index) lime else Color(0xFF28292F))
-                        .clickable(role = Role.Button) { if (mode != index) { tap(); offlineJob?.cancel(); if (active && lastMode < 0) lastMode = mode; mode = index; if (active && playing) start() } }
-                        .padding(horizontal = 12.dp, vertical = 11.dp))
-            }
+        Text(when {
+            preparing -> "Собираем микс…"
+            active && mode == lastMode -> current?.title ?: "Мой FLOW"
+            else -> "Нажми, чтобы слушать"
+        }, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp))
+        if (active && mode == lastMode && !preparing) {
+            Text(current?.artists.orEmpty().joinToString { it.name }, color = Color.White.copy(.76f),
+                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = 14.sp)
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (tuning) "Свернуть" else "Параметры микса", color = lime, fontSize = 13.sp,
-                modifier = Modifier.clickable { tuning = !tuning }.padding(10.dp))
-            if (active) Text("Почему играет?", color = Color.White, fontSize = 13.sp,
-                modifier = Modifier.clickable { explanation = !explanation }.padding(10.dp))
-        }
-        androidx.compose.animation.AnimatedVisibility(explanation && active) {
-            current?.let { song ->
-                val session = player.service.flowSession
-                val explanationText = when {
-                    session == null -> "Из музыки на устройстве"
-                    session.seed == song.id -> reason.takeIf { it.endsWith(" · ${song.title}") }?.removeSuffix(" · ${song.title}") ?: "Начальная песня FLOW"
-                    else -> flowReason(
-                        song.id in session.familiar, song.liked || favorites.any { it.id == song.id },
-                        FlowTaste.artistWeight(song.artists.firstOrNull()?.name.orEmpty()) > 0,
-                        FlowTaste.weight(song.id), session.discovery,
-                    )
+        if (tuning) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Режим", color = Color.White, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                androidx.compose.material3.TextButton(enabled = !preparing, onClick = { start(); tuning = false }) {
+                    Text("Новый микс", color = Color(0xFFFFA1B3))
                 }
-                Text("${song.title} · $explanationText", color = Color.White, fontSize = 13.sp)
             }
-        }
-        androidx.compose.animation.AnimatedVisibility(tuning) {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                modes.forEachIndexed { index, text ->
+                    Text(text, fontSize = 13.sp, maxLines = 1, color = if (mode == index) Color.Black else Color.White,
+                        modifier = Modifier.clip(CircleShape).background(if (mode == index) lime else Color(0xFF28292F))
+                            .clickable(role = Role.Button) { if (mode != index) { tap(); offlineJob?.cancel(); if (active && lastMode < 0) lastMode = mode; mode = index; prefs.edit().putInt("flow_mode", mode).apply(); if (active && playing) start() } }
+                            .padding(horizontal = 12.dp, vertical = 11.dp))
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.TextButton(onClick = { tap(); editing = true }) {
+                    Text("Вкусы и плеер", color = Color(0xFFFFA1B3))
+                }
+                if (active) Text("Почему играет?", color = Color.White, fontSize = 13.sp,
+                    modifier = Modifier.clickable { explanation = !explanation }.padding(10.dp))
+            }
+            androidx.compose.animation.AnimatedVisibility(explanation && active) {
+                current?.let { song ->
+                    val session = player.service.flowSession
+                    val explanationText = when {
+                        session == null -> "Из музыки на устройстве"
+                        session.seed == song.id -> reason.takeIf { it.endsWith(" · ${song.title}") }?.removeSuffix(" · ${song.title}") ?: "Начальная песня FLOW"
+                        else -> flowReason(
+                            song.id in session.familiar, song.liked || favorites.any { it.id == song.id },
+                            FlowTaste.artistWeight(song.artists.firstOrNull()?.name.orEmpty()) > 0,
+                            FlowTaste.weight(song.id), session.discovery,
+                        )
+                    }
+                    Text("${song.title} · $explanationText", color = Color.White, fontSize = 13.sp)
+                }
+            }
             Column {
-                Text("Следующий FLOW · ${novelty.toInt()}% нового, ${100 - novelty.toInt()}% знакомого", color = Color.White, fontSize = 13.sp)
-                Text("После двух быстрых пропусков за 6 часов или трёх прослушиваний за сутки FLOW даст песне отдохнуть, если есть замена.", color = Color.White.copy(alpha = .8f), fontSize = 12.sp)
-                androidx.compose.material3.Slider(value = novelty, onValueChange = { novelty = it },
-                    valueRange = 0f..100f, steps = 9, onValueChangeFinished = { prefs.edit().putInt("discovery",novelty.toInt()).apply() })
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Приостановить обучение FLOW до перезапуска", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    androidx.compose.material3.Switch(privacy, { privacy = it; FlowTaste.paused = it })
+                    Text("Следующий FLOW · ${novelty.toInt()}% нового, ${100 - novelty.toInt()}% знакомого", color = Color.White, fontSize = 13.sp)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Компактный вид", color = Color.White, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.Switch(compact, { compact = it; prefs.edit().putBoolean("compact", it).apply() })
+                    }
+                    androidx.compose.material3.Slider(value = novelty, onValueChange = { novelty = it },
+                        valueRange = 0f..100f, steps = 9, onValueChangeFinished = { prefs.edit().putInt("discovery",novelty.toInt()).apply() })
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Приостановить обучение FLOW до перезапуска", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.Switch(privacy, { privacy = it; FlowTaste.paused = it })
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Приватный сеанс до перезапуска · без локальной истории и обучения", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.Switch(incognito, { incognito = it; FlowTaste.privateSession = it })
+                    }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Приватный сеанс до перезапуска · без локальной истории и обучения", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    androidx.compose.material3.Switch(incognito, { incognito = it; FlowTaste.privateSession = it })
-                }
-            }
-        }
-        StudioEntry(current, active, clean, history, favorites, discovery)
-        val db = com.mochyy.mochymusic.LocalDatabase.current
-        val scope = rememberCoroutineScope()
-        var busy by remember { mutableStateOf(false) }
-        Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("На повторе", "Давно не слушал", "Забытые любимые", "Открытия пятницы").forEachIndexed { index, name ->
-                Text(name, color = Color.White, fontSize = 13.sp, modifier = Modifier.clip(CircleShape)
-                    .background(Color.Black.copy(alpha = .38f)).clickable(enabled = !busy, role = Role.Button) {
-                        tap()
-                        busy = true
-                        scope.launch {
-                            try {
-                                val cutoff = System.currentTimeMillis() - 30L * 86400000
-                                val songs = when (index) {
-                                    0 -> db.mostPlayedSongs(fromTimeStamp = cutoff, limit = 50).first().map { it.toMediaMetadata() }
-                                    1, 2 -> db.longUnplayed(cutoff, index == 2).map { it.toMediaMetadata() }
-                                    else -> {
-                                        val friday = java.time.LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.FRIDAY))
-                                        val known = (history + favorites).mapTo(hashSetOf()) { it.id }
-                                        discovery.filterNot { it.id in known }.sortedBy { it.id }.shuffled(kotlin.random.Random(friday.toEpochDay()))
+            StudioEntry(current, active, clean, history, favorites, discovery)
+            val db = com.mochyy.mochymusic.LocalDatabase.current
+            val scope = rememberCoroutineScope()
+            var busy by remember { mutableStateOf(false) }
+            Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("На повторе", "Давно не слушал", "Забытые любимые", "Открытия пятницы").forEachIndexed { index, name ->
+                    Text(name, color = Color.White, fontSize = 13.sp, modifier = Modifier.clip(CircleShape)
+                        .background(Color.Black.copy(alpha = .38f)).clickable(enabled = !busy, role = Role.Button) {
+                            tap()
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val cutoff = System.currentTimeMillis() - 30L * 86400000
+                                    val songs = when (index) {
+                                        0 -> db.mostPlayedSongs(fromTimeStamp = cutoff, limit = 50).first().map { it.toMediaMetadata() }
+                                        1, 2 -> db.longUnplayed(cutoff, index == 2).map { it.toMediaMetadata() }
+                                        else -> {
+                                            val friday = java.time.LocalDate.now().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.FRIDAY))
+                                            val known = (history + favorites).mapTo(hashSetOf()) { it.id }
+                                            discovery.filterNot { it.id in known }.sortedBy { it.id }.shuffled(kotlin.random.Random(friday.toEpochDay()))
+                                        }
                                     }
-                                }
-                                val items = songs.distinctBy { it.id }.filter {
-                                    !RecommendationFilter.unwanted(it.toMediaItem()) && (!AiMusicFilter.isOn || !AiMusicFilter.looksAi(it))
-                                }.map { it.toMediaItem() }
-                                if (items.isEmpty()) android.widget.Toast.makeText(context, "Для этой подборки пока мало данных", android.widget.Toast.LENGTH_SHORT).show()
-                                else player.playQueue(ListQueue(title = name, items = items))
-                            } finally { busy = false }
-                        }
-                    }.padding(horizontal = 14.dp, vertical = 12.dp))
+                                    val items = songs.distinctBy { it.id }.filter {
+                                        (!clean || !it.explicit) && (!hideVideo || !it.isVideoSong) && !RecommendationFilter.unwanted(it.toMediaItem()) && (!AiMusicFilter.isOn || !AiMusicFilter.looksAi(it))
+                                    }.map { it.toMediaItem() }
+                                    if (items.isEmpty()) android.widget.Toast.makeText(context, "Для этой подборки пока мало данных", android.widget.Toast.LENGTH_SHORT).show()
+                                    else player.playQueue(ListQueue(title = name, items = items))
+                                } finally { busy = false }
+                            }
+                        }.padding(horizontal = 14.dp, vertical = 12.dp))
+                }
             }
+            androidx.compose.material3.TextButton(onClick = { tuning = false }) { Text("Готово", color = Color.White) }
         }
     }
 }

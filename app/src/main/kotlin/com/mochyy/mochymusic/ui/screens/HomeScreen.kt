@@ -744,7 +744,7 @@ fun HomeScreen(
     val accountImageUrl by viewModel.accountImageUrl.collectAsStateWithLifecycle()
     val profilePicUri by rememberPreference(ProfilePicUriKey, "")
     val compactHome by rememberPreference(
-        androidx.datastore.preferences.core.booleanPreferencesKey("swag_compact_home"), false)
+        androidx.datastore.preferences.core.booleanPreferencesKey("swag_compact_home"), true)
     val homeSectionOrder by rememberPreference(HomeSectionOrderKey, "")
     val homeHiddenSections by rememberPreference(HomeHiddenSectionsKey, "")
 

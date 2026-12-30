@@ -2,7 +2,6 @@
 
 package com.mochyy.mochymusic.ui.screens.settings
 
-import com.mochyy.mochymusic.ui.component.BarGlass
 import com.mochyy.mochymusic.ui.component.BlurEffectCache
 import com.mochyy.mochymusic.ui.component.rememberDeviceTilt
 import androidx.activity.compose.BackHandler
@@ -41,6 +40,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -136,11 +136,9 @@ import com.mochyy.mochymusic.constants.ProfileJoinedEpochDayKey
 import com.mochyy.mochymusic.constants.ProfilePicUriKey
 import com.mochyy.mochymusic.constants.UsernameKey
 import com.mochyy.mochymusic.modules.browser.ModuleFeed
-import com.mochyy.mochymusic.ui.component.GlassState
 import com.mochyy.mochymusic.ui.component.HomeContentInset
 import com.mochyy.mochymusic.ui.component.LocalZoomOutOverlayState
 import com.mochyy.mochymusic.ui.component.damageBoundary
-import com.mochyy.mochymusic.ui.component.glassRoot
 import com.mochyy.mochymusic.ui.motion.spring
 import com.mochyy.mochymusic.ui.motion.tween
 import com.mochyy.mochymusic.ui.screens.donate.showSupportSheet
@@ -483,7 +481,6 @@ fun ProfileScreen(navController: NavController) {
     }
 
     val scrollState = rememberScrollState()
-    val glassState = remember { GlassState() }
     val bottomBarInset = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding()
 
     // the Mochy page, and over it the profile page when the card has been tapped
@@ -578,11 +575,7 @@ fun ProfileScreen(navController: NavController) {
             }
 
             // ---- the scrolling page ---------------------------------------------------------------
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .glassRoot(glassState, isActive = { collapseProgress.value > 0f && stage == HeaderStage.Collapsed && !obscured.value }),
-            ) {
+            Box(Modifier.fillMaxSize()) {
                 ProfilePageLayout(
                     landscape = landscape,
                     pageModifier = Modifier
@@ -592,7 +585,7 @@ fun ProfileScreen(navController: NavController) {
                     sheetOverlapPx = { if (landscape) 0 else (sheetCornerPx * (1f - expand)).roundToInt() },
                     sheetOnTop = !landscape && stage == HeaderStage.Collapsed,
                     header = {
-                    // isolate the live tilt and giant text header so idle motion never invalidates the outer glass root
+                    // Keep the moving card in a separate layer while the page scrolls.
                     Box(
                         modifier = Modifier
                             .damageBoundary()
@@ -906,13 +899,13 @@ fun ProfileScreen(navController: NavController) {
                         ) {
                             ActionTile(
                                 iconRes = R.drawable.settings,
-                                label = stringResource(R.string.profile_open_settings),
+                                label = stringResource(R.string.settings),
                                 onClick = { navController.navigate("mochy_settings") },
                                 modifier = Modifier.weight(1f),
                             )
                             ActionTile(
                                 iconRes = R.drawable.stats,
-                                label = stringResource(R.string.profile_listening_stats),
+                                label = stringResource(R.string.stats),
                                 onClick = { navController.navigate("stats") },
                                 modifier = Modifier.weight(1f),
                             )
@@ -952,51 +945,34 @@ fun ProfileScreen(navController: NavController) {
                 )
             }
 
-            // ---- the glass top bar, a sibling of the glassRoot box (never inside it) ------------------
-            val showTopBarGlass by remember { derivedStateOf { collapseProgress.value > 0.005f && stage == HeaderStage.Collapsed } }
-            if (showTopBarGlass) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(statusBarTop + 84.dp)
-                        .align(Alignment.TopCenter),
-                ) {
-                    BarGlass(
-                        state = glassState,
-                        progress = { collapseProgress.value },
-                        maxBlurRadius = 55f,
-                        obscured = { obscured.value },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    val progressiveBar = com.mochyy.mochymusic.ui.component.rememberProgressiveBlur()
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .drawWithCache {
-                                val fade = if (progressiveBar) {
-                                    Brush.verticalGradient(
-                                        listOf(Color.Black, Color.Black.copy(alpha = 0.85f), Color.Transparent),
-                                    )
-                                } else {
-                                    androidx.compose.ui.graphics.SolidColor(Color.Black.copy(alpha = com.mochyy.mochymusic.ui.component.FlatBarScrimAlpha))
-                                }
-                                onDrawBehind {
-                                    drawRect(brush = fade, alpha = collapseProgress.value)
-                                }
-                            },
-                    )
-                }
+            // Paint the backdrop in the exact bounds of the title row. A separate captured
+            // blur layer could end up over unrelated content halfway down the page.
+            val showTopBarLogo by remember(landscape, collapseProgress) {
+                derivedStateOf { landscape || collapseProgress.value > 0.01f }
             }
-
-            // ---- logo, and the greeting sliding into the bar beside it when scrolled ----
-            val showTopBarLogo by remember { derivedStateOf { landscape || collapseProgress.value > 0.01f } }
-            val showTopBarGreeting by remember { derivedStateOf { collapseProgress.value > 0.01f } }
+            val showTopBarGreeting by remember(collapseProgress) {
+                derivedStateOf { collapseProgress.value > 0.01f }
+            }
             if (showTopBarLogo) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = HomeContentInset, end = HomeContentInset, top = statusBarTop + TopBarLogoTop),
+                        .align(Alignment.TopStart)
+                        .drawWithCache {
+                            val fade = Brush.verticalGradient(
+                                0f to Color.Black,
+                                (1f - 18.dp.toPx() / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f) to Color.Black,
+                                1f to Color.Transparent,
+                            )
+                            onDrawBehind {
+                                if (stage == HeaderStage.Collapsed) {
+                                    drawRect(fade, alpha = (collapseProgress.value / 0.35f).coerceIn(0f, 1f))
+                                }
+                            }
+                        }
+                        .padding(horizontal = HomeContentInset)
+                        .padding(top = statusBarTop + TopBarLogoTop, bottom = 22.dp),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_mochy_mark),
@@ -1145,8 +1121,7 @@ private data class OverhangRoundedShape(val radius: Float, val overhangStart: Bo
         else Outline.Rounded(RoundRect(0f, -radius, size.width, size.height, CornerRadius(radius)))
 }
 
-/** The logo's top below the status bar: Settings and Library centre a 32dp mark in a 62dp block 18dp down. */
-private val TopBarLogoTop = 32.dp
+private val TopBarLogoTop = 12.dp
 
 /** The collapsed header: inset, card, and room for the pull chevron. */
 private fun collapsedHeaderPx(top: Float, cardH: Float, density: Float): Float = top + CardTopDp * density + cardH + 58f * density
@@ -1209,7 +1184,7 @@ private fun ActionTile(
     Column(
         verticalArrangement = Arrangement.SpaceBetween,
         modifier = modifier
-            .height(114.dp)
+            .heightIn(min = 114.dp)
             .tactilePressScale(interaction)
             .clip(ProfileCardShape)
             .background(PageCard)
@@ -1231,7 +1206,7 @@ private fun ActionTile(
                 letterSpacing = (-0.3).sp,
                 color = Color(0xFFEAEAEA),
             ),
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
     }

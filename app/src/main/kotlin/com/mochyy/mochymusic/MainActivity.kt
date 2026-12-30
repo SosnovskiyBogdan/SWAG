@@ -1588,10 +1588,10 @@ class MainActivity : ComponentActivity() {
                     // rain, snow and the like, in front of the app and out of the way of anything that opens
                     com.mochyy.mochymusic.ui.utils.OwnScope {
                         val inSetup = !setupCompleted || !onboardedHere || forceShowSetup || finishingSetup || showModulePackPrompt
-                        if (!flowClosed && !inSetup && modulePackPrompted && !choosingProfile && launchIntro.done &&
+                        if (!alreadyHere && !flowClosed && !inSetup && modulePackPrompted && !choosingProfile && launchIntro.done &&
                             !specialOffer.holds && !packOpening.showing && popupStates.none { it.isVisible } &&
                             intent?.action == Intent.ACTION_MAIN) {
-                            com.mochyy.mochymusic.ui.screens.setup.FlowSetup(auto = true, existing = alreadyHere) { flowClosed = true }
+                            com.mochyy.mochymusic.ui.screens.setup.FlowSetup(auto = true) { flowClosed = true }
                         }
                         com.mochyy.mochymusic.ui.overlay.OverlayHost(
                             sheet = playerBottomSheetState,

@@ -24,6 +24,7 @@ class YouTubeQueue(
     private val novelty: Int? = null,
     private val familiar: Set<String> = emptySet(),
     private val cleanFlow: Boolean = false,
+    private val reserve: List<MediaMetadata> = emptyList(),
 ) : Queue {
     internal val session = if (flowRecent != null && preloadItem != null) FlowSession(preloadItem.id, familiar, novelty ?: 40) else null
     private val flow = isSongRadioEndpoint(endpoint)
@@ -33,14 +34,112 @@ class YouTubeQueue(
         else FlowOrder(flowRecent, preferred, FlowTaste::artistWeight, novelty, familiar, FlowTaste::weight)
 
     private val versions = linkedSetOf<String>()
-    private fun arrange(items: List<MediaItem>) =
-        if (flowRecent == null) order.related(items) { it.mediaId }
-        else order.arrange(items.filter { item ->
-            val m = item.metadata
-            val key = recordingKey(m?.title.orEmpty(), m?.artists?.firstOrNull()?.name.orEmpty(), item.mediaId)
-            flowAllowed(m?.explicit == true, cleanFlow, FlowTaste.mutedUntil(item.mediaId), System.currentTimeMillis()) &&
-                (item.mediaId == preloadItem?.id || !FlowTaste.cooling(item.mediaId)) && !FlowTaste.blocked(m?.artists.orEmpty().map { it.name }) && versions.add(key).also { if (versions.size > 400) versions.remove(versions.first()) }
-        }, { it.mediaId }, { it.metadata?.artists?.firstOrNull()?.name.orEmpty() })
+    private val pending = linkedMapOf<String, MediaItem>()
+    private val probes = ArrayDeque<String>()
+    private val queried = linkedSetOf<String>()
+    private var triedHome = false
+    private var hideExplicit = false
+    private var hideVideo = false
+    internal fun flowFilters(explicit: Boolean, video: Boolean) {
+        hideExplicit = explicit
+        hideVideo = video
+    }
+
+    private fun MediaItem.credit() = metadata?.artists?.firstOrNull()?.name.orEmpty()
+    private fun MediaItem.recording() = recordingKey(metadata?.title.orEmpty(), credit(), mediaId)
+
+    private fun accept(item: MediaItem): Boolean {
+        val m = item.metadata ?: return false
+        return item.mediaId.isNotBlank() && !(hideVideo && m.isVideoSong) &&
+            flowAllowed(m.explicit, cleanFlow || hideExplicit, FlowTaste.mutedUntil(item.mediaId), System.currentTimeMillis()) &&
+            !FlowTaste.cooling(item.mediaId) && !FlowTaste.blocked(m.artists.map { it.name }) &&
+            !RecommendationFilter.unwanted(item) && !(AiMusicFilter.isOn && AiMusicFilter.looksAi(item))
+    }
+
+    private fun offer(items: List<MediaItem>) {
+        for (item in items) {
+            if (pending.size >= 300) break
+            if (item.mediaId !in pending && item.recording() !in versions && accept(item)) pending[item.mediaId] = item
+        }
+    }
+
+    private fun diverse() = pending.size >= 8 && pending.values.asSequence()
+        .map { flowArtistKey(it.credit()) }.filter { it.isNotBlank() }.distinct().take(4).count() >= 4
+
+    // Only the personal mix uses the reserve. A normal track station retains its exact provider order.
+    private suspend fun personalPage(initial: Boolean): List<MediaItem> {
+        val seed = preloadItem ?: return emptyList()
+        if (initial) {
+            pending.clear()
+            versions.clear()
+            probes.clear()
+            queried.clear()
+            continuation = null
+            triedHome = false
+            order = newOrder()
+            val first = seed.toMediaItem()
+            versions.add(first.recording())
+            order.arrange(listOf(first), { it.mediaId }, { it.credit() })
+            probes.add(seed.id)
+        }
+        pending.entries.removeAll { !accept(it.value) }
+        val online = !com.mochyy.mochymusic.utils.OfflineMode.isOn
+        var related: com.mochyy.mochymusic.module.catalog.BrowseEndpoint? = null
+        if (online && (initial || !diverse())) {
+            val token = continuation
+            val probe = if (token == null) probes.removeFirstOrNull() else null
+            if (token != null || probe != null) {
+                val request = if (probe != null) radioWatchEndpoint(probe) else endpoint
+                val result = kotlinx.coroutines.withTimeoutOrNull(2800L) {
+                    CatalogBackend.next(request, token).getOrNull()
+                }
+                if (probe != null) queried.add(probe)
+                if (queried.size > 400) queried.remove(queried.first())
+                continuation = result?.continuation?.takeIf { it != token }
+                if (result != null) {
+                    related = result.relatedEndpoint
+                    endpoint = result.endpoint
+                    if (result.chips.isNotEmpty()) lastQueueChips = result.chips
+                    offer(result.items.take(100).map { it.toMediaItem() })
+                }
+            }
+        }
+        if (initial) offer(reserve.asSequence().filterNot { it.id == seed.id }.take(160).map { it.toMediaItem() }.toList())
+        if (!diverse() && online && !triedHome) {
+            triedHome = true
+            val more = kotlinx.coroutines.withTimeoutOrNull(2400L) {
+                CatalogBackend.home().getOrNull()?.sections.orEmpty().filterNot { it.isSpeedDial }
+                    .flatMap { it.items.filterIsInstance<SongItem>() }.take(90).map { it.toMediaItem() }
+            }
+            offer(more.orEmpty())
+        }
+        if (!diverse() && online) related?.let { tab ->
+            offer(kotlinx.coroutines.withTimeoutOrNull(2000L) {
+                CatalogBackend.related(tab).getOrNull()?.songs.orEmpty().take(50).map { it.toMediaItem() }
+            }.orEmpty())
+        }
+        return takePersonal()
+    }
+
+    private fun takePersonal(): List<MediaItem> {
+        val candidates = pending.values.distinctBy { it.recording() }
+        val page = order.page(candidates, if (diverse()) 12 else 5, { it.mediaId }, { it.credit() })
+        for (item in page) {
+            versions.add(item.recording())
+            if (versions.size > 400) versions.remove(versions.first())
+            if (!item.mediaId.startsWith("LOCAL_") && item.mediaId !in queried) probes.addLast(item.mediaId)
+        }
+        while (probes.size > 36) probes.removeFirst()
+        pending.entries.removeAll { it.value.recording() in versions || order.played(it.key) }
+        return page
+    }
+
+    internal fun personalFallback(items: List<MediaItem>): List<MediaItem> {
+        offer(items)
+        return takePersonal()
+    }
+
+    private fun arrange(items: List<MediaItem>) = order.related(items) { it.mediaId }
 
     private var continuation: String? = null
     private var failedPageLoads = 0
@@ -53,6 +152,10 @@ class YouTubeQueue(
 
     override suspend fun getInitialStatus(): Queue.Status {
         return withContext(IO) {
+            if (session != null) {
+                val tail = personalPage(initial = true)
+                return@withContext Queue.Status("FLOW", listOfNotNull(preloadItem?.toMediaItem()) + tail, 0)
+            }
             val seedId = preloadItem?.id ?: endpoint.videoId
             if (seedId != null && seedId.startsWith("LOCAL_")) {
                 val localItem = preloadItem?.toMediaItem()
@@ -123,7 +226,7 @@ class YouTubeQueue(
                         val first = preloadItem?.toMediaItem() ?: items.firstOrNull { it.mediaId == seedId }
                             ?: items[index.coerceIn(items.indices)]
                         val ranked = arrange(listOf(first)) + arrange(items.filterNot(dropped))
-                        return@withContext Queue.Status(if (flowRecent == null) "Волна по треку" else "FLOW", ranked, 0)
+                        return@withContext Queue.Status("Волна по треку", ranked, 0)
                     }
                     return@withContext Queue.Status(
                         title = nextResult.title,
@@ -160,7 +263,7 @@ class YouTubeQueue(
                         if (flow) {
                             versions.clear()
                             order = newOrder()
-                            return@withContext Queue.Status(if (flowRecent == null) "Волна по треку" else "FLOW", arrange(combined.take(1)) + arrange(combined.drop(1)), 0)
+                            return@withContext Queue.Status("Волна по треку", arrange(combined.take(1)) + arrange(combined.drop(1)), 0)
                         }
                         return@withContext Queue.Status(title = preloadItem?.title, items = combined, mediaItemIndex = 0)
                     }
@@ -193,10 +296,11 @@ class YouTubeQueue(
         }.getOrDefault(emptyList())
     }
 
-    override fun hasNextPage(): Boolean = continuation != null
+    override fun hasNextPage(): Boolean = session != null || continuation != null
 
     override suspend fun nextPage(): List<MediaItem> {
         return withContext(IO) {
+            if (session != null) return@withContext personalPage(initial = false)
             var currentContinuation = continuation ?: return@withContext emptyList()
             var lastException: Throwable? = null
 
@@ -277,8 +381,8 @@ class YouTubeQueue(
         fun radio(videoId: String): YouTubeQueue =
             YouTubeQueue(radioWatchEndpoint(videoId))
 
-        fun flow(song: MediaMetadata, recent: Set<String>, preferred: Set<String> = emptySet(), novelty: Int? = null, familiar: Set<String> = emptySet(), clean: Boolean = false): YouTubeQueue =
-            YouTubeQueue(radioWatchEndpoint(song.id), song, recent, preferred, novelty, familiar, clean)
+        fun flow(song: MediaMetadata, recent: Set<String>, preferred: Set<String> = emptySet(), novelty: Int? = null, familiar: Set<String> = emptySet(), clean: Boolean = false, reserve: List<MediaMetadata> = emptyList()): YouTubeQueue =
+            YouTubeQueue(radioWatchEndpoint(song.id), song, recent, preferred, novelty, familiar, clean, reserve)
 
         fun radio(song: MediaMetadata): YouTubeQueue {
             return YouTubeQueue(

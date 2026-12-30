@@ -11,6 +11,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import com.mochyy.mochymusic.R
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.unit.dp
@@ -28,13 +31,22 @@ internal fun LyricReaderTools(
     modifier: Modifier = Modifier,
 ) {
     var show by remember(lines) { mutableStateOf(false) }
-    Surface(modifier, shape = RoundedCornerShape(24.dp), color = Color.Black.copy(alpha = .8f)) {
+    Surface(modifier, shape = RoundedCornerShape(24.dp), color = Color.Black.copy(alpha = .64f)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (resume != null) TextButton(onClick = resume) { Text("К песне", color = Color.White) }
-            TextButton(
-                onClick = { show = true },
-                modifier = Modifier.semantics { contentDescription = "Поиск и размер текста песни" },
-            ) { Text("Аа", color = Color.White) }
+            // Keep the search target stationary when manual scrolling reveals the return action.
+            IconButton(onClick = { show = true }, modifier = Modifier.size(48.dp)) {
+                Icon(
+                    painter = painterResource(R.drawable.manage_search),
+                    contentDescription = "Поиск и размер текста песни",
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            if (resume != null) {
+                TextButton(onClick = resume) {
+                    Text("К песне", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
     var query by remember(lines) { mutableStateOf("") }

@@ -55,16 +55,16 @@ private val red = Color(0xFFFF395C)
 private val muted = Color(0xFFCBC5CD)
 
 @Composable
-internal fun FlowSetup(auto: Boolean, existing: Boolean, dismiss: () -> Unit) {
+internal fun FlowSetup(auto: Boolean, dismiss: () -> Unit) {
     val context = LocalContext.current
     val store = context.dataStore
     val prefs by store.data.collectAsState(initial = null)
     val initial = prefs ?: return
     if (!com.mochyy.mochymusic.showFlowInvite(auto, initial[FlowIntroDone] == true)) return
     val scope = rememberCoroutineScope()
-    val intro = if (auto && existing) 1 else 0
-    val pager = rememberPagerState { 4 + intro }
-    val step = pager.currentPage - intro
+    val pages = if (auto) listOf(0, 2) else listOf(0, 2, 3)
+    val pager = rememberPagerState { pages.size }
+    val step = pager.currentPage
     fun move(delta: Int) { scope.launch { pager.animateScrollToPage((pager.currentPage + delta).coerceIn(0, pager.pageCount - 1)) } }
     var genres by rememberSaveable { mutableStateOf(ArrayList(initial[FlowGenres].orEmpty())) }
     var artists by rememberSaveable { mutableStateOf(ArrayList(initial[FlowArtists].orEmpty())) }
@@ -106,7 +106,7 @@ internal fun FlowSetup(auto: Boolean, existing: Boolean, dismiss: () -> Unit) {
     }
     Dialog(onDismissRequest = { if (step > 0) move(-1) else close(false) },
         properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false)) {
-        Column(Modifier.imePadding().padding(12.dp).widthIn(max = 490.dp).fillMaxWidth().fillMaxHeight(if (step == -1) .72f else .92f).clip(RoundedCornerShape(32.dp))
+        Column(Modifier.imePadding().padding(12.dp).widthIn(max = 490.dp).fillMaxWidth().fillMaxHeight(.89f).clip(RoundedCornerShape(32.dp))
             .background(Brush.linearGradient(listOf(Color(0xFF461221),Color(0xFF181217),Color(0xFF0C0C10)))).padding(20.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("SWAG   /   FLOW", color = red, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
@@ -114,27 +114,31 @@ internal fun FlowSetup(auto: Boolean, existing: Boolean, dismiss: () -> Unit) {
                 TextButton(onClick = { close(false) }, enabled = !saving) { Text(if (auto) "Пропустить" else "Отмена", color = muted) }
             }
             if (step >= 0) {
-                val fraction by animateFloatAsState((step + 1) / 4f, tween(350), label = "progress")
+                val fraction by animateFloatAsState((step + 1f) / pages.size, tween(350), label = "progress")
                 Box(Modifier.fillMaxWidth().height(4.dp).background(Color.White.copy(.12f), CircleShape)) {
                     Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(red, CircleShape))
                 }
             }
             HorizontalPager(state = pager, modifier = Modifier.weight(1f), verticalAlignment = Alignment.Top,
-                userScrollEnabled = !saving && step != 2) { index ->
-                val page = index - intro
+                userScrollEnabled = !saving && pages[step] != 2) { index ->
+                val page = pages[index]
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (page <= 0) FlowArtwork(page == -1)
-                    val title = listOf("Твой звук. Твой FLOW.","Что ты слушаешь?","Кто у тебя на повторе?","Выбери плеер","Как будем слушать?")[page+1]
-                    Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 33.sp, letterSpacing = (-.6).sp)
-                    Text(listOf("Подбери музыку для FLOW и выбери вид плеера. Настройки можно изменить позже на главной в FLOW.",
-                        "Выбери любые жанры. Они помогут запустить FLOW даже без истории прослушиваний.",
-                        "Отметь любимых или добавь своих. Для запуска FLOW SWAG ищет музыку выбранных артистов в каталоге.",
-                        "Выбор изменит экран воспроизведения. Остальные стили доступны в настройках плеера.",
-                        "Изменения вступят в силу после сохранения.")[page+1],color = muted, fontSize = 14.sp)
+                    val title = when (page) {
+                        0 -> "Что тебе нравится?"
+                        2 -> "Выбери плеер"
+                        else -> "Воспроизведение"
+                    }
+                    Text(title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 26.sp)
+                    Text(when (page) {
+                        0 -> "Выбери жанры или добавь исполнителей. Дальше FLOW учтёт твои лайки и пропуски."
+                        2 -> "Листай стили и нажми на понравившийся. Выбор можно изменить позже."
+                        else -> "Эти параметры можно изменить в настройках."
+                    }, color = muted, fontSize = 14.sp)
                     when (page) {
-                        0 -> options(choices.keys.toList(), genres) { genres = it }
-                        1 -> {
+                        0 -> {
+                            options(choices.keys.toList(), genres) { genres = it }
+                            Text("Любимые исполнители", color = Color.White, fontWeight = FontWeight.SemiBold)
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(custom, { custom = it.take(64) }, singleLine = true,
                                     textStyle = androidx.compose.ui.text.TextStyle(color = Color.White),
@@ -144,8 +148,8 @@ internal fun FlowSetup(auto: Boolean, existing: Boolean, dismiss: () -> Unit) {
                                     custom = ""
                                 }) { Text("Добавить",color = red) }
                             }
-                            val names = (genres.flatMap { choices[it].orEmpty() } + choices.values.flatten()).distinct()
-                            options((artists.filterNot { it in names } + names), artists) { artists = it }
+                            val names = (artists + genres.flatMap { choices[it].orEmpty().take(3) }.take(8)).distinct()
+                            options(names, artists) { artists = it }
                         }
                         2 -> StyleCarousel(style) { style = it }
                         3 -> {
@@ -162,13 +166,13 @@ internal fun FlowSetup(auto: Boolean, existing: Boolean, dismiss: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (step > 0) TextButton(onClick = { move(-1) },enabled = !saving) { Text("Назад",color = muted) }
                 Button(onClick = {
-                    if (step == 1 && custom.isNotBlank()) {
+                    if (step == 0 && custom.isNotBlank()) {
                         artists = ArrayList((artists + custom.trim()).distinctBy { it.lowercase() })
                         custom = ""
                     }
-                    if (step == 3) close(true) else move(1)
+                    if (step == pages.lastIndex) close(true) else move(1)
                 },enabled = !saving,modifier = Modifier.weight(1f).heightIn(min = 52.dp),colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFCC123D))) {
-                    Text(when(step) { -1 -> "Настроить"; 3 -> "Сохранить"; else -> "Далее  ·  ${step+1}/4" },color = Color.White)
+                    Text(if (step == pages.lastIndex) "Сохранить" else "Далее  ·  ${step+1}/${pages.size}",color = Color.White)
                 }
             }
         }
@@ -198,29 +202,6 @@ private fun setting(title: String, description: String, checked: Boolean, change
             Text(description,color = muted,fontSize = 13.sp)
         }
         Switch(checked,change,colors = SwitchDefaults.colors(checkedTrackColor = red, checkedThumbColor = Color.White))
-    }
-}
-
-@Composable
-private fun FlowArtwork(large: Boolean) {
-    val turn = rememberInfiniteTransition(label = "setup").animateFloat(0f, 6.283185f,
-        infiniteRepeatable(tween(14000, easing = LinearEasing)), label = "orbit")
-    val line = remember { Path() }
-    val ink = remember { Brush.horizontalGradient(listOf(Color(0xffff315f), Color(0xffffb6a2), Color(0xffff164a))) }
-    Box(Modifier.fillMaxWidth().height(if (large) 160.dp else 98.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            val t = turn.value
-            for (j in 0..13) {
-                line.reset()
-                for (i in 0..96) {
-                    val x = i / 96f
-                    val y = size.height * (.5f + .34f * sin(x * 9f + j * .19f + t) * sin(x * 3.14159f) + .09f * cos(x * 14f - t))
-                    if (i == 0) line.moveTo(0f,y) else line.lineTo(size.width*x,y)
-                }
-                drawPath(line, ink, alpha = .34f + j * .042f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.dp.toPx()))
-            }
-        }
-        Text("FLOW", fontSize = 29.sp, color = Color.White, letterSpacing = 3.sp, fontWeight = FontWeight.Black)
     }
 }
 

@@ -160,4 +160,32 @@ class FlowOrderTest {
         assertEquals(true, flowAllowed(false, false, expiry, expiry))
         assertEquals(listOf("muted"), FlowOrder().related(listOf("muted")) { it })
     }
+
+    @Test fun artistBeyondFirstAlbumStillAppearsSecond() {
+        rank("seed:A")
+        val rows = (1..80).map { "$it:A - Topic" } + listOf("b:B","c:C","d:D")
+        assertEquals(listOf("b:B","c:C","d:D"), rank(*rows.toTypedArray()).take(3))
+    }
+
+    @Test fun boundedPageLeavesReserveForNextRequest() {
+        val songs = (1..30).map { "$it:A" } + (31..60).map { "$it:B" }
+        val result = (1..5).flatMap {
+            session.page(songs, 12, { it.substringBefore(':') }, { it.substringAfter(':') })
+        }
+        assertEquals(60, result.distinct().size)
+        assertEquals(false, result.zipWithNext().any { it.first.last() == it.second.last() })
+    }
+
+    @Test fun sameArtistDoesNotWinAgainstAvailableAlternative() {
+        val mix = FlowOrder(discovery = 100, familiar = setOf("b"), taste = { if (it == "b") -10 else 10 })
+        mix.rememberArtist("B")
+        mix.rememberArtist("A")
+        assertEquals("b", mix.page(listOf("a","b"), 1, { it }, { it }).single())
+    }
+
+    @Test fun pagedFallbackAvoidsDuplicatesAndExhaustsSafely() {
+        assertEquals(listOf("one"), session.page(listOf("one","one"), 5, { it }, { "solo" }))
+        assertEquals(emptyList<String>(), session.page(listOf("one"), 5, { it }, { "solo" }))
+        assertEquals(listOf("two"), session.page(listOf("one","two"), 5, { it }, { "solo" }))
+    }
 }

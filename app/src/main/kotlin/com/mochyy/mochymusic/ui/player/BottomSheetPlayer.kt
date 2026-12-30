@@ -1295,6 +1295,8 @@ private fun PlayerSheet(
                     screenHeight = screenHeight,
 
                     contentBottomInset = lyricsBottomInset,
+                    // Leave the entire trailing action column and its touch halo clear.
+                    readerEndInset = PlayerHorizontalPadding + 48.dp + 12.dp,
                     onImmersiveChange = { lyricsImmersive = it },
                     isSheetDraggingProvider = remember(state) { { !state.isExpanded && !state.isCollapsed && !state.isDismissed } },
                     isMorphing = lyricsMorphingState.value,

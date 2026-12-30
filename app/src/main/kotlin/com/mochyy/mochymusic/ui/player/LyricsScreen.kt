@@ -219,6 +219,9 @@ fun LyricsScreen(
     // a module's page with controls of its own: how tall they are, whether they may hide, and a count that goes up when a tap wants them back
     controls: PageControls? = null,
 
+    // The portrait player places its menu and side action above the seek bar.
+    readerEndInset: androidx.compose.ui.unit.Dp = 12.dp,
+
     modifier: Modifier = Modifier,
 ) {
     if (com.mochyy.mochymusic.ui.theme.LookTheme.terminalLyrics) {
@@ -850,7 +853,9 @@ fun LyricsScreen(
                     changeSize = setSize,
                     resume = if (!unsynced && !followPlayback) ({ jumpToLine = null; followPlayback = true }) else null,
                     jump = { followPlayback = false; jumpToLine = it },
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 8.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = if (showHeader) LyricsHeaderArtX else 12.dp, end = readerEndInset, bottom = 12.dp),
                 )
             }
         }

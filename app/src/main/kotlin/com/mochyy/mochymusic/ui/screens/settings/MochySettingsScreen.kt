@@ -143,12 +143,10 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
     val obscured = com.mochyy.mochymusic.LocalAppContentObscured.current
 
     val (profilePicUri) = rememberPreference(ProfilePicUriKey, "")
-    var quickSetup by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-    if (quickSetup) com.mochyy.mochymusic.ui.screens.setup.FlowSetup(false, true) { quickSetup = false }
     val (simple, setSimple) = rememberPreference(
         androidx.datastore.preferences.core.booleanPreferencesKey("swag_simple_settings"), false)
     val (compactHome, setCompactHome) = rememberPreference(
-        androidx.datastore.preferences.core.booleanPreferencesKey("swag_compact_home"), false)
+        androidx.datastore.preferences.core.booleanPreferencesKey("swag_compact_home"), true)
     val (gridPicked, setGridView) = rememberPreference(SettingsGridViewKey, true)
     // a look can settle on one of the two, and the switch at the foot of the page goes away
     val front = LookControls.settings?.front ?: SettingsFront.Keep
@@ -384,13 +382,6 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                             androidx.compose.material3.TextButton(onClick = { setCompactHome(!compactHome) }) {
                                 Text(if (compactHome) "Вернуть полную главную" else "Упростить главную · FLOW, закреплённое и история", color = Color(0xFFFFA1B3))
                             }
-                        }
-                    }
-                    if (steered == null) item(key = "flow_personalise") {
-                        Column(contentItemModifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)
-                            .clip(CategoryBubbleShape).background(Color(0xff321221)).clickable { quickSetup = true }.padding(18.dp)) {
-                            Text("Настроить FLOW и плеер   ›",fontSize = 17.sp,color = Color.White)
-                            Text("Музыка, оформление и режим поездки",fontSize = 13.sp,color = Color(0xffffbeca))
                         }
                     }
                     if (steered != null) {
