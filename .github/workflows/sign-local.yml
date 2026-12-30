@@ -1,0 +1,40 @@
+name: Sign local SWAG 12.0.BETA.9
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  sign:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check pinned local APK from temporary branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 4 --retry-all-errors "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/9ab9b3231073c2762f9e48eb420bc11ec8caade6/unsigned.apk" -o unsigned.apk
+          echo 'e03e632c7f1b1ff9e88b78a0fea8180e3514816cb6e3cc1aaf2039fe73828f6c  unsigned.apk' | sha256sum -c -
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/aapt" dump badging unsigned.apk > info
+          grep -F "package: name='com.bogdash.swag' versionCode='117' versionName='12.0.BETA.9 build#1357'" info
+          "$tools/zipalign" -P 16 -f 4 unsigned.apk aligned.apk
+      - name: Sign and verify
+        env:
+          KEY_B64: ${{ secrets.SWAG_KEYSTORE_BASE64 }}
+          KEY_PASS: ${{ secrets.SWAG_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/swag.p12"
+          trap 'unlink "$key"' EXIT
+          printf '%s' "$KEY_B64" | base64 -d > "$key"
+          unset KEY_B64
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/apksigner" sign --ks "$key" --ks-pass env:KEY_PASS --out SWAG-12.0.BETA.9.apk aligned.apk
+          unset KEY_PASS
+          "$tools/apksigner" verify --print-certs SWAG-12.0.BETA.9.apk | grep -Fx 'Signer #1 certificate SHA-256 digest: d8d7ea8f137c92b3c3942c9c33a740b84a47686dddac52432318a0e65c337b39'
+      - name: Return signature in an unpublished draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "signing-$GITHUB_RUN_ID" SWAG-12.0.BETA.9.apk --draft --title 'Signing output 12.0.BETA.9' --notes 'Temporary transfer' -R "$GITHUB_REPOSITORY"
