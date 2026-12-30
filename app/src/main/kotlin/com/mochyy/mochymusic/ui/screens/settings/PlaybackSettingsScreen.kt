@@ -83,7 +83,16 @@ fun PlaybackSettingsScreen(navController: NavController) {
     ) {
         //main playback settings.
         item("listening") {
-            SettingsSection(stringResource(R.string.settings_section_listening), (listeningItems(navController) + upNextItems(navController)).matching(query))
+            val entries = listeningItems(navController)
+            val devices = setOf("SWAG Connect devices", "SWAG Connect together", "Station Wi-Fi",
+                "Яндекс Станция", "Resume on Bluetooth connection")
+            val queue = setOf("Save Player's last state", "Keep shuffle on")
+            SettingsSection(stringResource(R.string.settings_section_listening),
+                entries.filterNot { it.highlightKey in devices || it.highlightKey in queue }.matching(query))
+            SettingsSection("Очередь и продолжение",
+                (entries.filter { it.highlightKey in queue } + upNextItems(navController)).matching(query))
+            SettingsSection("Устройства и совместное прослушивание",
+                entries.filter { it.highlightKey in devices }.matching(query))
             if (revealRow) PlaybackExtras(navController, query)
         }
         if (!revealRow) item("extras") { PlaybackExtras(navController, query) }

@@ -1291,7 +1291,8 @@ private fun parseVersionDisplay(raw: String): VersionDisplay {
         when {
             raw.contains("alpha", ignoreCase = true) -> "Alpha"
             raw.contains("rc", ignoreCase = true) -> "RC"
-            else -> "Beta"
+            raw.contains("beta", ignoreCase = true) -> "Beta"
+            else -> "Stable"
         }
     }
     val channel = channelRaw.replaceFirstChar { it.uppercase() }

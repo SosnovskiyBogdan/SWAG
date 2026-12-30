@@ -1372,7 +1372,7 @@ fun HomeScreen(
                     ) {
                 if (compactHome) {
                     item(key = "compact_margin") {
-                        Spacer(Modifier.height(94.dp))
+                        Spacer(Modifier.height(WindowInsets.stableSystemBars.asPaddingValues().calculateTopPadding() + 62.dp))
                     }
                 } else when (homeStyle) {
                     HomeStyle.MOCHYY -> {

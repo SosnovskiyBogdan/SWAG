@@ -390,7 +390,7 @@ private fun SettingsItemRow(
                     text = item.descriptionText,
                     style = MaterialTheme.typography.labelMedium,
                     color = descColor,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             } else {

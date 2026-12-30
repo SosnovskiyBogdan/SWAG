@@ -5910,12 +5910,16 @@ class MusicService :
                 incoming.prepare()
                 while (isActive && valid() && incoming.playerError == null) {
                     val left = remainingMs()
-                    if (left < 350L) break
+                    if (left < 500L) break
                     if (left <= fadeMs && incoming.playbackState == Player.STATE_READY) {
-                        crossfadeTriggerJob = null
-                        incoming.play()
-                        performCrossfadeSwap(minOf(left, fadeMs))
-                        break
+                        val overlap = preparedFadeMs(left, fadeMs, incoming.bufferedPosition - incoming.currentPosition,
+                            incoming.playbackParameters.speed)
+                        if (overlap > 0L) {
+                            crossfadeTriggerJob = null
+                            incoming.play()
+                            performCrossfadeSwap(overlap)
+                            break
+                        }
                     }
                     delay((left - fadeMs).coerceIn(25L, 500L))
                 }
@@ -5999,9 +6003,8 @@ class MusicService :
     private fun crossfadeTo(targetIndex: Int, durationMs: Long, skipCurve: Boolean = false) {
         val items = (0 until player.mediaItemCount).map { player.getMediaItemAt(it) }
         crossfadeInto(durationMs, skipCurve) { next ->
-            next.setMediaItems(items)
+            next.setMediaItems(items, targetIndex, 0L)
             copyPlayOrder(from = player, to = next)
-            next.seekTo(targetIndex, 0L)
         }
     }
 
@@ -6160,23 +6163,14 @@ class MusicService :
             heardMs += fadeStep(now - lastClock, player.isPlaying, durationMs)
             lastClock = now
             val progress = (heardMs.toFloat() / durationMs).coerceIn(0f, 1f)
-            val angle = progress * Math.PI / 2.0
-            // a skip's own effect does the fading on its side; without one a skip eases on equal-gain s-curves, the end-of-song crossfade on equal-power ramps
-            val inGain = when {
-                inFx != null -> 1.0
-                skipCurve -> kotlin.math.sin(angle).let { it * it }
-                else -> fadeLevel(progress).toDouble()
-            }
-            val outGain = when {
-                // held so the effect is heard, then the volume takes its last echoes away
-                outFx != null -> tailFade(progress).toDouble()
-                skipCurve -> kotlin.math.cos(angle).let { it * it }
-                else -> fadeLevel(1f - progress).toDouble()
-            }
+            // Both ordinary skips and automatic transitions use the same power curve.
+            // Keep scripted effects on their own envelope.
+            val inGain = if (inFx != null) 1f else fadeLevel(progress)
+            val outGain = if (outFx != null) tailFade(progress) else fadeLevel(1f - progress)
             try {
                 // the new song fades up to the volume it should have now, starting from the old one's ended at 0 or a fifth when muted or ducked
-                incomingGain = inGain.toFloat()
-                outgoingGain = startGain * outGain.toFloat()
+                incomingGain = inGain
+                outgoingGain = startGain * outGain
                 applyPlaybackGain()
             } catch (e: Exception) {
                 break

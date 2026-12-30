@@ -376,12 +376,12 @@ fun MochySettingsScreen(navController: NavController, pane: SettingsPane? = null
                     if (steered == null) item(key = "listening_shortcuts") { QuickListening(open,contentItemModifier) }
                     if (steered == null) item(key = "settings_depth") {
                         Column(contentItemModifier.fillMaxWidth().padding(horizontal = 20.dp)) {
-                            androidx.compose.material3.TextButton(onClick = { setSimple(!simple) }) {
-                                Text(if (simple) "Показать все настройки" else "Оставить только быстрые настройки", color = Color(0xFFFFA1B3))
-                            }
-                            androidx.compose.material3.TextButton(onClick = { setCompactHome(!compactHome) }) {
-                                Text(if (compactHome) "Вернуть полную главную" else "Упростить главную · FLOW, закреплённое и история", color = Color(0xFFFFA1B3))
-                            }
+                            SettingsSection("Вид приложения", listOf(
+                                switchItem("QuickOnly", "Только быстрые настройки", painterResource(R.drawable.tune),
+                                    simple, setSimple, description = if (simple) "Все пункты доступны через поиск" else "Скрыть остальные разделы ниже"),
+                                switchItem("CompactHome", "Компактная главная", painterResource(R.drawable.home),
+                                    compactHome, setCompactHome, description = if (compactHome) "FLOW, закреплённое и история" else "Все выбранные разделы")
+                            ))
                         }
                     }
                     if (steered != null) {

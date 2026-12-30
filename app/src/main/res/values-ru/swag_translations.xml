@@ -576,8 +576,8 @@
     <string name="pc_stat_source_loudness">Источник громкости</string>
     <string name="playback_queue_moods">Очереди настроения</string>
     <string name="playback_queue_moods_desc">Показать настроение и открытие фильтра чипов в Up Next</string>
-    <string name="playback_run_in_background">Позволь SWAG бегать в фоновом режиме</string>
-    <string name="playback_run_in_background_desc">Может быть, убийство по телефону SWAG когда закрывается</string>
+    <string name="playback_run_in_background">Разрешить работу в фоне</string>
+    <string name="playback_run_in_background_desc">Снимите ограничение батареи, если музыка останавливается при блокировке экрана.</string>
     <string name="playlist_collaborate">Совместное редактирование</string>
     <string name="playlist_copy_invite">Скопировать приглашение</string>
     <string name="playlist_invite_expires">Ссылка действует один час</string>

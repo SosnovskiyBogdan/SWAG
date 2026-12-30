@@ -31,3 +31,12 @@ internal fun fadeLevel(progress: Float): Float {
 
 internal fun fadeStep(elapsed: Long, playing: Boolean, duration: Long): Long =
     if (!playing) 0L else elapsed.coerceIn(0L, (duration / 25L).coerceIn(16L, 48L))
+
+// Require a useful overlap and a short safety margin before handing off the audio session.
+// Media3 reports media time, while a fade runs on the playback clock.
+internal fun preparedFadeMs(left: Long, planned: Long, buffered: Long, speed: Float): Long {
+    if (left < 500L || planned <= 0L || buffered <= 0L || !speed.isFinite() || speed <= 0f) return 0L
+    val duration = minOf(left - 100L, planned)
+    val available = (buffered / speed.toDouble()).toLong()
+    return if (available >= duration + 250L) duration else 0L
+}

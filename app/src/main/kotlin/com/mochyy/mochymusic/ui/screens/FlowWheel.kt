@@ -94,7 +94,6 @@ internal fun FlowWheel(
         }
     }
     var incognito by remember { mutableStateOf(FlowTaste.privateSession) }
-    val diameter by animateDpAsState(if (compact) 106.dp else 156.dp, tween(360), label = "flow-size")
     val offlineDb = com.mochyy.mochymusic.LocalDatabase.current
     val offlineScope = rememberCoroutineScope()
     var offlineJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -232,18 +231,9 @@ internal fun FlowWheel(
 
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)
-            .clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(surface,Color(0xFF101114)))).padding(16.dp),
+            .clip(RoundedCornerShape(32.dp)).background(Brush.linearGradient(listOf(Color(0xFF191726), androidx.compose.ui.graphics.lerp(surface,Color(0xFF282342),.72f), Color(0xFF341C32)))).padding(16.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(modes[mode], color = Color.White, fontWeight = FontWeight.Bold, fontSize = 23.sp,
-                modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-            IconButton(onClick = { tuning = !tuning }) {
-                Icon(painterResource(R.drawable.tune), if (tuning) "Свернуть параметры FLOW" else "Параметры FLOW",
-                    tint = if (tuning) cloud else Color.White)
-            }
-        }
-        val path = remember { Path() }
         val pause = active && playing
         val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
         val lifecycleState by lifecycle.currentStateFlow.collectAsState()
@@ -277,67 +267,69 @@ internal fun FlowWheel(
             initialValue = 0f, targetValue = 6.2831855f,
             animationSpec = infiniteRepeatable(tween(11000, easing = LinearEasing)), label = "orbit")
         else remember { mutableFloatStateOf(0f) }
-        Box(Modifier.size(diameter).clip(CircleShape).clickable(
-            enabled = !preparing && settings != null,
-            role = Role.Button, onClickLabel = when {
-                pause -> "Пауза"
-                resumeFlow(active, playing, mode, lastMode) -> "Продолжить FLOW"
-                else -> "Запустить FLOW"
-            },
-        ) {
-            tap()
-            if (resumeFlow(active, playing, mode, lastMode)) player.togglePlayPause() else start()
-        }, contentAlignment = Alignment.Center) {
-            Canvas(Modifier.fillMaxSize()) {
-                val r = size.minDimension / 2f
-                val t = phase.value
-                drawCircle(Brush.radialGradient(listOf(lime.copy(alpha = 0.19f),Color.Transparent), center,r))
-                val brush = Brush.sweepGradient(listOf(lime,cloud,Color.White,lime),center)
-                val stroke = Stroke(1.35.dp.toPx())
-                val ct = cos(t)
-                val st = sin(t)
-                repeat(if (compact) 5 else 9) { layer ->
-                    path.reset()
-                    val u = t*2 + layer*0.32f
-                    val v = layer*0.17f - t
-                    val su = sin(u)
-                    val cu = cos(u)
-                    val sv = sin(v)
-                    val cv = cos(v)
-                    for (i in 0..120) {
-                        val radius = r * (0.65f + layer * 0.025f +
-                            (if (pause) 0.078f + 0.024f * pulse.floatValue else 0.05f) * (sin4[i]*cu + cos4[i]*su) +
-                            0.044f*(cos7[i]*cv - sin7[i]*sv))
-                        val x = center.x + radius*(cos1[i]*ct - sin1[i]*st)
-                        val y = center.y + radius*(sin1[i]*ct + cos1[i]*st)
-                        if (i == 0) path.moveTo(x,y) else path.lineTo(x,y)
-                    }
-                    path.close()
-                    drawPath(path, brush,
-                        alpha = 1f-layer*0.082f, style = stroke)
-                }
-                drawCircle(Brush.radialGradient(listOf(cloud, lime, Color(0xffad1039)), center - Offset(r*.13f,r*.18f), r*.67f),
-                    r * (0.43f + 0.045f * pulse.floatValue))
-                if (pause) {
-                    for (sign in -1..1 step 2) drawLine(Color.Black,center+Offset(sign*r*0.07f,-r*0.12f),
-                        center+Offset(sign*r*0.07f,r*0.12f),r*0.064f,StrokeCap.Round)
-                } else drawPath(Path().apply {
-                    moveTo(center.x-r*0.09f,center.y-r*0.16f)
-                    lineTo(center.x+r*0.17f,center.y)
-                    lineTo(center.x-r*0.09f,center.y+r*0.16f)
-                    close()
-                }, Color.Black)
-            }
+        val canResume = resumeFlow(active, playing, mode, lastMode)
+        val action = when {
+            preparing -> "Собираем…"
+            pause -> "Пауза"
+            canResume -> "Продолжить"
+            else -> "Слушать"
         }
-        Text(when {
-            preparing -> "Собираем микс…"
-            active && mode == lastMode -> current?.title ?: "Мой FLOW"
-            else -> "Нажми, чтобы слушать"
-        }, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp))
-        if (active && mode == lastMode && !preparing) {
-            Text(current?.artists.orEmpty().joinToString { it.name }, color = Color.White.copy(.76f),
-                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, fontSize = 14.sp)
+        val line = remember { Path() }
+        val ribbon = remember(cloud) { Brush.horizontalGradient(listOf(Color(0x008099FF),
+            Color(0xFF8888FF), cloud, Color(0xFFFF7B97))) }
+        Box(Modifier.fillMaxWidth().heightIn(min = if (compact) 104.dp else 154.dp)) {
+            if (!compact) Canvas(Modifier.matchParentSize()) {
+                val w = size.width
+                val h = size.height
+                val t = phase.value
+                val energy = pulse.floatValue
+                val stroke = Stroke(1.25.dp.toPx(), cap = StrokeCap.Round)
+                val lift = sin(t) * .08f
+                val drift = cos(t) * .09f
+                repeat(23) { i ->
+                    val n = i / 22f
+                    line.reset()
+                    line.moveTo(.28f*w, h*(.78f - .16f*n))
+                    line.cubicTo(w*.55f,h*(.78f + n*.36f),w*(.56f+drift),h*(.06f + lift + n*.76f),w*.76f,h*(.24f + n*.48f))
+                    line.cubicTo(w*.86f,h*(.33f + n*.24f), w*.93f,h*(1.02f - n*.76f - energy*.09f), w*1.12f,h*(.38f + n*.28f))
+                    drawPath(line, ribbon, alpha = .42f + .48f*n, style = stroke)
+                }
+            }
+            IconButton(onClick = { tuning = !tuning }, modifier = Modifier.align(Alignment.TopEnd)
+                .clip(CircleShape).background(Color(0xC01C1928))) {
+                Icon(painterResource(R.drawable.tune), if (tuning) "Свернуть параметры FLOW" else "Параметры FLOW",
+                    tint = if (tuning) cloud else Color.White)
+            }
+            Column(Modifier.fillMaxWidth().padding(end = 54.dp, top = 4.dp)) {
+                Text(modes[mode], color = Color.White, fontWeight = FontWeight.Bold,
+                    fontSize = if (compact) 23.sp else 30.sp, maxLines = 1,
+                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                val summary = when {
+                    active && mode == lastMode -> listOfNotNull(current?.title, current?.artists?.firstOrNull()?.name).joinToString(" · ")
+                    !online || mode == 8 || OfflineMode.isOn -> "Музыка на устройстве"
+                    mode == 1 -> "Больше новых треков"
+                    mode == 2 -> "Любимые песни и артисты"
+                    mode == 7 -> "Давно не слушал"
+                    else -> "Персональный микс"
+                }
+                Text(summary, color = Color.White.copy(.87f), fontSize = 14.sp,
+                    maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 3.dp).fillMaxWidth(.84f))
+                Spacer(Modifier.height(if (compact) 10.dp else 28.dp))
+                Row(Modifier.clip(CircleShape).background(Color.White)
+                    .clickable(enabled = !preparing && settings != null, role = Role.Button, onClickLabel = action) {
+                        tap()
+                        if (canResume) player.togglePlayPause() else start()
+                    }.heightIn(min = 48.dp).padding(horizontal = 18.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (preparing) androidx.compose.material3.CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = Color.Black)
+                    else Icon(painterResource(if (pause) R.drawable.pause else R.drawable.play), null,
+                        modifier = Modifier.size(20.dp), tint = Color.Black)
+                    Spacer(Modifier.width(6.dp))
+                    Text(action, color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
         if (tuning) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -378,12 +370,12 @@ internal fun FlowWheel(
             }
             Column {
                     Text("Следующий FLOW · ${novelty.toInt()}% нового, ${100 - novelty.toInt()}% знакомого", color = Color.White, fontSize = 13.sp)
+                    androidx.compose.material3.Slider(value = novelty, onValueChange = { novelty = it },
+                        valueRange = 0f..100f, steps = 9, onValueChangeFinished = { prefs.edit().putInt("discovery",novelty.toInt()).apply() })
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Компактный вид", color = Color.White, modifier = Modifier.weight(1f))
                         androidx.compose.material3.Switch(compact, { compact = it; prefs.edit().putBoolean("compact", it).apply() })
                     }
-                    androidx.compose.material3.Slider(value = novelty, onValueChange = { novelty = it },
-                        valueRange = 0f..100f, steps = 9, onValueChangeFinished = { prefs.edit().putInt("discovery",novelty.toInt()).apply() })
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Приостановить обучение FLOW до перезапуска", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
                         androidx.compose.material3.Switch(privacy, { privacy = it; FlowTaste.paused = it })
@@ -429,11 +421,3 @@ internal fun FlowWheel(
         }
     }
 }
-
-// Fixed angular samples for the three harmonics of the wheel.
-private val sin1 = FloatArray(121) { sin(it * 6.2831855f / 120 * 1) }
-private val cos1 = FloatArray(121) { cos(it * 6.2831855f / 120 * 1) }
-private val sin4 = FloatArray(121) { sin(it * 6.2831855f / 120 * 4) }
-private val cos4 = FloatArray(121) { cos(it * 6.2831855f / 120 * 4) }
-private val sin7 = FloatArray(121) { sin(it * 6.2831855f / 120 * 7) }
-private val cos7 = FloatArray(121) { cos(it * 6.2831855f / 120 * 7) }

@@ -29,4 +29,19 @@ class DjPlanTest {
         check(fadeStep(16L,true,5000L)==16L)
         check(fadeStep(2000L,true,400L)==16L)
     }
+
+    @Test fun enoughBuffer() {
+        check(preparedFadeMs(5000,5000,5150,1f)==4900L)
+        check(preparedFadeMs(5000,5000,5149,1f)==0L)
+    }
+    @Test fun lateStart() {
+        check(preparedFadeMs(1500,5000,2000,1f)==1400L)
+        check(preparedFadeMs(499,5000,2000,1f)==0L)
+    }
+    @Test fun speedAndSafety() {
+        check(preparedFadeMs(5000,5000,5200,2f)==0L)
+        check(preparedFadeMs(5000,5000,10300,2f)==4900L)
+        check(preparedFadeMs(5000,5000,20000,Float.NaN)==0L)
+        check(preparedFadeMs(5000,5000,-1,1f)==0L)
+    }
 }

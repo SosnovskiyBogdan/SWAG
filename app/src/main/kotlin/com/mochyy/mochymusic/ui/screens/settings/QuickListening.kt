@@ -24,9 +24,11 @@ import com.mochyy.mochymusic.ui.player.RomanizeLanguageKeys
 import com.mochyy.mochymusic.utils.dataStore
 import com.mochyy.mochymusic.utils.rememberPreference
 import kotlinx.coroutines.launch
+import com.mochyy.mochymusic.R
+import androidx.compose.ui.res.painterResource
+import com.mochyy.mochymusic.ui.component.SettingsItem
 
 private val accent = Color(0xFFFF889B)
-private val subtitle = Color(0xFFC9C2CB)
 
 @Composable
 internal fun QuickListening(open: (String) -> Unit, modifier: Modifier) {
@@ -42,98 +44,98 @@ internal fun QuickListening(open: (String) -> Unit, modifier: Modifier) {
         CrossmixMode.MANUAL_CROSSFADE -> "Своя длительность"
         CrossmixMode.OFF -> "Без наложения"
     }
-    Column(modifier.fillMaxWidth().padding(horizontal=20.dp, vertical=6.dp)
-        .clip(RoundedCornerShape(24.dp)).background(Color(0xFF201D23)).padding(horizontal=16.dp,vertical=10.dp)) {
-        Text("Быстрые настройки",color=accent,fontSize=13.sp,fontWeight=FontWeight.Bold,modifier=Modifier.padding(vertical=6.dp))
-        sections.forEachIndexed { index, name ->
-            val selected = expanded == index
-            if (index != 0) HorizontalDivider(color=Color.White.copy(alpha=.08f))
-            Row(Modifier.fillMaxWidth().clickable(role=Role.Button) { expanded=if(selected) -1 else index }
-                .padding(vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(name,color=Color.White,fontWeight=FontWeight.SemiBold,fontSize=16.sp)
-                    if(index==0) Text(modeLabel,color=subtitle,fontSize=13.sp)
-                }
-                Text(if (selected) "−" else "+", color=accent,fontSize=22.sp)
-            }
-            AnimatedVisibility(selected,enter=expandVertically(tween(280))+fadeIn(tween(230)),
-                exit=shrinkVertically(tween(230))+fadeOut(tween(140))) {
-                Column(Modifier.fillMaxWidth().padding(bottom=12.dp)) {
-                    when(index) {
-                        0 -> {
-                            val (normalize,setNormalize) = rememberPreference(AudioNormalizationKey,true)
-                            QuickControl("Плавный переход","Следующая песня появляется постепенно, предыдущая затихает. В автоматическом режиме длительность зависит от темпа и пауз. Включение заменит ручной режим или микс с эффектами.",
-                                mode==CrossmixMode.AUTO_CROSSFADE) { on ->
+    val reading = RomanizeLanguageKeys.any { prefs?.get(it) == true }
+    val (normalize,setNormalize) = rememberPreference(AudioNormalizationKey,true)
+    val (translate,setTranslate) = rememberPreference(TranslateLyricsKey,false)
+    val (train,setTrain) = rememberPreference(TrainBufferKey,false)
+    val (auto,setAuto) = rememberPreference(AutoDownloadOnLikeKey,false)
+    val (minimal,setMinimal) = rememberPreference(
+        androidx.datastore.preferences.core.booleanPreferencesKey("swag_minimal_player"), false)
+    val summaries = listOf(
+        modeLabel + if (normalize) " · Громкость выровнена" else "",
+        listOfNotNull("Транскрипция".takeIf { reading }, "Перевод".takeIf { translate })
+            .joinToString(" · ").ifEmpty { "Оригинал" },
+        (if (train) "В поездке" else "Обычный режим") + if (auto) " · Лайки скачиваются" else ""
+    )
+    val icons = listOf(R.drawable.equalizer, R.drawable.lyrics, R.drawable.storage)
+    var news by rememberSaveable { mutableStateOf(false) }
+    var help by rememberSaveable { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
+        SettingsSection("Быстрые настройки", buildList {
+            sections.forEachIndexed { index, name ->
+                val selected = expanded == index
+                add(SettingsItem(title = { Text(name) }, descriptionText = summaries[index],
+                    icon = painterResource(icons[index]), iconShape = CircleShape,
+                    onClick = { expanded = if (selected) -1 else index },
+                    trailingContent = { Icon(painterResource(if (selected) R.drawable.expand_less else R.drawable.expand_more),
+                        if (selected) "Свернуть" else "Развернуть") }))
+                if (selected) when (index) {
+                    0 -> {
+                        add(switchItem("QuickFade", "Автопереход", painterResource(R.drawable.graphic_eq),
+                            mode == CrossmixMode.AUTO_CROSSFADE, { on ->
                                 scope.launch { context.dataStore.edit {
-                                    it[CrossmixModeKey]=(if(on) CrossmixMode.AUTO_CROSSFADE else CrossmixMode.OFF).name
-                                    it[CrossfadeEnabledKey]=on
+                                    it[CrossmixModeKey] = (if (on) CrossmixMode.AUTO_CROSSFADE else CrossmixMode.OFF).name
+                                    it[CrossfadeEnabledKey] = on
                                 } }
-                            }
-                            QuickControl("Выравнивать громкость","Снижает разницу в громкости между записями, если источник передал данные об уровне звука.",normalize,setNormalize)
-                            MoreSettings("Все режимы перехода") { open("crossmix_settings") }
-                        }
-                        1 -> {
-                            val (translate,setTranslate) = rememberPreference(TranslateLyricsKey,false)
-                            val reading = RomanizeLanguageKeys.any { prefs?.get(it) == true }
-                            QuickControl("Транскрипция","Показывает произношение под строкой песни. Когда выключено, остаются исходные слова.",reading) { on ->
-                                scope.launch { context.dataStore.edit { values ->
-                                    RomanizeLanguageKeys.forEach { values[it]=on }
-                                    if (!on) values[LyricsRomanizeAsMainKey]=false
-                                } }
-                            }
-                            QuickControl("Продолжать перевод","Перевод включается из меню текста. С этой опцией он остаётся включённым при смене песни.",translate,setTranslate)
-                            MoreSettings("Только оригинал") {
+                            }, description = "Плавно сводит соседние песни. Заменяет выбранный режим."))
+                        add(switchItem("QuickVolume", "Выравнивать громкость", painterResource(R.drawable.volume_up),
+                            normalize, setNormalize, description = "Уменьшает разницу громкости между записями"))
+                        add(linkItem("QuickMix", "Все режимы перехода", painterResource(R.drawable.tune),
+                            onClick = { open("crossmix_settings") }))
+                    }
+                    1 -> {
+                        add(switchItem("QuickRomanize", "Транскрипция", painterResource(R.drawable.lyrics), reading, { on ->
+                            scope.launch { context.dataStore.edit { values ->
+                                RomanizeLanguageKeys.forEach { values[it] = on }
+                                if (!on) values[LyricsRomanizeAsMainKey] = false
+                            } }
+                        }, description = "Показывает произношение под строками песни"))
+                        add(switchItem("QuickTranslate", "Сохранять перевод", painterResource(R.drawable.music_note),
+                            translate, setTranslate, description = "Оставляет перевод включённым при смене песни"))
+                        add(linkItem("QuickOriginal", "Только оригинал", painterResource(R.drawable.lyrics),
+                            value = "Отключить перевод и транскрипцию", onClick = {
                                 scope.launch {
                                     context.dataStore.edit { values ->
-                                        RomanizeLanguageKeys.forEach { values[it]=false }
-                                        values[LyricsRomanizeAsMainKey]=false
-                                        values[TranslateLyricsKey]=false
-                                        values[YouTubeCaptionTranslationKey]=false
+                                        RomanizeLanguageKeys.forEach { values[it] = false }
+                                        values[LyricsRomanizeAsMainKey] = false
+                                        values[TranslateLyricsKey] = false
+                                        values[YouTubeCaptionTranslationKey] = false
                                     }
                                     com.mochyy.mochymusic.lyrics.LyricsTranslationHelper.hideForSession()
-                                    android.widget.Toast.makeText(context,"Оставлен оригинал",android.widget.Toast.LENGTH_SHORT).show()
                                 }
-                            }
-                        }
-                        else -> {
-                            val (train,setTrain) = rememberPreference(TrainBufferKey,false)
-                            val (auto,setAuto) = rememberPreference(AutoDownloadOnLikeKey,false)
-                            QuickControl("Режим поездки","Заранее загружает больше следующей песни при наличии места в кэше. Расход трафика может вырасти. Для долгой поездки скачай музыку заранее.",train,setTrain)
-                            QuickControl("Скачивать новые лайки","Новые понравившиеся треки сохраняются на устройстве для прослушивания без сети. Потребуется место в памяти.",auto,setAuto)
-                            MoreSettings("Память и кэш") { open("storage_settings") }
-                        }
+                            }))
+                    }
+                    else -> {
+                        add(switchItem("QuickTravel", "В поездке", painterResource(R.drawable.cached), train, setTrain,
+                            description = "Больше музыки в буфере, выше расход трафика"))
+                        add(switchItem("QuickLikes", "Скачивать новые лайки", painterResource(R.drawable.library_music),
+                            auto, setAuto, description = "Новые любимые треки будут доступны без сети"))
+                        add(linkItem("QuickStorage", "Память и кеш", painterResource(R.drawable.storage),
+                            onClick = { open("storage_settings") }))
                     }
                 }
             }
-        }
-        HorizontalDivider(color=Color.White.copy(alpha=.08f))
-        val (minimal, setMinimal) = rememberPreference(
-            androidx.datastore.preferences.core.booleanPreferencesKey("swag_minimal_player"), false)
-        QuickControl("Чистый плеер", "Скрывает нижнюю стопку карточек и полосу громкости. Выключи, чтобы вернуть выбранный вид.", minimal, setMinimal)
-        ListeningHelp(modeLabel)
+            add(switchItem("QuickMinimal", "Чистый плеер", painterResource(R.drawable.music_note), minimal, setMinimal,
+                description = if (minimal) "Карточки и громкость скрыты" else "Скрыть нижние карточки и полосу громкости"))
+        })
+        SettingsSection("О приложении", listOf(
+            linkItem("SwagChanges", "Что нового в SWAG 12", painterResource(R.drawable.info),
+                value = "FLOW, переходы и настройки", onClick = { news = true }),
+            linkItem("QuickHelp", "Помощь и диагностика", painterResource(R.drawable.settings),
+                onClick = { help = true }),
+            linkItem("QuickPerformance", "Диагностика воспроизведения", painterResource(R.drawable.graphic_eq),
+                value = "Engine 2.0 · Буфер и плавность", onClick = { open("playback_diagnostics") })
+        ))
     }
+    if (help) ListeningHelp(modeLabel) { help = false }
+    if (news) AlertDialog(onDismissRequest = { news = false }, title = { Text("SWAG 12") },
+        text = { Text("FLOW запускается кнопкой «Слушать». Режим, доля новых песен и приватность — под значком настройки микса.\n\nВ разделе «Звук и переходы» можно включить автопереход или выбрать ручной режим.\n\nВ диагностике можно сравнить адаптивный и классический старт, посмотреть время ожидания и плавность плеера.") },
+        confirmButton = { TextButton(onClick = { news = false }) { Text("Понятно") } })
 }
 
 @Composable
 private fun MoreSettings(label: String, onClick: () -> Unit) {
     Text(label, color=accent,modifier=Modifier.fillMaxWidth().clickable(role=Role.Button,onClick=onClick).padding(vertical=14.dp))
-}
-
-@Composable
-private fun QuickControl(label: String, explanation: String, checked: Boolean, change: (Boolean)->Unit) {
-    var show by rememberSaveable { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().heightIn(min=56.dp),verticalAlignment=Alignment.CenterVertically) {
-        Text(label,Modifier.weight(1f),fontSize=15.sp,color=Color.White)
-        Box(Modifier.size(48.dp).clip(CircleShape).clickable(role=Role.Button){ show=true }
-            .semantics { contentDescription="Справка — $label" },contentAlignment=Alignment.Center) {
-            Box(Modifier.size(24.dp).border(1.dp,subtitle,CircleShape),contentAlignment=Alignment.Center) {
-                Text("?",color=subtitle,fontSize=14.sp)
-            }
-        }
-        Switch(checked,change,colors=SwitchDefaults.colors(checkedTrackColor=Color(0xFFC72448),checkedThumbColor=Color.White))
-    }
-    if (show) AlertDialog(onDismissRequest={show=false},title={Text(label)},text={Text(explanation)},
-        confirmButton={TextButton(onClick={show=false}) {Text("Понятно")}})
 }
 
 @Composable
@@ -149,11 +151,8 @@ internal fun TransitionGuide() {
 }
 
 @Composable
-private fun ListeningHelp(mode: String) {
+private fun ListeningHelp(mode: String, dismiss: () -> Unit) {
     val context = LocalContext.current
-    var show by rememberSaveable { mutableStateOf(false) }
-    MoreSettings("Помощь и диагностика") { show = true }
-    if (!show) return
     val database = com.mochyy.mochymusic.LocalDatabase.current
     val scope = rememberCoroutineScope()
     var checking by remember { mutableStateOf(false) }
@@ -173,7 +172,7 @@ private fun ListeningHelp(mode: String) {
         val free = context.filesDir.usableSpace / 1048576
         "SWAG $version · Android ${android.os.Build.VERSION.SDK_INT} (API)\nСеть — $network\nПереход — $mode\nСвободно — $free МБ"
     }
-    AlertDialog(onDismissRequest = { show = false }, title = { Text("Помощь и диагностика") },
+    AlertDialog(onDismissRequest = { dismiss() }, title = { Text("Помощь и диагностика") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val tips = listOf(
@@ -216,7 +215,7 @@ private fun ListeningHelp(mode: String) {
         confirmButton = { TextButton(onClick = {
             context.getSystemService(android.content.ClipboardManager::class.java)
                 ?.setPrimaryClip(android.content.ClipData.newPlainText("SWAG", report))
-            show = false
+            dismiss()
         }) { Text("Скопировать") } },
-        dismissButton = { TextButton(onClick = { show = false }) { Text("Закрыть") } })
+        dismissButton = { TextButton(onClick = { dismiss() }) { Text("Закрыть") } })
 }
