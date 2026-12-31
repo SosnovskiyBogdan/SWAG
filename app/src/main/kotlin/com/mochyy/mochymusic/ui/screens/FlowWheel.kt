@@ -1,6 +1,12 @@
 package com.mochyy.mochymusic.ui.screens
 
 import androidx.compose.animation.core.*
+import androidx.datastore.preferences.core.edit
+import com.mochyy.mochymusic.ui.screens.settings.setAdaptiveWave
+import com.mochyy.mochymusic.constants.CrossmixStyleKey
+import com.mochyy.mochymusic.constants.CrossmixMode
+import com.mochyy.mochymusic.constants.transitionModeOf
+import com.mochyy.mochymusic.crossmix.CrossmixStyle
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -110,7 +116,8 @@ internal fun FlowWheel(
         recent.addAll(used)
         recent.addAll(FlowTaste.recentIds())
         val known = (favorites + history).distinctBy { it.id }
-        val familiar = (known + downloads).mapTo(hashSetOf()) { it.id } + FlowTaste.knownIds()
+        val familiar = (if (network) known + downloads else known + downloads.filter { it.liked })
+            .mapTo(hashSetOf()) { it.id } + FlowTaste.knownIds()
         val target = flowDiscoveryTarget(mode, novelty.toInt())
         val preferred = if (mode != 1) (known + discovery + starters + downloads).filter { it.liked || chosen(it) }.mapTo(hashSetOf()) { it.id } else emptySet<String>()
         if (mode == 1) recent.addAll(known.map { it.id })
@@ -172,8 +179,17 @@ internal fun FlowWheel(
             val pick = listOf(seed) + distinct.filter { it.id != seed.id }
             val items = order.arrange(pick.take(1), { it.id }, { it.artists.firstOrNull()?.name.orEmpty() }) +
                 order.arrange(pick.drop(1), { it.id }, { it.artists.firstOrNull()?.name.orEmpty() })
-            player.playQueue(ListQueue(title = "FLOW", items = items.map { it.toMediaItem() }).apply { personalFlow = true })
+            player.playQueue(ListQueue(title = "FLOW", items = items.map { it.toMediaItem() }).apply {
+                personalFlow = true
+                localSession = FlowSession(seed.id, familiar, target).also { it.pairBonus = player.service::flowPairScore }
+            })
         }
+    }
+
+    fun setBalance(value: Int) {
+        novelty = value.toFloat()
+        prefs.edit().putInt("discovery", value).apply()
+        if (active && lastMode == mode) player.service.flowRanking?.retune(player.player, value)
     }
 
     fun start() {
@@ -383,7 +399,27 @@ internal fun FlowWheel(
                         Text("В этом режиме баланс задан автоматически", color = Color.White.copy(.75f), fontSize = 12.sp)
                     } else {
                     androidx.compose.material3.Slider(value = novelty, onValueChange = { novelty = it },
-                        valueRange = 0f..100f, steps = 9, onValueChangeFinished = { prefs.edit().putInt("discovery",novelty.toInt()).apply() })
+                        valueRange = 0f..100f, steps = 9, onValueChangeFinished = { setBalance(novelty.toInt()) })
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(10 to "Знакомое", 50 to "Поровну", 90 to "Открытия").forEach { (value, label) ->
+                            val picked = novelty.toInt() == value
+                            Text(label, fontSize = 13.sp, color = if (picked) Color.Black else Color.White,
+                                modifier = Modifier.clip(CircleShape).background(if (picked) lime else Color(0xFF28292F))
+                                    .clickable(role = Role.Button) { tap(); setBalance(value) }
+                                    .padding(horizontal = 12.dp, vertical = 13.dp))
+                        }
+                    }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val adaptive = settings?.let { transitionModeOf(it) == CrossmixMode.CROSSMIX &&
+                            it[CrossmixStyleKey] == CrossmixStyle.WaveAuto.name } == true
+                        Column(Modifier.weight(1f)) {
+                            Text("Волна · Авто", color = Color.White)
+                            Text("Сведение для всех очередей · 2, 4 или 8 тактов", fontSize = 12.sp, color = Color.White.copy(.74f))
+                        }
+                        androidx.compose.material3.Switch(adaptive, { on ->
+                            offlineScope.launch { context.dataStore.edit { it.setAdaptiveWave(on) } }
+                        })
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Компактный вид", color = Color.White, modifier = Modifier.weight(1f))

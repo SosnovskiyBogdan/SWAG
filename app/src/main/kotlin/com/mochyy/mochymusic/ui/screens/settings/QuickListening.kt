@@ -40,7 +40,9 @@ internal fun QuickListening(open: (String) -> Unit, modifier: Modifier) {
     val mode = prefs?.let { transitionModeOf(it) } ?: DefaultTransitionMode
     val wave = mode == CrossmixMode.CROSSMIX && prefs?.get(CrossmixStyleKey) ==
         com.mochyy.mochymusic.crossmix.CrossmixStyle.WaveEight.name
-    val modeLabel = if (wave) "Волна · 8 тактов" else when (mode) {
+    val waveAuto = mode == CrossmixMode.CROSSMIX && prefs?.get(CrossmixStyleKey) ==
+        com.mochyy.mochymusic.crossmix.CrossmixStyle.WaveAuto.name
+    val modeLabel = if (waveAuto) "Волна · Авто" else if (wave) "Волна · 8 тактов" else when (mode) {
         CrossmixMode.AUTO_CROSSFADE -> "Плавный переход"
         CrossmixMode.CROSSMIX -> "Микс с эффектами"
         CrossmixMode.MANUAL_CROSSFADE -> "Своя длительность"
@@ -94,6 +96,10 @@ internal fun QuickListening(open: (String) -> Unit, modifier: Modifier) {
                                     it[CrossfadeEnabledKey] = on
                                 } }
                             }, description = "Плавно сводит соседние песни. Заменяет выбранный режим."))
+                        add(switchItem("QuickWaveAuto", "Волна · Авто", painterResource(R.drawable.graphic_eq),
+                            waveAuto, { enabled ->
+                                scope.launch { context.dataStore.edit { it.setAdaptiveWave(enabled) } }
+                            }, description = "От 2 до 8 тактов под ритм и вокал. При выключении — автопереход."))
                         add(switchItem("QuickWave", "Волна · 8 тактов", painterResource(R.drawable.equalizer),
                             wave, { enabled ->
                                 scope.launch { context.dataStore.edit {
@@ -290,4 +296,11 @@ private fun ListeningHelp(mode: String, dismiss: () -> Unit) {
             dismiss()
         }) { Text("Скопировать") } },
         dismissButton = { TextButton(onClick = { dismiss() }) { Text("Закрыть") } })
+}
+
+internal fun androidx.datastore.preferences.core.MutablePreferences.setAdaptiveWave(enabled: Boolean) {
+    this[CrossmixModeKey] = (if (enabled) CrossmixMode.CROSSMIX else CrossmixMode.AUTO_CROSSFADE).name
+    this[CrossfadeEnabledKey] = true
+    this[CrossmixStyleKey] = if (enabled) com.mochyy.mochymusic.crossmix.CrossmixStyle.WaveAuto.name else CrossmixStyleAuto
+    if (enabled) this[CrossmixTempoMatchKey] = CrossmixTempoMatch.FULL.name
 }

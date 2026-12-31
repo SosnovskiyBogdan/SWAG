@@ -509,6 +509,7 @@ class MusicService :
 
     private var currentQueue: Queue = EmptyQueue
     internal val flowSession get() = (currentQueue as? YouTubeQueue)?.session
+    internal val flowRanking get() = flowSession ?: (currentQueue as? ListQueue)?.localSession
     internal val personalFlow get() = flowSession != null || (currentQueue as? ListQueue)?.personalFlow == true
     var queueTitle: String? = null
 
@@ -844,8 +845,13 @@ class MusicService :
 
     // Only consult the memory cache here. Ranking a playlist must never start a decode.
     internal fun flowPairScore(from: String, to: String): Int {
-        val a = crossmixAnalysisRepository.cached(from) ?: return 0
-        val b = crossmixAnalysisRepository.cached(to) ?: return 0
+        val a = crossmixAnalysisRepository.cached(from)
+        val b = crossmixAnalysisRepository.cached(to)
+        if (a == null || b == null) {
+            return com.mochyy.mochymusic.playback.queues.flowPairBonus(
+                a?.takeIf { it.isBeatReliable }?.bpm ?: crossmixAnalysisRepository.memoryBpm(from),
+                b?.takeIf { it.isBeatReliable }?.bpm ?: crossmixAnalysisRepository.memoryBpm(to), null)
+        }
         val keys = if (a.keyConfidence > .3f && b.keyConfidence > .3f)
             com.mochyy.mochymusic.crossmix.Harmony.camelotDistance(a.key, b.key) else null
         return com.mochyy.mochymusic.playback.queues.flowPairBonus(
@@ -2758,7 +2764,16 @@ class MusicService :
     // a queue's songs, with the ones the listener hides already taken out unless that would leave the queue empty
     private suspend fun readQueue(queue: Queue): Queue.Status =
         withContext(Dispatchers.IO) {
-            (queue as? YouTubeQueue)?.session?.pairBonus = this@MusicService::flowPairScore
+            if (queue is YouTubeQueue && queue.session != null) {
+                queue.session.pairBonus = this@MusicService::flowPairScore
+                queue.warmTempos = { ids ->
+                    val deadline = android.os.SystemClock.elapsedRealtime() + 24L
+                    for (id in ids) {
+                        if (android.os.SystemClock.elapsedRealtime() >= deadline) break
+                        crossmixAnalysisRepository.cachedReliableBpm(id)
+                    }
+                }
+            }
             (queue as? YouTubeQueue)?.flowFilters(dataStore.get(HideExplicitKey, false), dataStore.get(HideVideoSongsKey, false))
             val status = queue.getInitialStatus()
             if ((queue as? ListQueue)?.exactHandoff == true) return@withContext status
@@ -3830,10 +3845,10 @@ class MusicService :
         clearStreamFailure()
         stayRetries = 0
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO && !promotingCrossmix && !roomGuestMode.value) {
-            flowSession?.let { session ->
+            flowRanking?.let { session ->
                 scope.launch {
                     kotlinx.coroutines.yield()
-                    if (session === flowSession && player.currentMediaItem?.mediaId == mediaItem?.mediaId) session.refresh(player)
+                    if (session === flowRanking && player.currentMediaItem?.mediaId == mediaItem?.mediaId) session.refresh(player)
                 }
             }
         }
@@ -5825,11 +5840,11 @@ class MusicService :
                 learnFlow(old.mediaId, -4)
                 if (newPosition.mediaItemIndex == oldPosition.mediaItemIndex + 1 &&
                     !roomGuestMode.value && !promotingCrossmix) {
-                    flowSession?.let { session ->
+                    flowRanking?.let { session ->
                         val at = android.os.SystemClock.elapsedRealtime()
                         scope.launch {
                             kotlinx.coroutines.yield()
-                            if (session === flowSession && player.currentMediaItem?.mediaId == newPosition.mediaItem?.mediaId) {
+                            if (session === flowRanking && player.currentMediaItem?.mediaId == newPosition.mediaItem?.mediaId) {
                                 session.skipped(player, old.metadata?.artists?.firstOrNull()?.name.orEmpty(), at)
                             }
                         }

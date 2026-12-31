@@ -120,12 +120,13 @@ enum class CrossmixStyle(
     ThunderDrop(R.string.s3_crossmix_style_thunder_drop, false, true, intArrayOf(8, 16), tailBeats = 12, use = StyleUse.Lift),
     FarAway(R.string.s3_crossmix_style_far_away, false, false, intArrayOf(8, 16), tailBeats = 8, use = StyleUse.Everyday),
     Dampen(R.string.s3_crossmix_style_dampen, false, false, intArrayOf(8, 16), tailBeats = 6, use = StyleUse.Everyday),
-    WaveEight(R.string.swag_wave_eight, true, false, intArrayOf(WaveMix.beats));
+    WaveEight(R.string.swag_wave_eight, true, false, intArrayOf(WaveMix.beats)),
+    WaveAuto(R.string.swag_wave_auto, true, false, intArrayOf(8,16,32));
 
     val label: String get() = runCatching { App.string(labelRes) }.getOrDefault(name)
 
     /** the beat the low end changes hands and the next song's landing is heard: the end for a drop, otherwise up to two bars before it */
-    fun swapAt(length: Int): Int = if (this == WaveEight) length / 2 else if (entersAtEnd) length else length - min(8, length / 2)
+    fun swapAt(length: Int): Int = if (this == WaveEight || this == WaveAuto) length / 2 else if (entersAtEnd) length else length - min(8, length / 2)
 
     /** both songs really play together in it: not a drop at the very end, not one fading away behind the other */
     val blendsBoth: Boolean get() = !entersAtEnd && this != FarAway && this != Dampen
@@ -137,7 +138,7 @@ enum class CrossmixStyle(
         val swapShare = (swap / length).coerceIn(0.1f, 1f)
         val outgoing = role == CrossmixRole.Outgoing
         when (this) {
-            WaveEight -> {
+            WaveEight, WaveAuto -> {
                 out.gain = WaveMix.gain(p, outgoing)
                 if (outgoing) {
                     out.lowCutHz = sweepUp(WaveMix.sweep(p), 20f, 950f)
@@ -439,7 +440,7 @@ enum class CrossmixStyle(
         // only one kick at a time: the low end changes hands over half a beat that ends on the swap, where the next song lands
         if (!entersAtEnd) {
             val handed = ramp(beat, swap - 0.5f, swap)
-            out.bassCut = if (this == WaveEight) WaveMix.bassCut(p, outgoing)
+            out.bassCut = if (this == WaveEight || this == WaveAuto) WaveMix.bassCut(p, outgoing)
                 else if (outgoing) handed else 1f - handed
         }
         if (outgoing) {

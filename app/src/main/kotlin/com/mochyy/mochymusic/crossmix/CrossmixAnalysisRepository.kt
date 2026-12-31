@@ -213,6 +213,9 @@ class CrossmixAnalysisRepository(
         }
 
     /** lightweight BPM lookup for playlist rows: avoids deserializing waveform/energy arrays or thrashing the 16-entry analysis cache */
+    fun memoryBpm(mediaId: String): Float? =
+        bpmCache.get(mediaId)?.takeIf { it > 0 }?.toFloat()
+
     fun cachedReliableBpm(mediaId: String): Int? {
         memory.get(mediaId)?.let { analysis ->
             val bpm = reliableBpmOf(analysis)

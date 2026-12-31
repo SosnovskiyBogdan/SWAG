@@ -9,6 +9,16 @@ import kotlin.math.sin
 internal object WaveMix {
     const val beats = 32
     fun fits(ms: Double, matched: Boolean) = matched && ms in 8_000.0..28_000.0
+    // Pick a musical length before scoring actual downbeats and vocal overlap.
+    fun preferredBeats(energyJump: Float, keyDistance: Int?, voiceOverlap: Float): Int = when {
+        energyJump >= .36f || voiceOverlap >= .46f || (keyDistance ?: 0) >= 4 -> 8
+        energyJump >= .18f || voiceOverlap >= .18f || (keyDistance ?: 0) >= 2 -> 16
+        else -> 32
+    }
+
+    fun adaptiveFits(beats: Int, ms: Double, matched: Boolean): Boolean =
+        matched && (beats == 8 || beats == 16 || beats == 32) && ms in 3000.0..28000.0
+
     private fun ease(p: Float): Float {
         val x = p.coerceIn(0f, 1f)
         return x * x * (3f - 2f * x)

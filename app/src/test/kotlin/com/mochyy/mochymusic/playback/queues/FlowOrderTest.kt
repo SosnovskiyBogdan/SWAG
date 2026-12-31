@@ -325,4 +325,29 @@ class FlowOrderTest {
         order.pairBonus = { _, _ -> 6 }
         assertEquals("other",order.arrange(listOf("skip","other"),{ it },{ it }).first())
     }
+
+    @Test fun liveBalanceKeepsHistoryAndChangesNextPage() {
+        val known = (0..40).map { "k$it" }.toSet()
+        val all = known.toList() + (0..40).map { "n$it" }
+        val order = FlowOrder(discovery = 0, familiar = known)
+        fun page() = order.page(all, 10, { it }, { it })
+        val a = page()
+        order.retune(100)
+        val b = page()
+        order.retune(50)
+        val c = page()
+        assertEquals(10,a.count { it in known })
+        assertEquals(0,b.count { it in known })
+        assertEquals(5,c.count { it in known })
+        assertEquals(30,(a+b+c).distinct().size)
+    }
+
+    @Test fun balanceCannotResurrectPlayedTracks() {
+        val order = FlowOrder(discovery = 50)
+        val ids = listOf("a","b","c")
+        order.arrange(ids,{ it },{ it })
+        order.retune(-30)
+        order.retune(320)
+        assertEquals(emptyList<String>(), order.arrange(ids,{ it },{ it }))
+    }
 }

@@ -5,7 +5,14 @@ import com.mochyy.mochymusic.extensions.metadata
 import com.mochyy.mochymusic.extensions.isManualQueued
 
 /** Only the personal queue may reorder the upcoming window. Keep the buffered next song. */
-internal class FlowSession(val seed: String, val familiar: Set<String>, val discovery: Int) {
+internal class FlowSession(val seed: String, val familiar: Set<String>, initialDiscovery: Int) {
+    @Volatile var discovery = initialDiscovery
+        private set
+
+    fun retune(player: Player, percent: Int) {
+        discovery = percent.coerceIn(0, 100)
+        refresh(player, force = true)
+    }
     var pairBonus: ((String, String) -> Int)? = null
     private var last = -6
     private val skips = FlowSkipWindow()
@@ -21,10 +28,12 @@ internal class FlowSession(val seed: String, val familiar: Set<String>, val disc
         if (player.shuffleModeEnabled || position < 0 || (!force && position - last in 0..5)) return
         last = position
         val start = position + 2
-        val end = minOf(start + 10, player.mediaItemCount)
+        val limit = minOf(start + (if (force) 18 else 10), player.mediaItemCount)
+        // A manual request is a boundary. Never move an item across it.
+        val end = (start until limit).firstOrNull { player.getMediaItemAt(it).isManualQueued } ?: limit
         if (end <= start) return
         val items = (start until end).map(player::getMediaItemAt)
-        if (items.any { it.isManualQueued } || items.distinctBy { it.mediaId }.size != items.size) return
+        if (items.distinctBy { it.mediaId }.size != items.size) return
         val order = FlowOrder(emptySet(), emptySet(), FlowTaste::artistWeight, discovery, familiar, FlowTaste::weight)
         order.pairBonus = pairBonus
         order.previousId = player.getMediaItemAt(start - 1).mediaId

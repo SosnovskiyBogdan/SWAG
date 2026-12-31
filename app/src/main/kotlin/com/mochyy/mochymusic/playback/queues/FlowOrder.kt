@@ -5,7 +5,7 @@ internal class FlowOrder(
     private val recent: Set<String> = emptySet(),
     private val preferred: Set<String> = emptySet(),
     private val artistTaste: (String) -> Int = { 0 },
-    private val discovery: Int? = null,
+    private var discovery: Int? = null,
     private val familiar: Set<String> = emptySet(),
     private val taste: (String) -> Int = { 0 },
 ) {
@@ -19,6 +19,13 @@ internal class FlowOrder(
     var pairBonus: ((String, String) -> Int)? = null
     var previousId: String? = null
     private var quota = 50
+    fun retune(percent: Int) {
+        val target = percent.coerceIn(0, 100)
+        if (discovery != target) {
+            discovery = target
+            quota = 50
+        }
+    }
     private val seen = linkedSetOf<String>()
     fun played(id: String) = id in seen
     private val artists = ArrayDeque<String>()

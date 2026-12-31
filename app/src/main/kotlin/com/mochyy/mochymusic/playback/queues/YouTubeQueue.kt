@@ -31,6 +31,7 @@ class YouTubeQueue(
     private val reserve: List<MediaMetadata> = emptyList(),
 ) : Queue {
     internal val session = if (flowRecent != null && preloadItem != null) FlowSession(preloadItem.id, familiar, novelty ?: 40) else null
+    internal var warmTempos: ((List<String>) -> Unit)? = null
     private val flow = isSongRadioEndpoint(endpoint)
     private var order = newOrder()
 
@@ -109,11 +110,13 @@ class YouTubeQueue(
         var related: com.mochyy.mochymusic.module.catalog.BrowseEndpoint? = null
         // Start from a ready mixed library without waiting on catalog IO. Refill
         // while there is still a page left, and retire repetitive continuations.
-        val ready = diverse() && (novelty == 0 || pending.keys.count { it !in familiar } >= 4)
+        val target = session?.discovery ?: novelty ?: 40
+        val requiredNew = (target * 12 + 50) / 100
+        val ready = diverse() && pending.keys.count { it !in familiar } >= requiredNew
         if (online && (!ready || (!initial && pending.size < 20))) {
             val token = continuation?.takeUnless { pagesFromStation >= 2 && probes.isNotEmpty() }
             val probe = if (token == null) probes.removeFirstOrNull() else null
-            val backup = if (probe != null && (!diverse() || (initial && (novelty ?: 0) >= 40))) {
+            val backup = if (probe != null && (!diverse() || (initial && target >= 40))) {
                 probes.removeFirstOrNull()
             } else null
             if (token != null || probe != null) {
@@ -166,10 +169,14 @@ class YouTubeQueue(
                 offer(fresh.items.take(70).map { it.toMediaItem() })
             }
         }
+        // Personal page loads run on IO; use only tempo headers, never decode audio.
+        val ids = listOfNotNull(order.previousId) + pending.keys.take(24)
+        warmTempos?.invoke(ids)
         return takePersonal()
     }
 
     private fun takePersonal(): List<MediaItem> {
+        session?.let { order.retune(it.discovery) }
         val candidates = pending.values.distinctBy { it.recording() }
         val page = order.page(candidates, if (diverse()) 12 else 5, { it.mediaId }, { it.credit() })
         for (item in page) {
