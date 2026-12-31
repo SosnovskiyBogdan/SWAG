@@ -42,7 +42,9 @@ internal fun QuickListening(open: (String) -> Unit, modifier: Modifier) {
         com.mochyy.mochymusic.crossmix.CrossmixStyle.WaveEight.name
     val waveAuto = mode == CrossmixMode.CROSSMIX && prefs?.get(CrossmixStyleKey) ==
         com.mochyy.mochymusic.crossmix.CrossmixStyle.WaveAuto.name
-    val modeLabel = if (waveAuto) "Волна · Авто" else if (wave) "Волна · 8 тактов" else when (mode) {
+    val relay = mode == CrossmixMode.CROSSMIX && prefs?.get(CrossmixStyleKey) ==
+        com.mochyy.mochymusic.crossmix.CrossmixStyle.Relay.name
+    val modeLabel = if (relay) "Перелив · DJ" else if (waveAuto) "Волна · Авто" else if (wave) "Волна · 8 тактов" else when (mode) {
         CrossmixMode.AUTO_CROSSFADE -> "Плавный переход"
         CrossmixMode.CROSSMIX -> "Микс с эффектами"
         CrossmixMode.MANUAL_CROSSFADE -> "Своя длительность"
@@ -96,6 +98,10 @@ internal fun QuickListening(open: (String) -> Unit, modifier: Modifier) {
                                     it[CrossfadeEnabledKey] = on
                                 } }
                             }, description = "Плавно сводит соседние песни. Заменяет выбранный режим."))
+                        add(switchItem("QuickRelay", "Перелив · DJ", painterResource(R.drawable.graphic_eq),
+                            waveAuto, { enabled ->
+                                scope.launch { context.dataStore.edit { it.setAdaptiveWave(enabled, true) } }
+                            }, description = "Наложение в конце песни · 4–8 тактов. При выключении — автопереход."))
                         add(switchItem("QuickWaveAuto", "Волна · Авто", painterResource(R.drawable.graphic_eq),
                             waveAuto, { enabled ->
                                 scope.launch { context.dataStore.edit { it.setAdaptiveWave(enabled) } }
@@ -298,9 +304,9 @@ private fun ListeningHelp(mode: String, dismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = { dismiss() }) { Text("Закрыть") } })
 }
 
-internal fun androidx.datastore.preferences.core.MutablePreferences.setAdaptiveWave(enabled: Boolean) {
+internal fun androidx.datastore.preferences.core.MutablePreferences.setAdaptiveWave(enabled: Boolean, relay: Boolean = false) {
     this[CrossmixModeKey] = (if (enabled) CrossmixMode.CROSSMIX else CrossmixMode.AUTO_CROSSFADE).name
     this[CrossfadeEnabledKey] = true
-    this[CrossmixStyleKey] = if (enabled) com.mochyy.mochymusic.crossmix.CrossmixStyle.WaveAuto.name else CrossmixStyleAuto
+    this[CrossmixStyleKey] = if (!enabled) CrossmixStyleAuto else if (relay) com.mochyy.mochymusic.crossmix.CrossmixStyle.Relay.name else com.mochyy.mochymusic.crossmix.CrossmixStyle.WaveAuto.name
     if (enabled) this[CrossmixTempoMatchKey] = CrossmixTempoMatch.FULL.name
 }

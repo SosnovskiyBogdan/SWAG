@@ -126,6 +126,16 @@ object CrossmixPlanner {
         // nothing to plan around: a plain fade, or with always mix on, a real blend counted in seconds
         fun noPlan(): CrossmixPlan {
             val cap = min(naturalEnd.coerceAtLeast(1L).toDouble(), MaxUnmatchedOverlapMs * settings.length.scale)
+            if (settings.style == CrossmixStyle.Relay) {
+                val limit = minOf(naturalEnd.coerceAtLeast(1L), incoming.durationMs.takeIf { it > 0 }?.let { (it / 2).coerceAtLeast(1L) } ?: 8000L, 8000L)
+                // Anchor the start on a real outgoing bar even if the two grids cannot lock.
+                val bar = out?.takeIf { it.isBeatReliable }?.barStartsMs()?.firstOrNull {
+                    naturalEnd - it in 4000L..limit
+                }
+                val ms = bar?.let { naturalEnd - it } ?: minOf(limit, 6000L)
+                return smoothFade(outgoing, incoming, naturalEnd, ms).copy(
+                    style = CrossmixStyle.Relay, outStartMs = naturalEnd - ms)
+            }
             if (settings.style == CrossmixStyle.WaveAuto) {
                 // Never pretend to lock a drifting grid. Finish near the last audible
                 // sample instead of cutting a whole verse after the last lyric.
@@ -178,7 +188,9 @@ object CrossmixPlanner {
             val locked = tempo != null && (style.needsBeatMatch || !style.entersAtEnd)
             for (length in style.lengths) {
                 // overlaps stay short: long ones only for two calm songs that lock together, or when the listener asked for long
-                if (style == CrossmixStyle.WaveAuto) {
+                if (style == CrossmixStyle.Relay) {
+                    if (length * outGrid.periodMs !in 6500.0..22000.0) continue
+                } else if (style == CrossmixStyle.WaveAuto) {
                     if (!WaveMix.adaptiveFits(length, length * outGrid.periodMs, tempo != null)) continue
                  } else if (style == CrossmixStyle.WaveEight) {
                     if (!WaveMix.fits(length * outGrid.periodMs, tempo != null)) continue
@@ -195,7 +207,9 @@ object CrossmixPlanner {
                     val match = if (locked && exit.steady) beatMatch(inc!!, landing.timeMs, tempo!!, period, maxSpeedUp) else null
                     if (style.needsBeatMatch && match == null) continue
                     // The local beats can drift or fail to lock even when the global grids matched.
-                    if (style == CrossmixStyle.WaveAuto) {
+                    if (style == CrossmixStyle.Relay) {
+                        if (naturalEnd - end > 8 * period || length * period !in 6500.0..22000.0) continue
+                    } else if (style == CrossmixStyle.WaveAuto) {
                         if (!WaveMix.adaptiveFits(length, length * period, match != null)) continue
                      } else if (style == CrossmixStyle.WaveEight) {
                         if (!WaveMix.fits(length * period, match != null)) continue
@@ -220,7 +234,10 @@ object CrossmixPlanner {
                         beatMatched = match != null,
                         inStartBeat = heardFrom - preRoll,
                     )
-                    val lengthFit = if (style == CrossmixStyle.WaveAuto) {
+                    val lengthFit = if (style == CrossmixStyle.Relay) {
+                        val target = if (keyClash || vocalPair > .2f) 16 else 32
+                        3f - abs(length - target) / 8f - ((naturalEnd - end) / period).toFloat() * .3f
+                    } else if (style == CrossmixStyle.WaveAuto) {
                         val desired = WaveMix.preferredBeats(abs(out.vibe.energy - (inc?.vibe?.energy ?: out.vibe.energy)),
                             keyDistance, vocalPair)
                         if (length > desired) continue
@@ -245,10 +262,10 @@ object CrossmixPlanner {
 
         // the listener's own style first; when it can't play here (it needs a beat match these two don't have), the planner picks as usual
         settings.style?.let { consider(it, picked = true) }
-        if (candidates.isEmpty() && settings.style == CrossmixStyle.WaveAuto) return noPlan()
+        if (candidates.isEmpty() && (settings.style == CrossmixStyle.WaveAuto || settings.style == CrossmixStyle.Relay)) return noPlan()
         if (candidates.isEmpty()) {
             for (style in CrossmixStyle.entries) {
-                if (style.use == StyleUse.Flavour) continue
+                if (style == CrossmixStyle.Relay || style.use == StyleUse.Flavour) continue
                 if (!settings.stunts && style.use != StyleUse.Everyday) continue
                 consider(style, picked = false)
             }

@@ -121,12 +121,13 @@ enum class CrossmixStyle(
     FarAway(R.string.s3_crossmix_style_far_away, false, false, intArrayOf(8, 16), tailBeats = 8, use = StyleUse.Everyday),
     Dampen(R.string.s3_crossmix_style_dampen, false, false, intArrayOf(8, 16), tailBeats = 6, use = StyleUse.Everyday),
     WaveEight(R.string.swag_wave_eight, true, false, intArrayOf(WaveMix.beats)),
-    WaveAuto(R.string.swag_wave_auto, true, false, intArrayOf(8,16,32));
+    WaveAuto(R.string.swag_wave_auto, true, false, intArrayOf(8,16,32)),
+    Relay(R.string.swag_relay, true, false, intArrayOf(16,24,32));
 
     val label: String get() = runCatching { App.string(labelRes) }.getOrDefault(name)
 
     /** the beat the low end changes hands and the next song's landing is heard: the end for a drop, otherwise up to two bars before it */
-    fun swapAt(length: Int): Int = if (this == WaveEight || this == WaveAuto) length / 2 else if (entersAtEnd) length else length - min(8, length / 2)
+    fun swapAt(length: Int): Int = if (this == Relay) length - 8 else if (this == WaveEight || this == WaveAuto) length / 2 else if (entersAtEnd) length else length - min(8, length / 2)
 
     /** both songs really play together in it: not a drop at the very end, not one fading away behind the other */
     val blendsBoth: Boolean get() = !entersAtEnd && this != FarAway && this != Dampen
@@ -138,6 +139,18 @@ enum class CrossmixStyle(
         val swapShare = (swap / length).coerceIn(0.1f, 1f)
         val outgoing = role == CrossmixRole.Outgoing
         when (this) {
+            Relay -> {
+                // Bring in the percussion early. Equal power at the downbeat, two bars to clear.
+                val phase = if (beat < swap) .5f * ramp(beat, 0f, swap)
+                    else .5f + .5f * ramp(beat, swap, length)
+                out.gain = if (outgoing) fadeOut(phase).coerceAtLeast(0f) else fadeIn(phase)
+                if (outgoing) {
+                    out.highCutHz = sweepDown(ramp(beat, swap, length), OpenHz, 1400f)
+                    out.reverbSend = .09f * ramp(beat, swap - 2f, swap) * (1f - phase)
+                } else {
+                    out.lowCutHz = sweepDown(ramp(beat, 0f, swap), 460f, 20f)
+                }
+            }
             WaveEight, WaveAuto -> {
                 out.gain = WaveMix.gain(p, outgoing)
                 if (outgoing) {

@@ -73,4 +73,49 @@ class WavePlannerTest {
         assertFalse(plan.beatMatched)
         assertEquals(115200L,plan.outStartMs)
     }
+
+    private fun relay(a: CrossmixTrackInput, b: CrossmixTrackInput) =
+        CrossmixPlanner.plan(a, b, CrossmixSettings(style = CrossmixStyle.Relay))
+
+    @Test fun relayOverlapsNearEnd() {
+        for ((a,b) in listOf(120f to 120f, 75f to 148f, 128f to 126f)) {
+            val plan = relay(track(a,163000), track(b,204000))
+            assertEquals(CrossmixStyle.Relay, plan.style)
+            assertTrue("$a to $b", plan.beatMatched)
+            assertEquals(8, plan.lengthBeats - plan.swapBeat)
+            assertTrue(163000 - plan.outMediaAt(plan.effectiveLengthBeats) in 0.0..(8 * plan.outBeatMs + 1))
+            assertTrue(plan.inStartMs >= 0L)
+        }
+    }
+
+    @Test fun relayFallbackKeepsIntro() {
+        val plan = relay(track(75f,163000), track(111f,204000))
+        assertFalse(plan.beatMatched)
+        assertEquals(0L,plan.inStartMs)
+        assertTrue(163000 - plan.outStartMs in 4000L..8000L)
+        assertEquals(0L, plan.outStartMs % 3200L)
+    }
+
+    @Test fun relayShortIncoming() {
+        val plan = relay(CrossmixTrackInput("a",120000,null,null), CrossmixTrackInput("b",6000,null,null))
+        assertEquals(117000L,plan.outStartMs)
+        assertEquals(0L,plan.inStartMs)
+    }
+
+    @Test fun relayPowerAndBass() {
+        val a = FxParams()
+        val b = FxParams()
+        for (length in CrossmixStyle.Relay.lengths) {
+            val swap = length - 8
+            for (i in 0..length*20) {
+                val beat = i / 20f
+                CrossmixStyle.Relay.evaluate(CrossmixRole.Outgoing,beat,length.toFloat(),swap.toFloat(),0,a)
+                CrossmixStyle.Relay.evaluate(CrossmixRole.Incoming,beat,length.toFloat(),swap.toFloat(),0,b)
+                assertEquals(1f,a.gain*a.gain+b.gain*b.gain,.001f)
+                assertEquals(1f,a.bassCut+b.bassCut,.001f)
+                if (i == swap*20) assertEquals(0f,b.bassCut,.001f)
+                if (i in 1 until length*20) assertTrue(a.gain > 0 && b.gain > 0)
+            }
+        }
+    }
 }

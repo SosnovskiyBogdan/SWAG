@@ -1,4 +1,5 @@
 <resources>
     <string name="swag_wave_eight">Wave · 8 bars</string>
     <string name="swag_wave_auto">Wave · Auto</string>
+    <string name="swag_relay">Beat Relay</string>
 </resources>

@@ -343,7 +343,7 @@ class CrossmixDirector(
             } else {
                 // an album that runs straight from one track into the next is alredy continuous, any mix would only break it so it plays gapless as recorded
                 val album = host.albumOf(outgoing.currentMediaItemIndex)
-                if (album != null && album == host.albumOf(nextIndex) && outAnalysis != null && inAnalysis != null &&
+                if (plannerSettings().style != CrossmixStyle.Relay && album != null && album == host.albumOf(nextIndex) && outAnalysis != null && inAnalysis != null &&
                     outAnalysis.complete && outAnalysis.trailingSilenceStartMs >= durationMs - SeamlessMs &&
                     inAnalysis.leadingSilenceEndMs <= SeamlessMs
                 ) {
