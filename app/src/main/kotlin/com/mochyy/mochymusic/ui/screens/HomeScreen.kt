@@ -653,7 +653,7 @@ fun HomeScreen(
                                 title = playlist.playlist.name,
                                 items = songs,
                                 playlistId = playlist.id,
-                                disableShuffle = playlist.playlist.mixItEnabled,
+                                disableShuffle = false,
                             ),
                         )
                     }

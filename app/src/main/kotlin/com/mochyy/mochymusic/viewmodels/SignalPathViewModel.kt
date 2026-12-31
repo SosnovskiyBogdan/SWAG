@@ -153,8 +153,8 @@ class SignalPathViewModel @Inject constructor(
     private val CrossmixMode.label: Int
         get() = when (this) {
             CrossmixMode.OFF -> R.string.lab_transition_off
-            CrossmixMode.AUTO_CROSSFADE -> R.string.lab_transition_auto
-            CrossmixMode.MANUAL_CROSSFADE -> R.string.lab_transition_manual
-            CrossmixMode.CROSSMIX -> R.string.lab_transition_crossmix
+            CrossmixMode.AUTO_CROSSFADE -> R.string.swag_relay
+            CrossmixMode.MANUAL_CROSSFADE -> R.string.swag_relay
+            CrossmixMode.CROSSMIX -> R.string.swag_relay
         }
 }

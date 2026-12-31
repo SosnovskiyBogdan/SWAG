@@ -1,4 +1,5 @@
 package com.mochyy.mochymusic.ui.screens.setup
+import com.mochyy.mochymusic.ui.screens.settings.setRelay
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -71,7 +72,7 @@ internal fun FlowSetup(auto: Boolean, dismiss: () -> Unit) {
     var custom by rememberSaveable { mutableStateOf("") }
     var style by rememberSaveable { mutableStateOf(initial[PlayerStyleKey] ?: PlayerStyle.FLAGSHIP.name) }
     var travel by rememberSaveable { mutableStateOf(initial[TrainBufferKey] ?: false) }
-    var cross by rememberSaveable { mutableStateOf(initial[CrossfadeEnabledKey] ?: false) }
+    var cross by rememberSaveable { mutableStateOf(com.mochyy.mochymusic.constants.transitionModeOf(initial) != com.mochyy.mochymusic.constants.CrossmixMode.OFF) }
     var hide by rememberSaveable { mutableStateOf(initial[HideExplicitKey] ?: false) }
     var black by rememberSaveable { mutableStateOf(initial[PureBlackKey] ?: false) }
     var swipe by rememberSaveable { mutableStateOf(initial[PlayerSwipeDownAnywhereKey] ?: false) }
@@ -93,7 +94,7 @@ internal fun FlowSetup(auto: Boolean, dismiss: () -> Unit) {
                         if (wave != (initial[SeekBarStyleKey] == "M3_EXPRESSIVE")) out[SeekBarStyleKey] = if (wave) "M3_EXPRESSIVE" else "DEFAULT"
                         if (style != (initial[PlayerStyleKey] ?: PlayerStyle.FLAGSHIP.name)) out[PlayerStyleKey] = style
                         if (travel != (initial[TrainBufferKey] ?: false)) out[TrainBufferKey] = travel
-                        if (cross != (initial[CrossfadeEnabledKey] ?: false)) out[CrossfadeEnabledKey] = cross
+                        out.setRelay(cross)
                         if (hide != (initial[HideExplicitKey] ?: false)) out[HideExplicitKey] = hide
                     }
                 }
@@ -157,7 +158,7 @@ internal fun FlowSetup(auto: Boolean, dismiss: () -> Unit) {
                             setting("Жест сворачивания","Проведи вниз в любой части плеера.",swipe) { swipe = it }
                             setting("Волна на шкале","Анимированная полоса перемотки в основном плеере.",wave) { wave = it }
                             setting("В поездке","Больше запаса звука при слабом сигнале. Расход трафика может вырасти.",travel) { travel = it }
-                            setting("Кроссфейд","Плавный переход между песнями.",cross) { cross = it }
+                            setting("Перелив · DJ","Следующий трек вступает в ритм предыдущего.",cross) { cross = it }
                             setting("Скрывать 18+","Фильтровать записи с пометкой Explicit.",hide) { hide = it }
                         }
                     }

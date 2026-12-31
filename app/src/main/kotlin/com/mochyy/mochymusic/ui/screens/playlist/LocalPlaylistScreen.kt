@@ -230,11 +230,11 @@ fun LocalPlaylistScreen(
     val (appTransitionMode) = rememberEnumPreference(CrossmixModeKey, defaultValue = DefaultTransitionMode)
     val (manualCrossfadeDuration) = rememberPreference(CrossfadeDurationKey, defaultValue = 5f)
     var showSortDialog by remember { mutableStateOf(false) }
-    var isMixItMode by rememberSaveable { mutableStateOf(viewModel.startInMixIt) }
+    var isMixItMode by remember { mutableStateOf(false) }
     val (accountName) = rememberPreference(AccountNameKey, "")
     val (profilePicUri) = rememberPreference(ProfilePicUriKey, "")
 
-    val mixItEnabled = playlist?.playlist?.mixItEnabled == true
+    val mixItEnabled = false
     val mixItFallback = remember(playlist?.playlist?.mixItFallback) {
         MixItFallbackMode.fromName(playlist?.playlist?.mixItFallback)
     }
@@ -248,13 +248,6 @@ fun LocalPlaylistScreen(
         }
     }
 
-    LaunchedEffect(viewModel.startInMixIt) {
-        if (viewModel.startInMixIt) {
-            onSortTypeChange(PlaylistSongSortType.CUSTOM)
-            viewModel.setMixItEnabled(true)
-            playerConnection.notifyMixItChanged(viewModel.playlistId)
-        }
-    }
 
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -558,7 +551,7 @@ fun LocalPlaylistScreen(
                 },
                 startIndex = startIndex,
                 playlistId = if (shuffled) null else current.id,
-                disableShuffle = !shuffled && current.playlist.mixItEnabled,
+                disableShuffle = false,
             )
         )
         database.query { insert(PlaylistEvent(playlistId = current.id, timestamp = LocalDateTime.now())) }
@@ -623,7 +616,6 @@ fun LocalPlaylistScreen(
                     mixItEnabled = mixItEnabled,
                     mixItCustomCount = activeCustomCount,
                     mixItFallbackLabel = fallbackLabel,
-                    onMixIt = { enterMixItMode() },
                     navController = navController,
                     // only playlists that live here can be shared: not youtube's, and not a copy that follows someone else's
                     onCollaborate = if (currentPlaylist.playlist.browseId == null && currentPlaylist.playlist.remoteRole != com.mochyy.mochymusic.social.SharedPlaylists.Follower) {

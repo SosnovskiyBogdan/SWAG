@@ -38,18 +38,8 @@ internal fun QuickListening(open: (String) -> Unit, modifier: Modifier) {
     var expanded by rememberSaveable { mutableIntStateOf(-1) }
     val sections = listOf("Звук и переходы","Текст песен","Сеть и поездки")
     val mode = prefs?.let { transitionModeOf(it) } ?: DefaultTransitionMode
-    val wave = mode == CrossmixMode.CROSSMIX && prefs?.get(CrossmixStyleKey) ==
-        com.mochyy.mochymusic.crossmix.CrossmixStyle.WaveEight.name
-    val waveAuto = mode == CrossmixMode.CROSSMIX && prefs?.get(CrossmixStyleKey) ==
-        com.mochyy.mochymusic.crossmix.CrossmixStyle.WaveAuto.name
-    val relay = mode == CrossmixMode.CROSSMIX && prefs?.get(CrossmixStyleKey) ==
-        com.mochyy.mochymusic.crossmix.CrossmixStyle.Relay.name
-    val modeLabel = if (relay) "Перелив · DJ" else if (waveAuto) "Волна · Авто" else if (wave) "Волна · 8 тактов" else when (mode) {
-        CrossmixMode.AUTO_CROSSFADE -> "Плавный переход"
-        CrossmixMode.CROSSMIX -> "Микс с эффектами"
-        CrossmixMode.MANUAL_CROSSFADE -> "Своя длительность"
-        CrossmixMode.OFF -> "Без наложения"
-    }
+    val relay = mode != CrossmixMode.OFF
+    val modeLabel = if (relay) "Перелив · DJ" else "Переходы выключены"
     val reading = RomanizeLanguageKeys.any { prefs?.get(it) == true }
     val (normalize,setNormalize) = rememberPreference(AudioNormalizationKey,true)
     val (translate,setTranslate) = rememberPreference(TranslateLyricsKey,false)
@@ -91,35 +81,13 @@ internal fun QuickListening(open: (String) -> Unit, modifier: Modifier) {
                         if (selected) "Свернуть" else "Развернуть") }))
                 if (selected) when (index) {
                     0 -> {
-                        add(switchItem("QuickFade", "Автопереход", painterResource(R.drawable.graphic_eq),
-                            mode == CrossmixMode.AUTO_CROSSFADE, { on ->
-                                scope.launch { context.dataStore.edit {
-                                    it[CrossmixModeKey] = (if (on) CrossmixMode.AUTO_CROSSFADE else CrossmixMode.OFF).name
-                                    it[CrossfadeEnabledKey] = on
-                                } }
-                            }, description = "Плавно сводит соседние песни. Заменяет выбранный режим."))
                         add(switchItem("QuickRelay", "Перелив · DJ", painterResource(R.drawable.graphic_eq),
-                            waveAuto, { enabled ->
-                                scope.launch { context.dataStore.edit { it.setAdaptiveWave(enabled, true) } }
-                            }, description = "Наложение в конце песни · 4–8 тактов. При выключении — автопереход."))
-                        add(switchItem("QuickWaveAuto", "Волна · Авто", painterResource(R.drawable.graphic_eq),
-                            waveAuto, { enabled ->
-                                scope.launch { context.dataStore.edit { it.setAdaptiveWave(enabled) } }
-                            }, description = "От 2 до 8 тактов под ритм и вокал. При выключении — автопереход."))
-                        add(switchItem("QuickWave", "Волна · 8 тактов", painterResource(R.drawable.equalizer),
-                            wave, { enabled ->
-                                scope.launch { context.dataStore.edit {
-                                    it[CrossmixModeKey] = (if (enabled) CrossmixMode.CROSSMIX else CrossmixMode.AUTO_CROSSFADE).name
-                                    it[CrossfadeEnabledKey] = true
-                                    it[CrossmixStyleKey] = if (enabled) com.mochyy.mochymusic.crossmix.CrossmixStyle.WaveEight.name else CrossmixStyleAuto
-                                    if (enabled) {
-                                        it[CrossmixTempoMatchKey] = CrossmixTempoMatch.FULL.name
-                                    }
-                                } }
-                            }, description = "Сведение с подстройкой темпа и передачей баса. При выключении — автопереход."))
+                            relay, { enabled ->
+                                scope.launch { context.dataStore.edit { it.setRelay(enabled) } }
+                            }, description = "Наложение в конце песни · 4–8 тактов."))
                         add(switchItem("QuickVolume", "Выравнивать громкость", painterResource(R.drawable.volume_up),
                             normalize, setNormalize, description = "Уменьшает разницу громкости между записями"))
-                        add(linkItem("QuickMix", "Все режимы перехода", painterResource(R.drawable.tune),
+                        add(linkItem("QuickMix", "Настроить переходы", painterResource(R.drawable.tune),
                             onClick = { open("crossmix_settings") }))
                     }
                     1 -> {
@@ -213,7 +181,7 @@ internal fun QuickListening(open: (String) -> Unit, modifier: Modifier) {
         confirmButton = { TextButton(onClick = { looks = false }) { Text("Закрыть") } })
     if (help) ListeningHelp(modeLabel) { help = false }
     if (news) AlertDialog(onDismissRequest = { news = false }, title = { Text("SWAG 12.1") },
-        text = { Text("В FLOW появился режим «Энергия». Знакомые песни чередуются с открытиями.\n\nВ быстрых настройках можно выбрать один из шести стилей плеера.\n\nВ статистике выберите день недели, чтобы увидеть активность по часам.\n\nАвтопереход учитывает ритм, когда доступны данные обоих треков.") },
+        text = { Text("В FLOW появился режим «Энергия». Знакомые песни чередуются с открытиями.\n\nВ быстрых настройках можно выбрать один из шести стилей плеера.\n\nВ статистике выберите день недели, чтобы увидеть активность по часам.\n\nПерелив · DJ учитывает ритм, когда доступны данные обоих треков.") },
         confirmButton = { TextButton(onClick = { news = false }) { Text("Понятно") } })
 }
 
@@ -225,11 +193,11 @@ private fun MoreSettings(label: String, onClick: () -> Unit) {
 @Composable
 internal fun TransitionGuide() {
     var show by rememberSaveable { mutableStateOf(false) }
-    MoreSettings("Как выбрать режим перехода?") { show=true }
+    MoreSettings("Как работает Перелив · DJ?") { show=true }
     if (show) AlertDialog(
         onDismissRequest={show=false},
         title={Text("Переходы между песнями")},
-        text={Text("Автоматический — плавная смена громкости. Подходит для обычного прослушивания.\n\nРучной — длительность задаёшь сам.\n\nМикс — может менять темп и добавлять эффекты. Если слышишь скачки громкости, выбери автоматический.\n\nБез наложения — песни идут по очереди. Подходит для концертных альбомов и аудиокниг.")},
+        text={Text("Следующий трек вступает за 4–8 тактов до конца. Бас переходит на сильной доле. Если ритм не совпадает, наложение сокращается. При выключении песни звучат по очереди.")},
         confirmButton={TextButton(onClick={show=false}) {Text("Понятно")}}
     )
 }
@@ -304,9 +272,9 @@ private fun ListeningHelp(mode: String, dismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = { dismiss() }) { Text("Закрыть") } })
 }
 
-internal fun androidx.datastore.preferences.core.MutablePreferences.setAdaptiveWave(enabled: Boolean, relay: Boolean = false) {
-    this[CrossmixModeKey] = (if (enabled) CrossmixMode.CROSSMIX else CrossmixMode.AUTO_CROSSFADE).name
-    this[CrossfadeEnabledKey] = true
-    this[CrossmixStyleKey] = if (!enabled) CrossmixStyleAuto else if (relay) com.mochyy.mochymusic.crossmix.CrossmixStyle.Relay.name else com.mochyy.mochymusic.crossmix.CrossmixStyle.WaveAuto.name
-    if (enabled) this[CrossmixTempoMatchKey] = CrossmixTempoMatch.FULL.name
+internal fun androidx.datastore.preferences.core.MutablePreferences.setRelay(enabled: Boolean) {
+    this[CrossmixModeKey] = (if (enabled) CrossmixMode.CROSSMIX else CrossmixMode.OFF).name
+    this[CrossfadeEnabledKey] = enabled
+    this[CrossmixStyleKey] = com.mochyy.mochymusic.crossmix.CrossmixStyle.Relay.name
+    this[CrossmixTempoMatchKey] = CrossmixTempoMatch.FULL.name
 }

@@ -71,8 +71,8 @@ internal fun rememberStatsInput(service: MusicService, mediaId: String, duration
     }
 
     val transitions = when (runCatching { CrossmixMode.valueOf(crossmixMode) }.getOrNull()) {
-        CrossmixMode.CROSSMIX -> stringResource(R.string.pc_stat_crossmix)
-        CrossmixMode.AUTO_CROSSFADE, CrossmixMode.MANUAL_CROSSFADE -> stringResource(R.string.pc_stat_crossfade)
+        CrossmixMode.CROSSMIX -> stringResource(R.string.swag_relay)
+        CrossmixMode.AUTO_CROSSFADE, CrossmixMode.MANUAL_CROSSFADE -> stringResource(R.string.swag_relay)
         else -> null
     }
     val activeDevice = devices.firstOrNull { it.isActive }

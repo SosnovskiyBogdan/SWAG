@@ -350,4 +350,26 @@ class FlowOrderTest {
         order.retune(320)
         assertEquals(emptyList<String>(), order.arrange(ids,{ it },{ it }))
     }
+
+    @Test fun prefersBridgeWithCompatibleFollowUp() {
+        val order = FlowOrder()
+        order.previousId = "seed"
+        order.pairBonus = { from, to ->
+            when {
+                from == "seed" && to != "finish" -> 4
+                from == "bridge" && to == "finish" -> 6
+                else -> 0
+            }
+        }
+        assertEquals(listOf("bridge", "finish", "solo"),
+            order.arrange(listOf("solo", "bridge", "finish"), { it }, { it }))
+    }
+
+    @Test fun bridgeDoesNotOverrideArtistSpacing() {
+        val order = FlowOrder()
+        order.previousId = "seed"
+        order.rememberArtist("same")
+        order.pairBonus = { _, _ -> 6 }
+        assertEquals("other", order.arrange(listOf("same", "other"), { it }, { it }).first())
+    }
 }

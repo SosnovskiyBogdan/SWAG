@@ -235,9 +235,7 @@ internal fun safeSettingOptionRes(settingId: String, value: String): Int? = when
         else -> null
     }
     "crossmixmode" -> when (value) {
-        "CROSSMIX" -> R.string.xmix_crossmix
-        "AUTO_CROSSFADE" -> R.string.link_transition_auto
-        "MANUAL_CROSSFADE" -> R.string.xmix_manual
+        "CROSSMIX", "AUTO_CROSSFADE", "MANUAL_CROSSFADE" -> R.string.swag_relay
         "OFF" -> R.string.link_transition_off
         else -> null
     }

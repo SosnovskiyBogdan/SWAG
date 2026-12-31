@@ -130,38 +130,15 @@ internal class LinkSettings(context: Context) {
             options = { context, _ ->
                 listOf(
                     CrossmixMode.OFF.name to context.getString(R.string.link_transition_off),
-                    CrossmixMode.AUTO_CROSSFADE.name to context.getString(R.string.link_transition_auto),
-                    CrossmixMode.MANUAL_CROSSFADE.name to context.getString(R.string.link_transition_manual),
-                    CrossmixMode.CROSSMIX.name to context.getString(R.string.link_transition_crossmix),
+                    CrossmixMode.CROSSMIX.name to context.getString(R.string.swag_relay),
                 )
             },
             read = { prefs, _ -> transitionOf(prefs).name },
             write = { context, _, value ->
-                val mode = CrossmixMode.valueOf(value)
+                val mode = if (value == CrossmixMode.OFF.name) CrossmixMode.OFF else CrossmixMode.CROSSMIX
                 context.dataStore.edit { prefs ->
                     prefs[CrossmixModeKey] = mode.name
                     prefs[CrossfadeEnabledKey] = mode != CrossmixMode.OFF
-                    if (mode == CrossmixMode.AUTO_CROSSFADE) prefs[CrossfadeDurationKey] = AutoCrossfadeSeconds
-                }
-            },
-        ),
-        LinkSetting.Slider(
-            key = "crossfadeSeconds",
-            section = R.string.link_section_playback,
-            title = R.string.link_setting_crossfade_length,
-            min = 1f,
-            max = 20f,
-            step = 1f,
-            read = { prefs, _ -> (prefs[CrossfadeDurationKey] ?: AutoCrossfadeSeconds).coerceIn(1f, 20f) },
-            write = { context, _, seconds ->
-                context.dataStore.edit { prefs ->
-                    prefs[CrossfadeDurationKey] = seconds.coerceIn(1f, 20f)
-                    // auto ignores the length, so picking one means the person wants their own
-                    val mode = transitionOf(prefs)
-                    if (mode == CrossmixMode.AUTO_CROSSFADE || mode == CrossmixMode.OFF) {
-                        prefs[CrossmixModeKey] = CrossmixMode.MANUAL_CROSSFADE.name
-                        prefs[CrossfadeEnabledKey] = true
-                    }
                 }
             },
         ),

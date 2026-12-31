@@ -159,7 +159,7 @@ private val RecommendedOptions = listOf(
         timely = { it.usbDac },
     ),
     RecommendedSetting(
-        titleRes = R.string.settings_rec_crossfade,
+        titleRes = R.string.swag_relay,
         pageRes = R.string.settings_audio_lab_category,
         route = "crossmix_settings",
         icon = { painterResource(R.drawable.linear_scale) },

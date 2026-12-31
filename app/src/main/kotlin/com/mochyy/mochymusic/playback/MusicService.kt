@@ -420,7 +420,7 @@ class MusicService :
     private var crossfadeDuration = 5000f
     private var crossfadeGapless = true
     private var crossmixMode = CrossmixMode.OFF
-    private var crossmixSettings = CrossmixSettings.Default
+    private var crossmixSettings = CrossmixSettings(style = CrossmixStyle.Relay, stunts = false)
     private var crossfadeTriggerJob: Job? = null
 
     private val secondaryPlayerListener = object : Player.Listener {
@@ -779,7 +779,7 @@ class MusicService :
     @Volatile private var activePlaylistTransitions: Map<Pair<String, String>, com.mochyy.mochymusic.db.entities.PlaylistTransition> = emptyMap()
 
     private fun observeActivePlaylistMixIt(playlistId: String?) {
-        if (activePlaylistId == playlistId && (playlistId == null || mixItObserverJob?.isActive == true)) return
+        if (activePlaylistId == playlistId) return
         activePlaylistId = playlistId
         activePlaylistIdFlow.value = playlistId
         mixItObserverJob?.cancel()
@@ -788,28 +788,6 @@ class MusicService :
         activePlaylistMixItEnabledFlow.value = false
         activePlaylistFallback = com.mochyy.mochymusic.mixit.MixItFallbackMode.APP_DEFAULT
         activePlaylistTransitions = emptyMap()
-        if (playlistId == null) return
-        mixItObserverJob = scope.launch {
-            kotlinx.coroutines.flow.combine(
-                database.playlist(playlistId),
-                database.playlistTransitions(playlistId),
-            ) { playlist, transitions ->
-                Triple(
-                    playlist?.playlist?.mixItEnabled == true,
-                    com.mochyy.mochymusic.mixit.MixItFallbackMode.fromName(playlist?.playlist?.mixItFallback),
-                    transitions.associateBy { it.fromSongId to it.toSongId },
-                )
-            }.collect { (enabled, fallback, map) ->
-                activePlaylistMixItEnabled = enabled
-                activePlaylistMixItEnabledFlow.value = enabled
-                activePlaylistFallback = fallback
-                activePlaylistTransitions = map
-                // Custom DSP transitions require offload disabled so the audio processor receives PCM
-                if (enabled) runCatching { player.setOffloadEnabled(false) }
-                crossmixDirector.onSettingsChanged()
-                scheduleCrossfade()
-            }
-        }
     }
 
     private fun useCrossmixEngine(engine: CrossmixEngine?) {
@@ -855,7 +833,12 @@ class MusicService :
         val keys = if (a.keyConfidence > .3f && b.keyConfidence > .3f)
             com.mochyy.mochymusic.crossmix.Harmony.camelotDistance(a.key, b.key) else null
         return com.mochyy.mochymusic.playback.queues.flowPairBonus(
-            a.bpm?.takeIf { a.isBeatReliable }, b.bpm?.takeIf { b.isBeatReliable }, keys)
+            a.bpm?.takeIf { a.isBeatReliable }, b.bpm?.takeIf { b.isBeatReliable }, keys
+        ) - when (kotlin.math.abs(a.vibe.energy - b.vibe.energy)) {
+            in 0f..0.20f -> 0
+            in 0f..0.38f -> 1
+            else -> 3
+        }
     }
 
     fun cachedTrackAnalysis(mediaId: String): com.mochyy.mochymusic.crossmix.TrackAnalysis? =
@@ -1791,23 +1774,6 @@ class MusicService :
                     crossmixDirector.onSettingsChanged()
                     scheduleCrossfade()
                 }
-            }
-
-        // how crossmix mixes; a change re-plans the mix coming up the new way
-        dataStore.data.map { prefs ->
-            CrossmixSettings(
-                length = prefs[CrossmixLengthKey].toEnum(CrossmixLength.MEDIUM),
-                tempoMatch = prefs[CrossmixTempoMatchKey].toEnum(CrossmixTempoMatch.FULL),
-                style = prefs[CrossmixStyleKey]?.takeIf { it != CrossmixStyleAuto }?.let { name -> CrossmixStyle.entries.firstOrNull { it.name == name } },
-                stunts = prefs[CrossmixStuntsKey] ?: false,
-                alwaysMix = prefs[CrossmixAlwaysMixKey] ?: true,
-            )
-        }
-            .distinctUntilChanged()
-            .collect(scope) { settings ->
-                val changed = crossmixSettings != settings
-                crossmixSettings = settings
-                if (changed) crossmixDirector.onSettingsChanged()
             }
 
         // the picked listener; a pack switched off, removed or updated changes it just like a new pick

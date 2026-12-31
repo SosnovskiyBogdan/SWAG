@@ -27,8 +27,8 @@ fun streamCardsNow(context: Context, service: MusicService, mediaId: String, dur
     val playback = lab.playback.value
     val store = context.dataStore
     val transitions = when (runCatching { CrossmixMode.valueOf(store.get(CrossmixModeKey, DefaultTransitionMode.name)) }.getOrNull()) {
-        CrossmixMode.CROSSMIX -> context.getString(R.string.pc_stat_crossmix)
-        CrossmixMode.AUTO_CROSSFADE, CrossmixMode.MANUAL_CROSSFADE -> context.getString(R.string.pc_stat_crossfade)
+        CrossmixMode.CROSSMIX -> context.getString(R.string.swag_relay)
+        CrossmixMode.AUTO_CROSSFADE, CrossmixMode.MANUAL_CROSSFADE -> context.getString(R.string.swag_relay)
         else -> null
     }
     val cast = service.castConnectionHandler

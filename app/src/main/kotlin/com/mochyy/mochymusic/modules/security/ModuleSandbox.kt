@@ -444,12 +444,10 @@ internal object SafeAppSettings {
         Toggle("dontskiponfailure", "playback", "Don't skip on failure", "Stay on track instead of skipping failed streams", DontSkipOnFailureKey, default = false),
         Toggle("keepscreenon", "playback", "Keep screen on", "Prevent sleep while the player is open", KeepScreenOn, default = false),
         Choice(
-            "crossmixmode", "playback", "Transition mode", "Crossmix or crossfade between tracks", CrossmixModeKey,
+            "crossmixmode", "playback", "Transition mode", "Beat Relay", CrossmixModeKey,
             default = DefaultTransitionMode.name,
             options = listOf(
-                CrossmixMode.CROSSMIX.name to "Crossmix",
-                CrossmixMode.AUTO_CROSSFADE.name to "Auto crossfade",
-                CrossmixMode.MANUAL_CROSSFADE.name to "Manual crossfade",
+                CrossmixMode.CROSSMIX.name to "Перелив · DJ",
                 CrossmixMode.OFF.name to "Off",
             ),
         ),

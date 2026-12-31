@@ -123,6 +123,13 @@ class App : Application(), SingletonImageLoader.Factory {
             }
             try {
                 val prefs = dataStore.data.first()
+                if (prefs[CrossmixModeKey] != transitionModeOf(prefs).name || prefs[CrossmixStyleKey] != "Relay") {
+                    dataStore.edit { p ->
+                        p[CrossmixModeKey] = transitionModeOf(p).name
+                        p[CrossmixStyleKey] = "Relay"
+                        p[CrossfadeEnabledKey] = transitionModeOf(p) != CrossmixMode.OFF
+                    }
+                }
                 if (prefs[CrossmixDefaultMovedKey] != true) {
                     dataStore.edit { p ->
                         p[CrossmixDefaultMovedKey] = true

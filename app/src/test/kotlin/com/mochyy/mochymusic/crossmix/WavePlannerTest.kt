@@ -93,7 +93,7 @@ class WavePlannerTest {
         assertFalse(plan.beatMatched)
         assertEquals(0L,plan.inStartMs)
         assertTrue(163000 - plan.outStartMs in 4000L..8000L)
-        assertEquals(0L, plan.outStartMs % 3200L)
+        assertEquals(0L, plan.outMediaAt(plan.effectiveSwapBeat).toLong() % 3200L)
     }
 
     @Test fun relayShortIncoming() {
@@ -117,5 +117,30 @@ class WavePlannerTest {
                 if (i in 1 until length*20) assertTrue(a.gain > 0 && b.gain > 0)
             }
         }
+    }
+
+    @Test fun relayWithUnknownVocalsUsesModerateOverlap() {
+        assertEquals(24, relay(track(120f,163000),track(120f,204000)).lengthBeats)
+    }
+
+    @Test fun relayKeepsIntroAndAdaptsToEnergy() {
+        val next = track(120f, 204000)
+        val data = requireNotNull(next.analysis)
+        for ((energy, beats) in listOf(.55f to 32, .8f to 24, .99f to 16)) {
+            val plan = relay(track(120f,163000), next.copy(analysis =
+                data.copy(vocal = FloatArray(204), vibe = data.vibe.copy(energy = energy))))
+            assertTrue(plan.beatMatched)
+            assertEquals(beats, plan.lengthBeats)
+            assertTrue(plan.inMediaAt(0f) <= 2000.0)
+        }
+    }
+
+    @Test fun relayReservesTimeAfterSilentIntro() {
+        val next = track(120f, 10000)
+        val plan = relay(track(120f,163000), next.copy(analysis =
+            requireNotNull(next.analysis).copy(leadingSilenceEndMs = 6000L)))
+        assertFalse(plan.beatMatched)
+        assertEquals(6000L,plan.inStartMs)
+        assertEquals(161000L,plan.outStartMs)
     }
 }

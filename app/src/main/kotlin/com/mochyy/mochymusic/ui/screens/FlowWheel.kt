@@ -2,7 +2,7 @@ package com.mochyy.mochymusic.ui.screens
 
 import androidx.compose.animation.core.*
 import androidx.datastore.preferences.core.edit
-import com.mochyy.mochymusic.ui.screens.settings.setAdaptiveWave
+import com.mochyy.mochymusic.ui.screens.settings.setRelay
 import com.mochyy.mochymusic.constants.CrossmixStyleKey
 import com.mochyy.mochymusic.constants.CrossmixMode
 import com.mochyy.mochymusic.constants.transitionModeOf
@@ -411,25 +411,13 @@ internal fun FlowWheel(
                     }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        val relay = settings?.let { transitionModeOf(it) == CrossmixMode.CROSSMIX &&
-                            it[CrossmixStyleKey] == CrossmixStyle.Relay.name } == true
+                        val relay = settings?.let { transitionModeOf(it) == CrossmixMode.CROSSMIX } ?: true
                         Column(Modifier.weight(1f)) {
                             Text("Перелив · DJ", color = Color.White)
                             Text("Следующий трек входит по биту за 4–8 тактов до конца · все очереди", fontSize = 12.sp, color = Color.White.copy(.74f))
                         }
                         androidx.compose.material3.Switch(relay, { on ->
-                            offlineScope.launch { context.dataStore.edit { it.setAdaptiveWave(on, true) } }
-                        })
-                    }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val adaptive = settings?.let { transitionModeOf(it) == CrossmixMode.CROSSMIX &&
-                            it[CrossmixStyleKey] == CrossmixStyle.WaveAuto.name } == true
-                        Column(Modifier.weight(1f)) {
-                            Text("Волна · Авто", color = Color.White)
-                            Text("Сведение для всех очередей · 2, 4 или 8 тактов", fontSize = 12.sp, color = Color.White.copy(.74f))
-                        }
-                        androidx.compose.material3.Switch(adaptive, { on ->
-                            offlineScope.launch { context.dataStore.edit { it.setAdaptiveWave(on) } }
+                            offlineScope.launch { context.dataStore.edit { it.setRelay(on) } }
                         })
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {

@@ -82,6 +82,9 @@ internal class FlowOrder(
                 val target = discovery?.coerceIn(0, 100)
                 if (target != null) quota += target
                 val wantNew = quota >= 100
+                // Prefer a bridge when two candidates fit the current song equally well.
+                // Only consult cached analysis for the first few alternatives.
+                val pair = pairBonus
                 val best = window.indices.minBy { index ->
                     val candidate = window[index]
                     val distance = if (candidate.artist.isEmpty()) -1 else artists.indexOf(candidate.artist)
@@ -95,7 +98,18 @@ internal class FlowOrder(
                     val bonus = if (candidate.penalty >= 23) 0 else previousId?.let { from ->
                         pairBonus?.invoke(from, candidate.id)?.coerceIn(-1, 6)
                     } ?: 0
-                    index + candidate.penalty + (if (mismatch) 36 else 0) + spacing - bonus
+                    var bridge = 0
+                    if (pair != null && bonus >= 2 && index < 4 && spacing == 0) {
+                        for (j in 0 until minOf(6, window.size)) {
+                            val follow = window[j]
+                            if (j == index || follow.penalty >= 23 || follow.artist == candidate.artist) continue
+                            if (pair(candidate.id, follow.id) >= 4) {
+                                bridge = 2
+                                break
+                            }
+                        }
+                    }
+                    index + candidate.penalty + (if (mismatch) 36 else 0) + spacing - bonus - bridge
                 }
                 val next = window.removeAt(best)
                 // Pay for actual discoveries, including forced picks from single-category pages.

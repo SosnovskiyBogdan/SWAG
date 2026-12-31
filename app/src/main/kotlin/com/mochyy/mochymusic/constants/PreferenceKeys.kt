@@ -330,13 +330,10 @@ enum class CrossmixMode {
     CROSSMIX,
 }
 
-// Start with an adaptive fade. Explicit choices have priority.
-val DefaultTransitionMode = CrossmixMode.AUTO_CROSSFADE
-
-// the transition that really plays: the saved pick, then the old crossfade switch for those who set it before modes existed, then the adaptive fade
+// Older enabled modes migrate to Relay. Preserve an explicit off selection.
+val DefaultTransitionMode = CrossmixMode.CROSSMIX
 fun transitionModeOf(prefs: Preferences): CrossmixMode =
-    prefs[CrossmixModeKey]?.let { saved -> runCatching { CrossmixMode.valueOf(saved) }.getOrNull() }
-        ?: if (prefs[CrossfadeEnabledKey] == true) CrossmixMode.MANUAL_CROSSFADE else DefaultTransitionMode
+    if (prefs[CrossmixModeKey] == CrossmixMode.OFF.name) CrossmixMode.OFF else DefaultTransitionMode
 
 // set once the old plain-crossfade default has been moved over to crossmix, so it never happens twice
 val CrossmixDefaultMovedKey = booleanPreferencesKey("crossmixDefaultMoved")
