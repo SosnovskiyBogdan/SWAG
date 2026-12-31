@@ -390,4 +390,42 @@ class FlowOrderTest {
         assertEquals(key,recordingKey("Город - Ночь [Official Lyric Video]","Город","c"))
         assertEquals(false,key == recordingKey("Городской - Ночь","Город","d"))
     }
+
+    @Test fun metadataNoiseDoesNotSplitRecordings() {
+        val key = recordingKey("Let's Go", "A", "id")
+        for (version in listOf("Let’s Go (Official Visualizer)", "Let's Go — Official Audio",
+            "Ｌet's Go [Визуализатор]", "Let's Go\u200b (Аудио версия)")) {
+            assertEquals(key, recordingKey(version,"Ａ Official Artist Channel","other"))
+        }
+    }
+
+    @Test fun repeatedSkipsKeepDistinctArtists() {
+        val recent = FlowSkipWindow()
+        recent.skip("a", 0)
+        recent.skip("b", 1000)
+        recent.skip("b", 2000)
+        assertEquals(setOf("a","b","c"),recent.skip("c",3000))
+    }
+
+    @Test fun avoidUnknownCreditWhenAlternativeIsNear() {
+        val order = FlowOrder()
+        assertEquals(listOf("a",""), order.arrange(listOf("","a"),{"id$it"},{it}))
+    }
+
+    @Test fun repeatedArtistWaitsPastThree() {
+        val order = FlowOrder()
+        listOf("a","b","c","d").forEach(order::rememberArtist)
+        assertEquals("e", order.arrange(listOf("a","e"),{it},{it}).first())
+    }
+
+    @Test fun zeroRequestAvoidsTasteWork() {
+        val order = FlowOrder(taste = { error("unexpected lookup") })
+        assertEquals(emptyList<String>(), order.page(listOf("a"),0,{it},{it}))
+    }
+
+    @Test fun duplicatedAnchorDoesNotConsumeAnArtist() {
+        val seeds = listOf("1:A","1:B","2:B","3:C")
+        assertEquals(listOf("1","2","3"), flowAnchors(seeds,"D",emptySet(),emptySet(),
+            {it.substringBefore(":")},{it.substringAfter(":")},{true}))
+    }
 }

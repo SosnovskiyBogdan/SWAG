@@ -165,4 +165,53 @@ class WavePlannerTest {
         assertEquals(158000L,plan.outStartMs)
         assertEquals(0f,plan.yieldAmount,.001f)
     }
+
+    @Test fun shortOutgoingNeverLostToFade() {
+        val plan = relay(CrossmixTrackInput("short", 3000, null,null),track(120f,180000))
+        assertEquals(2000L,plan.outStartMs)
+    }
+
+    @Test fun incomingBarsCanLeadUnanalysedExit() {
+        val plan = relay(CrossmixTrackInput("a", 95000,null,null),track(120f,180000))
+        assertFalse(plan.beatMatched)
+        assertEquals(0L,plan.inCueMs % 2000L)
+        assertEquals(0L,plan.inStartMs)
+    }
+
+    @Test fun badSilenceMarkersDoNotSeekPastEnd() {
+        val next = track(111f,10000)
+        val plan = relay(track(75f,163000),next.copy(analysis =
+            requireNotNull(next.analysis).copy(leadingSilenceEndMs=11000)))
+        assertEquals(0L, plan.inStartMs)
+    }
+
+    @Test fun nanVocalsDoNotBreakFade() {
+        val next = track(111f,210000)
+        val plan = relay(track(75f,163000),next.copy(analysis =
+            requireNotNull(next.analysis).copy(vocal=FloatArray(210){ Float.NaN })))
+        assertTrue(plan.yieldAmount.isFinite())
+    }
+
+    @Test fun relayHasContinuousSlopeAtHandoff() {
+        val fx = FxParams()
+        for (n in listOf(16,24,32)) {
+            val swap = (n-8).toFloat()
+            fun gain(t:Float):Float {
+                CrossmixStyle.Relay.evaluate(CrossmixRole.Incoming,t,n.toFloat(),swap,0,fx)
+                return fx.gain
+            }
+            assertEquals(gain(swap)-gain(swap-.01f),gain(swap+.01f)-gain(swap),.00001f)
+        }
+    }
+
+    @Test fun matrixHonoursBounds() {
+        for (a in listOf(63f,75f,92f,120f,150f,180f)) for (b in listOf(75f,91f,122f,148f,170f)) {
+            val plan = relay(track(a,162777),track(b,191000))
+            assertTrue(plan.outStartMs >= 81000)
+            assertTrue(plan.inStartMs >= 0)
+            assertTrue(plan.outMediaAt(plan.effectiveLengthBeats) <= 162778.0)
+            assertTrue(plan.inSpeed.isFinite() && plan.outSpeed.isFinite())
+            assertEquals(CrossmixStyle.Relay,plan.style)
+        }
+    }
 }

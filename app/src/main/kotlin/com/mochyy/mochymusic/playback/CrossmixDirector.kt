@@ -729,17 +729,27 @@ class CrossmixDirector(
                 errors += heard - expected
                 val window = if (fastLock) 3 else 5
                 if (errors.size >= window) {
-                    val median = errors.sorted()[errors.size / 2]
+                    val ordered = errors.sorted()
+                    val median = ordered[ordered.size / 2]
+                    val spread = ordered.last() - ordered.first()
                     errors.clear()
+                    // Buffer restarts produce inconsistent timestamps. Never learn that jitter.
+                    if (plan.style == CrossmixStyle.Relay && spread > 85.0) {
+                        delay(FastLockIntervalMs)
+                        continue
+                    }
                     if (abs(median) < 600.0) {
                         if (firstCorrection) {
                             // a positive error means it was heard early: next time, start it later
-                            startLatencyMs = (startLatencyMs - median * 0.5).coerceIn(20.0, 250.0)
+                            val sample = if (plan.style == CrossmixStyle.Relay) median.coerceIn(-80.0, 80.0) else median
+                            startLatencyMs = (startLatencyMs - sample * 0.5).coerceIn(20.0, 250.0)
                             host.onStartLatencyLearned(startLatencyMs)
                             firstCorrection = false
                         }
                         if (abs(median) > 2.0) {
-                            session.inProcessor.setBeatLockDelay(session.inProcessor.currentDelayMs + median)
+                            val correction = if (plan.style == CrossmixStyle.Relay && beat >= 0f)
+                                median.coerceIn(-24.0, 24.0) else median
+                            session.inProcessor.setBeatLockDelay(session.inProcessor.currentDelayMs + correction)
                         }
                     }
                 }

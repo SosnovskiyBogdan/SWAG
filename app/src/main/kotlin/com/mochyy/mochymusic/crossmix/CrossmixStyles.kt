@@ -144,14 +144,19 @@ enum class CrossmixStyle(
                 // Ease the audible edges, keeping the midpoint on the swap.
                 val x = ramp(beat, 0f, swap)
                 val y = ramp(beat, swap, length)
-                val phase = if (beat < swap) .5f * x * x * (2f - x)
-                    else .5f + .5f * (y + y * y * (1f - y))
+                val phase = if (beat < swap) {
+                    val slope = (2f * swap / length).coerceIn(.5f, 1.5f)
+                    .5f * x * x * ((3f - slope) + (slope - 2f) * x)
+                } else {
+                    val slope = (2f * (length - swap) / length).coerceIn(.5f, 1.5f)
+                    .5f + .5f * y * (slope + y * ((3f - 2f * slope) + (slope - 2f) * y))
+                }
                 out.gain = if (outgoing) fadeOut(phase).coerceAtLeast(0f) else fadeIn(phase)
                 if (outgoing) {
-                    out.highCutHz = sweepDown(ramp(beat, swap, length), OpenHz, 1400f)
+                    out.highCutHz = sweepDown(smooth(ramp(beat, swap, length)), OpenHz, 1400f)
                     out.reverbSend = .09f * ramp(beat, swap - 2f, swap) * (1f - phase)
                 } else {
-                    out.lowCutHz = sweepDown(ramp(beat, 0f, swap), 460f, 20f)
+                    out.lowCutHz = sweepDown(smooth(x), 460f, 20f)
                 }
             }
             WaveEight, WaveAuto -> {
@@ -455,7 +460,7 @@ enum class CrossmixStyle(
         }
         // only one kick at a time: the low end changes hands over half a beat that ends on the swap, where the next song lands
         if (!entersAtEnd) {
-            val handed = ramp(beat, swap - 0.5f, swap)
+            val handed = if (this == Relay) smooth(ramp(beat, swap - .5f, swap)) else ramp(beat, swap - .5f, swap)
             out.bassCut = if (this == WaveEight || this == WaveAuto) WaveMix.bassCut(p, outgoing)
                 else if (outgoing) handed else 1f - handed
         }

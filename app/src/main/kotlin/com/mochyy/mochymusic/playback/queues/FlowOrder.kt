@@ -49,7 +49,8 @@ internal class FlowOrder(
     // Artists can arrive in whole albums. Stage one track per artist before the next
     // round so an artist beyond the scoring window can still play second.
     fun <T> page(items: List<T>, limit: Int, id: (T) -> String, artist: (T) -> String): List<T> {
-        val window = ArrayList<Candidate<T>>(12)
+        if (limit <= 0) return emptyList()
+        val window = ArrayList<Candidate<T>>(18)
         val page = HashSet<String>()
         val rounds = ArrayList<MutableList<Candidate<T>>>()
         val counts = HashMap<String, Int>()
@@ -67,7 +68,7 @@ internal class FlowOrder(
             rounds[round].add(Candidate(item, key, name, penalty, key in recent || affinity <= -8))
         }
         // A large, homogeneous first page can otherwise hide the entire other category
-        // behind the twelve-track scoring window. Keep the artist rounds intact.
+        // behind the eighteen-track scoring window. Keep the artist rounds intact.
         val input = rounds.asSequence().flatMap { original ->
             // Keep the order stable within both groups. A full window of recent
             // songs must not hide a fresh artist further down the same round.
@@ -83,7 +84,7 @@ internal class FlowOrder(
         }.iterator()
         return buildList {
             while (size < limit) {
-                while (window.size < 12 && input.hasNext()) window.add(input.next())
+                while (window.size < 18 && input.hasNext()) window.add(input.next())
                 if (window.isEmpty()) break
                 val target = discovery?.coerceIn(0, 100)
                 if (target != null) quota += target
@@ -91,24 +92,29 @@ internal class FlowOrder(
                 // Prefer a bridge when two candidates fit the current song equally well.
                 // Only consult cached analysis for the first few alternatives.
                 val pair = pairBonus
+                val buffered = artists.firstOrNull()
                 val best = window.indices.minBy { index ->
                     val candidate = window[index]
                     val distance = if (candidate.artist.isEmpty()) -1 else artists.indexOf(candidate.artist)
                     val mismatch = target != null && (candidate.id in familiar) == wantNew
                     val spacing = when {
+                        candidate.artist.isEmpty() -> 6
                         distance < 0 -> 0
                         distance < 3 -> 450 - distance * 125
                         frequency.getValue(candidate.artist) >= 2 -> 90
+                        distance == 3 -> 12
+                        distance == 4 -> 5
                         else -> 0
                     }
                     val bonus = if (candidate.stale) 0 else previousId?.let { from ->
                         pairBonus?.invoke(from, candidate.id)?.coerceIn(-1, 6)
                     } ?: 0
                     var bridge = 0
-                    if (pair != null && bonus >= 2 && index < 4 && spacing == 0) {
-                        for (j in 0 until minOf(6, window.size)) {
+                    if (pair != null && bonus >= 2 && index < 5 && spacing == 0) {
+                        for (j in 0 until minOf(8, window.size)) {
                             val follow = window[j]
-                            if (j == index || follow.stale || follow.artist == candidate.artist) continue
+                            if (j == index || follow.stale || follow.artist.isBlank() || follow.artist == buffered || follow.artist == candidate.artist) continue
+                            if (artists.indexOf(follow.artist) in 0..1) continue
                             if (pair(candidate.id, follow.id) >= 4) {
                                 bridge = 2
                                 break
@@ -130,9 +136,15 @@ internal class FlowOrder(
     }
 }
 
-private val edition = Regex("""(?i)\s*[\[(](?:official (?:music )?(?:video|audio|lyric video)|lyrics?(?: video)?|официальный (?:клип|текст)|официальное (?:видео|аудио)|текст песни)[\])]\s*""")
+private val hiddenMarks = Regex("[\\u200B\\u200E\\u200F\\uFEFF\\u2060]")
+private val uploadTag = Regex("""\s+(?:[-–—|]\s+)(?:official (?:music )?(?:video|audio)|lyrics? video|официальный клип|текст песни)$""")
+private fun cleanCredit(s: String): String =
+    java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFKC)
+        .replace(hiddenMarks, "").replace('’', '\'').trim().lowercase().replace(spaces, " ")
+
+private val edition = Regex("""(?i)\s*[\[(](?:official (?:music )?(?:video|audio|lyric video)|lyrics?(?: video)?|официальный (?:клип|текст)|официальное (?:видео|аудио)|текст песни|визуализатор|official visualizer|official music visualizer|lyric video|аудио версия)[\])]\s*""")
 internal fun recordingKey(title: String, artist: String, fallback: String): String {
-    var name = title.lowercase().replace(edition, " ").trim().replace(spaces, " ")
+    var name = cleanCredit(title).replace(uploadTag, "").replace(edition, " ").trim().replace(spaces, " ")
     val credit = flowArtistKey(artist)
     if (credit.isNotEmpty() && name.startsWith(credit)) {
         val suffix = name.substring(credit.length)
@@ -155,11 +167,11 @@ internal fun <T> blendDiscovery(known: List<T>, fresh: List<T>, percent: Int): L
     }
 }
 
-private val channelSuffix = Regex("""(?:\s+(?:[-–—]\s*topic|official|\(official\)))+$""")
+private val channelSuffix = Regex("""(?:\s+(?:[-–—]\s*topic|official(?: artist channel)?|\(official\)))+$""")
 private val spaces = Regex("""\s+""")
 
 internal fun flowArtistKey(raw: String): String =
-    raw.replace('\u00a0', ' ').trim().lowercase().replace(spaces, " ").replace(channelSuffix, "")
+    cleanCredit(raw).replace(channelSuffix, "")
 
 internal val flowScenarios = mapOf(
     3 to ("Спорт" to "энергичная музыка для тренировки"),
@@ -252,7 +264,7 @@ internal fun <T> flowAnchors(
     return candidates.asSequence().filter(eligible)
         .filter { id(it).isNotBlank() && !id(it).startsWith("LOCAL_") }
         .sortedBy { (if (id(it) in preferred) 0 else 1) + (if (id(it) in recent) 2 else 0) }
-        .filter { used.add(flowArtistKey(artist(it))) }
+        .distinctBy(id).filter { used.add(flowArtistKey(artist(it))) }
         .map(id).distinct().take(3).toList()
 }
 
@@ -265,7 +277,7 @@ internal class FlowSkipWindow {
         if (!paired) clear()
         last = now
         val key = flowArtistKey(artist)
-        if (key.isNotEmpty()) avoided.addLast(key)
+        if (key.isNotEmpty()) { avoided.remove(key); avoided.addLast(key) }
         while (avoided.size > 3) avoided.removeFirst()
         return if (paired) avoided.toSet() else emptySet()
     }

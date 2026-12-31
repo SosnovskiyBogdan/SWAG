@@ -62,16 +62,22 @@ class YouTubeQueue(
     }
 
     private fun offer(items: List<MediaItem>) {
+        val keys = pending.values.mapTo(hashSetOf()) { it.recording() }
         for (item in items) {
             if (pending.size >= 300) break
-            if (item.mediaId !in pending && item.recording() !in versions && accept(item)) pending[item.mediaId] = item
+            if (item.mediaId in pending || !accept(item)) continue
+            val recording = item.recording()
+            if (recording !in versions && keys.add(recording)) pending[item.mediaId] = item
         }
     }
 
-    private fun diverse() = flowHasVariety(pending.values.distinctBy { it.recording() }) { it.credit() }
+    private fun diverse() = flowHasVariety(pending.values.toList()) { it.credit() }
     private var pagesFromStation = 0
 
-    private suspend fun station(id: String): NextResult? = kotlinx.coroutines.withTimeoutOrNull(2400L) {
+    private suspend fun <T> source(timeout: Long, load: suspend () -> T?): T? =
+        flowSource { listOfNotNull(kotlinx.coroutines.withTimeoutOrNull(timeout) { load() }) }.firstOrNull()
+
+    private suspend fun station(id: String): NextResult? = source(2400L) {
         CatalogBackend.next(radioWatchEndpoint(id)).getOrNull()
     }
 
@@ -112,7 +118,9 @@ class YouTubeQueue(
         // while there is still a page left, and retire repetitive continuations.
         val target = session?.discovery ?: novelty ?: 40
         val requiredNew = (target * 12 + 50) / 100
-        val ready = diverse() && pending.keys.count { it !in familiar } >= requiredNew
+        val newCount = pending.keys.count { it !in familiar }
+        val ready = diverse() && newCount >= requiredNew &&
+            (pending.size - newCount >= 12 - requiredNew || familiar.isEmpty())
         if (online && (!ready || (!initial && pending.size < 20))) {
             val token = continuation?.takeUnless { pagesFromStation >= 2 && probes.isNotEmpty() }
             val probe = if (token == null) probes.removeFirstOrNull() else null
@@ -122,7 +130,7 @@ class YouTubeQueue(
             if (token != null || probe != null) {
                 val (result, extra) = coroutineScope {
                     val parallel = backup?.let { async { station(it) } }
-                    val main = if (probe != null) station(probe) else kotlinx.coroutines.withTimeoutOrNull(2400L) {
+                    val main = if (probe != null) station(probe) else source(2400L) {
                         CatalogBackend.next(endpoint, token).getOrNull()
                     }
                     main to parallel?.await()
@@ -130,7 +138,9 @@ class YouTubeQueue(
                 if (probe != null) queried.add(probe)
                 if (backup != null) queried.add(backup)
                 while (queried.size > 400) queried.remove(queried.first())
-                val primary = result?.takeIf { it.items.size > 1 } ?: extra ?: result
+                fun useful(page: NextResult?): Int = page?.items.orEmpty().take(70)
+                    .distinctBy { it.id }.count { it.id !in pending && !order.played(it.id) && accept(it.toMediaItem()) }
+                val primary = if (useful(extra) > useful(result)) extra else result ?: extra
                 pagesFromStation = if (probe != null) 1 else pagesFromStation + 1
                 continuation = primary?.continuation?.takeIf { it != token }
                 if (primary != null) {
@@ -148,20 +158,21 @@ class YouTubeQueue(
         }
         if (!diverse() && online && !triedHome) {
             triedHome = true
-            val more = kotlinx.coroutines.withTimeoutOrNull(2400L) {
+            val more = source(2400L) {
                 CatalogBackend.home().getOrNull()?.sections.orEmpty().filterNot { it.isSpeedDial }
                     .flatMap { it.items.filterIsInstance<SongItem>() }.take(90).map { it.toMediaItem() }
             }
             offer(more.orEmpty())
         }
         if (!diverse() && online) related?.let { tab ->
-            offer(kotlinx.coroutines.withTimeoutOrNull(2000L) {
+            offer(source(2000L) {
                 CatalogBackend.related(tab).getOrNull()?.songs.orEmpty().take(50).map { it.toMediaItem() }
             }.orEmpty())
         }
-        if (pending.isEmpty() && online && probes.isNotEmpty()) {
+        if (pending.size < 2 && online && probes.isNotEmpty()) {
             val retry = probes.removeFirst()
             queried.add(retry)
+            while (queried.size > 400) queried.remove(queried.first())
             station(retry)?.let { fresh ->
                 endpoint = fresh.endpoint
                 continuation = fresh.continuation
@@ -170,14 +181,15 @@ class YouTubeQueue(
             }
         }
         // Personal page loads run on IO; use only tempo headers, never decode audio.
-        val ids = listOfNotNull(order.previousId) + pending.keys.take(24)
-        warmTempos?.invoke(ids)
+        val ids = listOfNotNull(order.previousId) + flowReserve(pending.values.toList(), 24) { it.credit() }.map { it.mediaId }
+        flowSource { warmTempos?.invoke(ids); emptyList<Unit>() }
         return takePersonal()
     }
 
     private fun takePersonal(): List<MediaItem> {
         session?.let { order.retune(it.discovery) }
-        val candidates = pending.values.distinctBy { it.recording() }
+        pending.entries.removeAll { !accept(it.value) }
+        val candidates = pending.values.toList()
         val page = order.page(candidates, if (diverse()) 12 else 5, { it.mediaId }, { it.credit() })
         for (item in page) {
             versions.add(item.recording())
