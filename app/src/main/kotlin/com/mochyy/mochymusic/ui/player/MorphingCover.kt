@@ -2,6 +2,7 @@
 
 package com.mochyy.mochymusic.ui.player
 
+import com.mochyy.mochymusic.ui.player.studio.*
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -2278,6 +2279,9 @@ private fun SheetBackdrop(
                         .background(TurntableDim)
                 )
             }
+        }
+        if (!alternateStyle && LocalFinish.current != 0) {
+            Box(Modifier.fillMaxSize().finishLight(LocalFinish.current, deck = true) { progressProvider() })
         }
     }
 }

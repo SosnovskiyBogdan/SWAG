@@ -185,6 +185,7 @@ internal fun FlagshipPreview(
                 modifier = Modifier.fillMaxSize(),
             )
         }
+        if (LocalFinish.current != 0) Box(Modifier.fillMaxSize().finishLight(LocalFinish.current, deck = true))
         val box = coverArtBox(coverStyle, maxWidth, maxHeight, statusTop)
         Box(
             modifier = Modifier

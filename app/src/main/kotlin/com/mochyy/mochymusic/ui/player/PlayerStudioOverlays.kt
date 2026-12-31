@@ -53,6 +53,7 @@ internal fun PlayerStudioOverlays(
     morphingGlassState: GlassState,
     playerStyle: PlayerStyle,
     playerStyles: List<PlayerStyle>,
+    pickFinish: (Int) -> Boolean,
     moduleStyles: List<ModuleStyle>,
     firstModuleStyle: Int,
     styleIndex: (PlayerStyle) -> Int,
@@ -93,11 +94,13 @@ internal fun PlayerStudioOverlays(
             val moduleStyle = moduleStyles.getOrNull(index - firstModuleStyle)
             val repicked = moduleStyle != null && moduleStyle != ActiveSkin.style
             moduleStyle?.let { ActiveSkin.pick(it.key) }
-            val restyled = style != playerStyle || repicked
+            val changed = pickFinish(index)
+            val restyled = style != playerStyle || repicked || changed
             if (style != playerStyle) onPlayerStyleChange(style)
             studio.settleOn(index, restyled, velocity = velocity)
         },
         onEdit = { focused ->
+            val changed = pickFinish(focused)
             val moduleStyle = moduleStyles.getOrNull(focused - firstModuleStyle)
             if (moduleStyle != null) {
                 val repicked = moduleStyle != ActiveSkin.style
@@ -115,20 +118,20 @@ internal fun PlayerStudioOverlays(
                     }
                 }
             } else if (playerStyles.getOrNull(focused) == PlayerStyle.POSTER) {
-                val restyled = playerStyle != PlayerStyle.POSTER
+                val restyled = playerStyle != PlayerStyle.POSTER || changed
                 if (restyled) onPlayerStyleChange(PlayerStyle.POSTER)
                 studio.settleOn(focused, restyled) { studio.openSheet(StudioSheet.POSTER) }
             } else if (playerStyles.getOrNull(focused) == PlayerStyle.IPOD) {
-                val restyled = playerStyle != PlayerStyle.IPOD
+                val restyled = playerStyle != PlayerStyle.IPOD || changed
                 if (restyled) onPlayerStyleChange(PlayerStyle.IPOD)
                 studio.settleOn(focused, restyled) { studio.openSheet(StudioSheet.IPOD) }
             } else if (playerStyles.getOrNull(focused)?.isBedside == true) {
                 val bedside = playerStyles[focused]
-                val restyled = playerStyle != bedside
+                val restyled = playerStyle != bedside || changed
                 if (restyled) onPlayerStyleChange(bedside)
                 studio.settleOn(focused, restyled) { studio.openSheet(StudioSheet.BEDSIDE) }
             } else if (playerStyles.getOrNull(focused) == PlayerStyle.TURNTABLE) {
-                val restyled = playerStyle != PlayerStyle.TURNTABLE
+                val restyled = playerStyle != PlayerStyle.TURNTABLE || changed
                 if (restyled) onPlayerStyleChange(PlayerStyle.TURNTABLE)
                 studio.settleOn(focused, restyled) { studio.openSheet(StudioSheet.DISC_LABEL) }
             } else {

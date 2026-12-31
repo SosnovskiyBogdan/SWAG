@@ -407,6 +407,8 @@ fun PlayerSelectorOverlay(
                             val startPage = studio.page.value
                             val startRow = rows.value
                             val lastRow = studio.rowCount(column) - 1
+                            val finishColumn = !onTv && lastRow == FinishCount - 1 &&
+                                styles.getOrNull(studio.styleAt(column, 0)) != PlayerStyle.MODULE
                             var dx = 0f
                             var dy = 0f
                             var mode = 0 // 0 undecided, 1 across the columns, 2 up and down
@@ -440,7 +442,9 @@ fun PlayerSelectorOverlay(
                                     change.consume()
                                     // the variants follow the finger; pulled down past the top one, the cards sink back toward the player
                                     val raw = startRow - dy / resting.strideY
-                                    if (raw < 0f) {
+                                    if (raw < 0f && finishColumn) {
+                                        rows.value = raw.coerceAtLeast(-1f) * .2f
+                                    } else if (raw < 0f) {
                                         rows.value = 0f
                                         studio.selector.value = (1f + raw * resting.strideY / sinkRange).coerceIn(0f, 1f)
                                     } else {
@@ -503,11 +507,16 @@ fun PlayerSelectorOverlay(
                                     val rowVelocity = (-velocity.y / resting.strideY).coerceIn(-4f, 4f)
                                     val position = rows.value
                                     val target = when {
+                                        finishColumn && startRow < .01f && position < 0f &&
+                                            (dy > 52.dp.toPx() || rowVelocity < -.35f) -> lastRow.toFloat()
+                                        finishColumn && startRow > lastRow - .01f && position > lastRow &&
+                                            (dy < -52.dp.toPx() || rowVelocity > .35f) -> 0f
                                         rowVelocity > 0.35f -> maxOf(ceil(position), (position + rowVelocity * 0.25f).roundToInt().toFloat())
                                         rowVelocity < -0.35f -> minOf(floor(position), (position + rowVelocity * 0.25f).roundToInt().toFloat())
                                         else -> position.roundToInt().toFloat()
                                     }.coerceIn(0f, lastRow.toFloat())
-                                    rows.animateTo(target, velocity = rowVelocity)
+                                    if (abs(target - position) > 2f && finishColumn) rows.value = target
+                                    else rows.animateTo(target, velocity = rowVelocity)
                                     settlePage()
                                 }
                             }
@@ -556,8 +565,9 @@ fun PlayerSelectorOverlay(
                     val cardKey: Any = if (style == PlayerStyle.MODULE) {
                         moduleStyleAt(styles, index)?.key ?: "module:$index"
                     } else {
-                        style
+                        index
                     }
+                    val finish = if (style == PlayerStyle.MODULE || onTv) 0 else row
                     key(cardKey) {
                         Box(
                             modifier = Modifier
@@ -585,13 +595,15 @@ fun PlayerSelectorOverlay(
                                 }
                                 .background(Color.Black),
                         ) {
+                            CompositionLocalProvider(LocalFinish provides finish) {
                             when (style) {
                                 PlayerStyle.FLAGSHIP -> FlagshipPreview(flagship = true)
                                 PlayerStyle.TURNTABLE -> FlagshipPreview(turntable = true)
                                 PlayerStyle.MODULE -> CompositionLocalProvider(LocalModuleStyle provides moduleStyleAt(styles, index)) {
                                     AlternatePlayerStyle(style = style, actions = previewActions, preview = true, modifier = Modifier.fillMaxSize())
                                 }
-                                else -> AlternatePlayerStyle(style = style, actions = previewActions, preview = true, modifier = Modifier.fillMaxSize())
+                                else -> AlternatePlayerStyle(style = style, actions = previewActions, preview = true, modifier = Modifier.fillMaxSize().finishLight(finish))
+                            }
                             }
                         }
                     }
@@ -821,7 +833,11 @@ fun PlayerSelectorOverlay(
                         styles.getOrNull(focused)?.let { style ->
                             if (style == PlayerStyle.MODULE) {
                                 moduleStyleAt(styles, focused)?.title ?: styleTitles.getValue(style)
-                            } else styleTitles.getValue(style)
+                            } else if (onTv) styleTitles.getValue(style) else {
+                                val r = studio.rowOf(focused)
+                                val title = if (style == PlayerStyle.TURNTABLE) "Винил" else if (style == PlayerStyle.FLAGSHIP) "Основной" else styleTitles.getValue(style)
+                                "$title · ${finishes[r].title}  ${r + 1}/$FinishCount"
+                            }
                         }.orEmpty()
                     }
                     AnimatedContent(

@@ -2,6 +2,7 @@
 
 package com.mochyy.mochymusic.ui.player.customize
 
+import com.mochyy.mochymusic.ui.player.studio.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -233,6 +234,7 @@ fun DiscCover(
             }
         }
 
+        val finish = LocalFinish.current
         // the record still, its grooves are circles and its light doesn't move so only the label turns, drawn at the screen's resolution into a layer of its own once and the turning label never redraws it
         Canvas(
             modifier = platterModifier.then(
@@ -243,6 +245,12 @@ fun DiscCover(
             val center = Offset(size.width / 2f, size.height / 2f)
             if (realistic) {
                 drawVinyl(center, r, geometry.art)
+                if (finish != 0) {
+                    val accent = finishes[finish].accent
+                    drawCircle(accent, r, center, alpha = .09f)
+                    drawCircle(accent, r * .995f, center, alpha = .65f,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(width = r * .004f))
+                }
             } else {
                 drawCircle(color = PlatterBlack, radius = r, center = center)
                 drawCircle(

@@ -2,6 +2,7 @@
 
 package com.mochyy.mochymusic.ui.player
 
+import com.mochyy.mochymusic.ui.player.studio.*
 import androidx.compose.ui.layout.onPlaced
 import com.mochyy.mochymusic.ui.screens.devices.showDeviceIntegration
 
@@ -269,13 +270,19 @@ private fun PlayerSheet(
     val moduleStyles = if (onTv) emptyList() else com.mochyy.mochymusic.modules.skin.ActiveSkin.styles
     val hasModuleStyle = moduleStyles.isNotEmpty()
     // mochy's own styles keep their places and the module ones follow, one card each
-    val ownStyles = remember { PlayerStyle.entries.filter { it != PlayerStyle.MODULE } }
+    val builtIns = remember(onTv) {
+        if (onTv) PlayerStyle.selectorColumns.flatten().filter { it.availableOnTv }
+        else PlayerStyle.selectorColumns.map { it.first() } + PlayerStyle.selectorColumns.flatMap { it.drop(1) }.reversed()
+    }
+    val variants = if (onTv) 1 else FinishCount
+    val ownStyles = remember(builtIns, variants) { builtIns.flatMap { style -> List(variants) { style } } }
+    val savedFinishes = rememberPreference(androidx.datastore.preferences.core.stringPreferencesKey("swag_player_finishes"), "")
     val firstModuleStyle = ownStyles.size
     // the selector's columns, as indexes into playerStyles: the flagship with its older layouts under it
     val selectorColumns = remember(moduleStyles, onTv) {
-        val own = PlayerStyle.selectorColumns.map { column -> column.map { it.ordinal } }
-        // a tv only offers the looks made for it
-        val shown = if (onTv) PlayerStyle.selectorColumns.map { column -> column.filter { it.availableOnTv }.map { it.ordinal } }.filter { it.isNotEmpty() } else own
+        val shown = if (onTv) PlayerStyle.selectorColumns.map { column ->
+            column.filter { it.availableOnTv }.map { builtIns.indexOf(it) }
+        }.filter { it.isNotEmpty() } else builtIns.indices.map { col -> List(variants) { col * variants + it } }
         val modules = moduleStyles.withIndex().groupBy({ it.value.group }, { firstModuleStyle + it.index }).values.toList()
         modules + shown
     }
@@ -429,7 +436,7 @@ private fun PlayerSheet(
         if (style == PlayerStyle.MODULE) {
             firstModuleStyle + currentModuleStyles.indexOf(com.mochyy.mochymusic.modules.skin.ActiveSkin.style).coerceAtLeast(0)
         } else {
-            ownStyles.indexOf(style).coerceAtLeast(0)
+            ownStyles.indexOf(style).coerceAtLeast(0) + if (onTv) 0 else selectedFinish(savedFinishes.value, style.name)
         }
     }
     val openStudio: () -> Unit = remember(studio) {
@@ -938,6 +945,8 @@ private fun PlayerSheet(
                 }
         )
 
+        val finish = if (onTv || playerStyle == PlayerStyle.MODULE) 0 else selectedFinish(savedFinishes.value, playerStyle.name)
+        androidx.compose.runtime.CompositionLocalProvider(LocalFinish provides finish) {
         BottomSheet(
             state = state,
 
@@ -1095,7 +1104,8 @@ private fun PlayerSheet(
                             // under a lyrics page that fills the screen it needn't be drawn
                             modifier = Modifier
                                 .fillMaxSize()
-                                .graphicsLayer { alpha = if (styleCovered || styleQueueCovered) 0f else 1f },
+                                .graphicsLayer { alpha = if (styleCovered || styleQueueCovered) 0f else 1f }
+                                .finishLight(finish) { state.progress },
                         )
                     }
                 }
@@ -1773,6 +1783,7 @@ private fun PlayerSheet(
                 modifier = Modifier.align(Alignment.TopCenter),
             )
         }
+        }
 
         // Above the player and its controls, so a heart can fly over everything on its way home.
         LikeBurstOverlay(state = likeBurst)
@@ -1946,6 +1957,15 @@ private fun PlayerSheet(
         }
 
         PlayerStudioOverlays(
+            pickFinish = { index ->
+                if (!onTv && index in ownStyles.indices) {
+                    val name = ownStyles[index].name
+                    val row = index % variants
+                    val changed = selectedFinish(savedFinishes.value, name) != row
+                    if (changed) savedFinishes.value = changeFinish(savedFinishes.value, name, row)
+                    changed
+                } else false
+            },
             studio = studio,
             studioParts = studioParts,
             studioCapture = studioCapture,

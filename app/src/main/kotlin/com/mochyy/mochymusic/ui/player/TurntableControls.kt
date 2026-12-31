@@ -2,6 +2,7 @@
 
 package com.mochyy.mochymusic.ui.player
 
+import com.mochyy.mochymusic.ui.player.studio.*
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -227,10 +228,13 @@ fun TurntablePills(modifier: Modifier = Modifier, likeBurst: LikeBurstState? = n
             )
         }
     }
+    val finish = LocalFinish.current
+    val rail = if (finish == 0) modifier else modifier.background(
+        finishes[finish].base.copy(alpha = .86f), RoundedCornerShape(32.dp))
     if (horizontal) {
-        Row(horizontalArrangement = Arrangement.spacedBy(PillGap), modifier = modifier) { pills() }
+        Row(horizontalArrangement = Arrangement.spacedBy(PillGap), modifier = rail) { pills() }
     } else {
-        Column(verticalArrangement = Arrangement.spacedBy(PillGap), modifier = modifier) { pills() }
+        Column(verticalArrangement = Arrangement.spacedBy(PillGap), modifier = rail) { pills() }
     }
 }
 
@@ -241,7 +245,7 @@ private fun Pill(modifier: Modifier = Modifier, content: @Composable () -> Unit)
         modifier = modifier
             .size(PillWidth, PillHeight)
             .clip(RoundedCornerShape(50))
-            .background(PillFill),
+            .background(if (LocalFinish.current == 0) PillFill else finishes[LocalFinish.current].accent.copy(alpha = .15f)),
     ) { content() }
 }
 
