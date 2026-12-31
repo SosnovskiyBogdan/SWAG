@@ -143,4 +143,26 @@ class WavePlannerTest {
         assertEquals(6000L,plan.inStartMs)
         assertEquals(161000L,plan.outStartMs)
     }
+
+    @Test fun fallbackProtectsSimultaneousVocals() {
+        val a = track(75f,163000)
+        val b = track(111f,204000)
+        val vocalA = a.copy(analysis = requireNotNull(a.analysis).copy(vocal=FloatArray(163){1f}))
+        val vocalB = b.copy(analysis = requireNotNull(b.analysis).copy(vocal=FloatArray(204){1f}))
+        val plan = relay(vocalA,vocalB)
+        assertFalse(plan.beatMatched)
+        assertEquals((.85f * .85f - .28f) * 1.2f,plan.yieldAmount,.001f)
+        assertEquals(0f,relay(a,b).yieldAmount,.001f)
+    }
+
+    @Test fun fallbackChoosesShortClearWindow() {
+        val a = track(120f,162000)
+        val b = track(97f,204000)
+        val sung = a.copy(analysis = requireNotNull(a.analysis).copy(vocal=FloatArray(162){if(it<158) 1f else 0f}))
+        val next = b.copy(analysis = requireNotNull(b.analysis).copy(vocal=FloatArray(204){1f}))
+        val plan = relay(sung,next)
+        assertFalse(plan.beatMatched)
+        assertEquals(158000L,plan.outStartMs)
+        assertEquals(0f,plan.yieldAmount,.001f)
+    }
 }

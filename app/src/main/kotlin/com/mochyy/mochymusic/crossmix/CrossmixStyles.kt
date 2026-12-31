@@ -141,8 +141,11 @@ enum class CrossmixStyle(
         when (this) {
             Relay -> {
                 // Bring in the percussion early. Equal power at the downbeat, two bars to clear.
-                val phase = if (beat < swap) .5f * ramp(beat, 0f, swap)
-                    else .5f + .5f * ramp(beat, swap, length)
+                // Ease the audible edges, keeping the midpoint on the swap.
+                val x = ramp(beat, 0f, swap)
+                val y = ramp(beat, swap, length)
+                val phase = if (beat < swap) .5f * x * x * (2f - x)
+                    else .5f + .5f * (y + y * y * (1f - y))
                 out.gain = if (outgoing) fadeOut(phase).coerceAtLeast(0f) else fadeIn(phase)
                 if (outgoing) {
                     out.highCutHz = sweepDown(ramp(beat, swap, length), OpenHz, 1400f)

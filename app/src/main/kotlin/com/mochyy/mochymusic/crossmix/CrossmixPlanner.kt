@@ -130,13 +130,26 @@ object CrossmixPlanner {
                 val intro = inc?.leadingSilenceEndMs?.coerceIn(0L, MaxEntryMs) ?: 0L
                 val available = if (incoming.durationMs > 0) (incoming.durationMs - intro).coerceAtLeast(2L) else 16000L
                 val limit = minOf(naturalEnd.coerceAtLeast(1L), available / 2, 8000L)
-                // Keep the bass swap on a downbeat even without a reliable incoming grid.
-                val bar = out?.takeIf { it.isBeatReliable }?.barStartsMs()?.firstOrNull {
-                    naturalEnd - it in 2000L..(limit / 2)
+                // Check the words at the actual overlap, including the leading silence.
+                val endVoice = Voice(parseLines(outgoing.lyrics), out?.vocal)
+                val startVoice = Voice(parseLines(incoming.lyrics), inc?.vocal)
+                fun overlap(ms: Long): Float {
+                    var sum = 0f
+                    for (step in 1..15) {
+                        val offset = ms * step / 16.0
+                        sum += endVoice.at(naturalEnd - ms + offset) * startVoice.at(intro + offset)
+                    }
+                    return sum / 15f
                 }
-                val ms = bar?.let { 2 * (naturalEnd - it) } ?: minOf(limit, 6000L)
+                val bars = out?.takeIf { it.isBeatReliable }?.barStartsMs() ?: longArrayOf()
+                val defaultMs = minOf(limit, 6000L)
+                val options = bars.map { 2 * (naturalEnd - it) }.filter { it in 3000L..limit }
+                val ms = options.ifEmpty { listOf(defaultMs, minOf(limit, 3200L)) }
+                    .minBy { overlap(it) - it / 50000f }
+                val clash = overlap(ms)
                 return smoothFade(outgoing, incoming, naturalEnd, ms).copy(
-                    style = CrossmixStyle.Relay, outStartMs = naturalEnd - ms)
+                    style = CrossmixStyle.Relay, outStartMs = naturalEnd - ms,
+                    yieldAmount = ((clash - .28f) * 1.2f).coerceIn(0f, .65f))
             }
             if (settings.style == CrossmixStyle.WaveAuto) {
                 // Never pretend to lock a drifting grid. Finish near the last audible

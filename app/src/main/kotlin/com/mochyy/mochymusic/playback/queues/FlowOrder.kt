@@ -41,7 +41,7 @@ internal class FlowOrder(
         }
     }
 
-    private data class Candidate<T>(val item: T, val id: String, val artist: String, val penalty: Int)
+    private data class Candidate<T>(val item: T, val id: String, val artist: String, val penalty: Int, val stale: Boolean)
 
     fun <T> arrange(items: List<T>, id: (T) -> String, artist: (T) -> String): List<T> =
         page(items, Int.MAX_VALUE, id, artist)
@@ -64,11 +64,17 @@ internal class FlowOrder(
             val affinity = taste(key).coerceIn(-10, 10)
             val penalty = (if (key in recent) 32 else 0) + (if (affinity <= -8) 23 else 0) -
                 (if (key in preferred && affinity >= 0) 5 else 0) - affinity - artistScores.getOrPut(name) { artistTaste(name).coerceIn(-4, 4) }
-            rounds[round].add(Candidate(item, key, name, penalty))
+            rounds[round].add(Candidate(item, key, name, penalty, key in recent || affinity <= -8))
         }
         // A large, homogeneous first page can otherwise hide the entire other category
         // behind the twelve-track scoring window. Keep the artist rounds intact.
-        val input = rounds.asSequence().flatMap { round ->
+        val input = rounds.asSequence().flatMap { original ->
+            // Keep the order stable within both groups. A full window of recent
+            // songs must not hide a fresh artist further down the same round.
+            val round = if (original.any { it.stale }) {
+                val (fresh, stale) = original.partition { !it.stale }
+                fresh + stale
+            } else original
             val target = discovery
             if (target == null || round.size < 2) round else {
                 val (known, new) = round.partition { it.id in familiar }
@@ -95,21 +101,21 @@ internal class FlowOrder(
                         frequency.getValue(candidate.artist) >= 2 -> 90
                         else -> 0
                     }
-                    val bonus = if (candidate.penalty >= 23) 0 else previousId?.let { from ->
+                    val bonus = if (candidate.stale) 0 else previousId?.let { from ->
                         pairBonus?.invoke(from, candidate.id)?.coerceIn(-1, 6)
                     } ?: 0
                     var bridge = 0
                     if (pair != null && bonus >= 2 && index < 4 && spacing == 0) {
                         for (j in 0 until minOf(6, window.size)) {
                             val follow = window[j]
-                            if (j == index || follow.penalty >= 23 || follow.artist == candidate.artist) continue
+                            if (j == index || follow.stale || follow.artist == candidate.artist) continue
                             if (pair(candidate.id, follow.id) >= 4) {
                                 bridge = 2
                                 break
                             }
                         }
                     }
-                    index + candidate.penalty + (if (mismatch) 36 else 0) + spacing - bonus - bridge
+                    index + candidate.penalty + (if (candidate.stale) 44 else 0) + (if (mismatch) 36 else 0) + spacing - bonus - bridge
                 }
                 val next = window.removeAt(best)
                 // Pay for actual discoveries, including forced picks from single-category pages.
@@ -124,10 +130,16 @@ internal class FlowOrder(
     }
 }
 
-private val edition = Regex("""(?i)\s*[\[(](?:official (?:music )?(?:video|audio)|lyrics?)[\])]\s*""")
+private val edition = Regex("""(?i)\s*[\[(](?:official (?:music )?(?:video|audio|lyric video)|lyrics?(?: video)?|официальный (?:клип|текст)|официальное (?:видео|аудио)|текст песни)[\])]\s*""")
 internal fun recordingKey(title: String, artist: String, fallback: String): String {
-    val name = title.replace(edition, " ").trim().lowercase().replace(spaces, " ")
+    var name = title.lowercase().replace(edition, " ").trim().replace(spaces, " ")
     val credit = flowArtistKey(artist)
+    if (credit.isNotEmpty() && name.startsWith(credit)) {
+        val suffix = name.substring(credit.length)
+        if (suffix.startsWith(" - ") || suffix.startsWith(" – ") || suffix.startsWith(" — ")) {
+            name = suffix.drop(3).trim()
+        }
+    }
     return if (name.isEmpty() || credit.isEmpty()) fallback else "$credit|$name"
 }
 

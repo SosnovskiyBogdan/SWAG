@@ -372,4 +372,22 @@ class FlowOrderTest {
         order.pairBonus = { _, _ -> 6 }
         assertEquals("other", order.arrange(listOf("same", "other"), { it }, { it }).first())
     }
+
+    @Test fun freshArtistBeyondRecentWindow() {
+        val recent = (1..20).map { "old$it" }
+        val order = FlowOrder(recent.toSet())
+        assertEquals(listOf("fresh"), order.page(recent + "fresh",1,{ it },{ it }))
+    }
+
+    @Test fun quotaCannotPromoteStronglyRejectedTrack() {
+        val order = FlowOrder(discovery=100, familiar=setOf("known"), taste={ if(it=="skip") -10 else 0 })
+        assertEquals(listOf("known","skip"),order.arrange(listOf("skip","known"),{ it },{ it }))
+    }
+
+    @Test fun repeatedArtistAndTranslatedVideoLabels() {
+        val key = recordingKey("Ночь","Город","a")
+        assertEquals(key,recordingKey("Город — Ночь (Официальный клип)","Город - Topic","b"))
+        assertEquals(key,recordingKey("Город - Ночь [Official Lyric Video]","Город","c"))
+        assertEquals(false,key == recordingKey("Городской - Ночь","Город","d"))
+    }
 }
