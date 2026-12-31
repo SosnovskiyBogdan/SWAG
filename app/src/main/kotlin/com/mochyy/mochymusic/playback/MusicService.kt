@@ -842,6 +842,16 @@ class MusicService :
     ): com.mochyy.mochymusic.crossmix.TrackAnalysis? =
         crossmixAnalysisRepository.analyze(item, wholeTrack = true, forEditor = true, onPartial = onPartial)
 
+    // Only consult the memory cache here. Ranking a playlist must never start a decode.
+    internal fun flowPairScore(from: String, to: String): Int {
+        val a = crossmixAnalysisRepository.cached(from) ?: return 0
+        val b = crossmixAnalysisRepository.cached(to) ?: return 0
+        val keys = if (a.keyConfidence > .3f && b.keyConfidence > .3f)
+            com.mochyy.mochymusic.crossmix.Harmony.camelotDistance(a.key, b.key) else null
+        return com.mochyy.mochymusic.playback.queues.flowPairBonus(
+            a.bpm?.takeIf { a.isBeatReliable }, b.bpm?.takeIf { b.isBeatReliable }, keys)
+    }
+
     fun cachedTrackAnalysis(mediaId: String): com.mochyy.mochymusic.crossmix.TrackAnalysis? =
         crossmixAnalysisRepository.cachedFromDisk(mediaId)
 
@@ -2748,6 +2758,7 @@ class MusicService :
     // a queue's songs, with the ones the listener hides already taken out unless that would leave the queue empty
     private suspend fun readQueue(queue: Queue): Queue.Status =
         withContext(Dispatchers.IO) {
+            (queue as? YouTubeQueue)?.session?.pairBonus = this@MusicService::flowPairScore
             (queue as? YouTubeQueue)?.flowFilters(dataStore.get(HideExplicitKey, false), dataStore.get(HideVideoSongsKey, false))
             val status = queue.getInitialStatus()
             if ((queue as? ListQueue)?.exactHandoff == true) return@withContext status
@@ -5810,7 +5821,21 @@ class MusicService :
             val old = oldPosition.mediaItem
             if (old != null && oldPosition.mediaItemIndex != newPosition.mediaItemIndex &&
                 old.mediaId != newPosition.mediaItem?.mediaId && oldPosition.positionMs in 2000L..20000L &&
-                oldPosition.positionMs < (old.metadata?.duration ?: 0) * 250L) learnFlow(old.mediaId, -4)
+                oldPosition.positionMs < (old.metadata?.duration ?: 0) * 250L) {
+                learnFlow(old.mediaId, -4)
+                if (newPosition.mediaItemIndex == oldPosition.mediaItemIndex + 1 &&
+                    !roomGuestMode.value && !promotingCrossmix) {
+                    flowSession?.let { session ->
+                        val at = android.os.SystemClock.elapsedRealtime()
+                        scope.launch {
+                            kotlinx.coroutines.yield()
+                            if (session === flowSession && player.currentMediaItem?.mediaId == newPosition.mediaItem?.mediaId) {
+                                session.skipped(player, old.metadata?.artists?.firstOrNull()?.name.orEmpty(), at)
+                            }
+                        }
+                    }
+                }
+            }
             // The outgoing decoder belongs to the plain fade job. Mixer and upgrade
             // transitions own different players and clean them up independently.
             if (deckFading) {

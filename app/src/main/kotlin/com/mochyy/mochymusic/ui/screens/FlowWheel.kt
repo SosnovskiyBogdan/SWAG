@@ -110,7 +110,7 @@ internal fun FlowWheel(
         recent.addAll(used)
         recent.addAll(FlowTaste.recentIds())
         val known = (favorites + history).distinctBy { it.id }
-        val familiar = known.mapTo(hashSetOf()) { it.id } + FlowTaste.knownIds()
+        val familiar = (known + downloads).mapTo(hashSetOf()) { it.id } + FlowTaste.knownIds()
         val target = flowDiscoveryTarget(mode, novelty.toInt())
         val preferred = if (mode != 1) (known + discovery + starters + downloads).filter { it.liked || chosen(it) }.mapTo(hashSetOf()) { it.id } else emptySet<String>()
         if (mode == 1) recent.addAll(known.map { it.id })
@@ -142,8 +142,8 @@ internal fun FlowWheel(
             val artist = item.artists.firstOrNull()?.name?.let(::flowArtistKey)
             (artist.isNullOrEmpty() || artist != currentArtist) && FlowTaste.weight(item.id) > -8
         }.ifEmpty { candidatesForMode }
-        val seed = varied.asSequence()
-            .take(10).withIndex().maxByOrNull { (index, item) ->
+        val seed = flowReserve(varied, 10) { it.artists.firstOrNull()?.name.orEmpty() }.asSequence()
+            .withIndex().maxByOrNull { (index, item) ->
                 (if (mode == 1) 0 else FlowTaste.weight(item.id) + FlowTaste.artistWeight(item.artists.firstOrNull()?.name.orEmpty())) + (if (item.id in preferred) 4 else 0) - index
             }?.value
             ?: distinct.filter { it.id != current?.id }.minByOrNull { used.lastIndexOf(it.id) }
@@ -164,10 +164,11 @@ internal fun FlowWheel(
             else -> "Из недавней музыки и медиатеки"
         } + " · ${seed.title}"
         used = ArrayList((used + seed.id).takeLast(12))
-        if (network && seed.localUri == null && !seed.id.startsWith("LOCAL_")) {
+        if (network && distinct.any { it.localUri == null && !it.id.startsWith("LOCAL_") }) {
             player.playQueue(YouTubeQueue.flow(seed, recent, preferred, target, familiar, clean, distinct))
         } else {
             val order = FlowOrder(recent, preferred, FlowTaste::artistWeight, target, familiar, FlowTaste::weight)
+            order.pairBonus = player.service::flowPairScore
             val pick = listOf(seed) + distinct.filter { it.id != seed.id }
             val items = order.arrange(pick.take(1), { it.id }, { it.artists.firstOrNull()?.name.orEmpty() }) +
                 order.arrange(pick.drop(1), { it.id }, { it.artists.firstOrNull()?.name.orEmpty() })
@@ -313,7 +314,7 @@ internal fun FlowWheel(
                     mode == 1 -> "Больше новых треков"
                     mode == 2 -> "Любимые песни и артисты"
                     mode == 7 -> "Давно не слушал"
-                    else -> "Персональный микс"
+                    else -> "По твоему вкусу · ${novelty.toInt()}% открытий"
                 }
                 Text(summary, color = Color.White.copy(.87f), fontSize = 14.sp,
                     maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

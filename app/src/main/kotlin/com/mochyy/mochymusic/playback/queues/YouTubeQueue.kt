@@ -16,6 +16,8 @@ import kotlinx.coroutines.Dispatchers.IO
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 
 class YouTubeQueue(
@@ -65,8 +67,12 @@ class YouTubeQueue(
         }
     }
 
-    private fun diverse() = pending.size >= 8 && pending.values.asSequence()
-        .map { flowArtistKey(it.credit()) }.filter { it.isNotBlank() }.distinct().take(4).count() >= 4
+    private fun diverse() = flowHasVariety(pending.values.distinctBy { it.recording() }) { it.credit() }
+    private var pagesFromStation = 0
+
+    private suspend fun station(id: String): NextResult? = kotlinx.coroutines.withTimeoutOrNull(2400L) {
+        CatalogBackend.next(radioWatchEndpoint(id)).getOrNull()
+    }
 
     // Only the personal mix uses the reserve. A normal track station retains its exact provider order.
     private val pageLock = Mutex()
@@ -83,35 +89,60 @@ class YouTubeQueue(
             queried.clear()
             continuation = null
             triedHome = false
-            order = newOrder()
+            order = newOrder().also { it.pairBonus = session?.pairBonus }
             val first = seed.toMediaItem()
             versions.add(first.recording())
             order.arrange(listOf(first), { it.mediaId }, { it.credit() })
-            probes.add(seed.id)
+            pagesFromStation = 0
+            if (seed.localUri == null && !seed.id.startsWith("LOCAL_")) probes.add(seed.id)
+            probes.addAll(flowAnchors(reserve, first.credit(), preferred, flowRecent.orEmpty(),
+                { it.id }, { it.artists.firstOrNull()?.name.orEmpty() },
+                { it.localUri == null && FlowTaste.weight(it.id) > -4 && accept(it.toMediaItem()) }))
+            if (probes.isEmpty()) reserve.firstOrNull {
+                it.localUri == null && !it.id.startsWith("LOCAL_") && accept(it.toMediaItem())
+            }?.let { probes.add(it.id) }
+            val sample = flowReserve(reserve.filterNot { it.id == seed.id }, 160) { it.artists.firstOrNull()?.name.orEmpty() }
+            offer(sample.map { it.toMediaItem() })
         }
         pending.entries.removeAll { !accept(it.value) }
         val online = !com.mochyy.mochymusic.utils.OfflineMode.isOn
         var related: com.mochyy.mochymusic.module.catalog.BrowseEndpoint? = null
-        if (online && (initial || !diverse())) {
-            val token = continuation
+        // Start from a ready mixed library without waiting on catalog IO. Refill
+        // while there is still a page left, and retire repetitive continuations.
+        val ready = diverse() && (novelty == 0 || pending.keys.count { it !in familiar } >= 4)
+        if (online && (!ready || (!initial && pending.size < 20))) {
+            val token = continuation?.takeUnless { pagesFromStation >= 2 && probes.isNotEmpty() }
             val probe = if (token == null) probes.removeFirstOrNull() else null
+            val backup = if (probe != null && (!diverse() || (initial && (novelty ?: 0) >= 40))) {
+                probes.removeFirstOrNull()
+            } else null
             if (token != null || probe != null) {
-                val request = if (probe != null) radioWatchEndpoint(probe) else endpoint
-                val result = kotlinx.coroutines.withTimeoutOrNull(2800L) {
-                    CatalogBackend.next(request, token).getOrNull()
+                val (result, extra) = coroutineScope {
+                    val parallel = backup?.let { async { station(it) } }
+                    val main = if (probe != null) station(probe) else kotlinx.coroutines.withTimeoutOrNull(2400L) {
+                        CatalogBackend.next(endpoint, token).getOrNull()
+                    }
+                    main to parallel?.await()
                 }
                 if (probe != null) queried.add(probe)
-                if (queried.size > 400) queried.remove(queried.first())
-                continuation = result?.continuation?.takeIf { it != token }
-                if (result != null) {
-                    related = result.relatedEndpoint
-                    endpoint = result.endpoint
-                    if (result.chips.isNotEmpty()) lastQueueChips = result.chips
-                    offer(result.items.take(100).map { it.toMediaItem() })
+                if (backup != null) queried.add(backup)
+                while (queried.size > 400) queried.remove(queried.first())
+                val primary = result?.takeIf { it.items.size > 1 } ?: extra ?: result
+                pagesFromStation = if (probe != null) 1 else pagesFromStation + 1
+                continuation = primary?.continuation?.takeIf { it != token }
+                if (primary != null) {
+                    related = primary.relatedEndpoint
+                    endpoint = primary.endpoint
+                    if (primary.chips.isNotEmpty()) lastQueueChips = primary.chips
+                    val main = flowReserve(result?.items.orEmpty(), 70) { it.artists.firstOrNull()?.name.orEmpty() }
+                    val other = flowReserve(extra?.items.orEmpty(), 70) { it.artists.firstOrNull()?.name.orEmpty() }
+                    val mixed = blendDiscovery(main, other, 50).map { it.toMediaItem() }
+                    val existing = pending.values.toList()
+                    pending.clear()
+                    offer(blendDiscovery(existing, mixed, 50))
                 }
             }
         }
-        if (initial) offer(reserve.asSequence().filterNot { it.id == seed.id }.take(160).map { it.toMediaItem() }.toList())
         if (!diverse() && online && !triedHome) {
             triedHome = true
             val more = kotlinx.coroutines.withTimeoutOrNull(2400L) {
@@ -125,6 +156,16 @@ class YouTubeQueue(
                 CatalogBackend.related(tab).getOrNull()?.songs.orEmpty().take(50).map { it.toMediaItem() }
             }.orEmpty())
         }
+        if (pending.isEmpty() && online && probes.isNotEmpty()) {
+            val retry = probes.removeFirst()
+            queried.add(retry)
+            station(retry)?.let { fresh ->
+                endpoint = fresh.endpoint
+                continuation = fresh.continuation
+                pagesFromStation = 1
+                offer(fresh.items.take(70).map { it.toMediaItem() })
+            }
+        }
         return takePersonal()
     }
 
@@ -134,7 +175,9 @@ class YouTubeQueue(
         for (item in page) {
             versions.add(item.recording())
             if (versions.size > 400) versions.remove(versions.first())
-            if (!item.mediaId.startsWith("LOCAL_") && item.mediaId !in queried) probes.addLast(item.mediaId)
+            if (!item.mediaId.startsWith("LOCAL_") && item.metadata?.localUri == null &&
+                item.mediaId !in queried && item.mediaId !in probes && FlowTaste.weight(item.mediaId) > -4
+            ) probes.addLast(item.mediaId)
         }
         while (probes.size > 36) probes.removeFirst()
         pending.entries.removeAll { it.value.recording() in versions || order.played(it.key) }
@@ -389,7 +432,9 @@ class YouTubeQueue(
             YouTubeQueue(radioWatchEndpoint(videoId))
 
         fun flow(song: MediaMetadata, recent: Set<String>, preferred: Set<String> = emptySet(), novelty: Int? = null, familiar: Set<String> = emptySet(), clean: Boolean = false, reserve: List<MediaMetadata> = emptyList()): YouTubeQueue =
-            YouTubeQueue(radioWatchEndpoint(song.id), song, recent, preferred, novelty, familiar, clean, reserve)
+            YouTubeQueue(radioWatchEndpoint(if (song.localUri == null && !song.id.startsWith("LOCAL_")) song.id
+                else reserve.firstOrNull { it.localUri == null && !it.id.startsWith("LOCAL_") }?.id ?: song.id),
+                song, recent, preferred, novelty, familiar, clean, reserve)
 
         fun radio(song: MediaMetadata): YouTubeQueue {
             return YouTubeQueue(

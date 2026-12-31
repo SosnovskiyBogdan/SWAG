@@ -208,7 +208,7 @@ private fun ManualLength(seconds: Float, onSecondsChange: (Float) -> Unit) {
 
 // the styles a listener can pin, grouped the way the planner thinks of them: everyday moves, then lifts, falls and the flavours it never picks by itself
 private val PinnableStyles: List<CrossmixStyle> =
-    listOf(StyleUse.Everyday, StyleUse.Lift, StyleUse.Fall, StyleUse.Flavour).flatMap { use -> CrossmixStyle.entries.filter { it.use == use } }
+    listOf(StyleUse.Everyday, StyleUse.Lift, StyleUse.Fall, StyleUse.Flavour).flatMap { use -> CrossmixStyle.entries.filter { it.use == use } }.sortedByDescending { it == CrossmixStyle.WaveEight }
 
 /** the listener's say over a mix: who hears the songs, which transition, how long, how far tempos bend to meet, and whether the stunts are in the pool */
 @Composable
@@ -247,6 +247,10 @@ private fun CrossmixControls() {
     )
 
     Spacer(Modifier.height(18.dp))
+    if (styleName == CrossmixStyle.WaveEight.name) {
+        ControlHeading(stringResource(R.string.swag_wave_eight),
+            "Второй трек вступает тихо и подхватывает бас к пятому такту. Если ритмы не совпадают, CrossMix подберёт другой переход.")
+    } else {
     ControlHeading(stringResource(R.string.crossmix_length_title), stringResource(R.string.crossmix_length_desc))
     Spacer(Modifier.height(12.dp))
     LabSegmented(
@@ -261,6 +265,7 @@ private fun CrossmixControls() {
     )
 
     Spacer(Modifier.height(18.dp))
+    }
     ControlHeading(stringResource(R.string.crossmix_tempo_title), stringResource(R.string.crossmix_tempo_desc))
     Spacer(Modifier.height(12.dp))
     LabSegmented(

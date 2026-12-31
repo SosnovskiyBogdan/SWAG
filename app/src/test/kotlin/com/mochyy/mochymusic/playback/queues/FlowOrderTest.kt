@@ -236,4 +236,93 @@ class FlowOrderTest {
         assertEquals(flowTimeQuery(11), flowTimeQuery(16))
         assertEquals(flowTimeQuery(17), flowTimeQuery(21))
     }
+
+    @Test fun anchorsFavorIndependentArtistsAndNeverUseLocalIds() {
+        val items = listOf("LOCAL_1:A", "2:seed - Topic", "3:B", "4:B - Topic", "5:C", "6:D", "7:E", "8:F")
+        assertEquals(listOf("5", "3", "7"), flowAnchors(items, "Seed", setOf("5"), setOf("6"),
+            { it.substringBefore(':') }, { it.substringAfter(':') }, { it != "8:F" }))
+    }
+
+    @Test fun blockedAndLocalFilesCannotSeedRemoteRequests() {
+        assertEquals(emptyList<String>(), flowAnchors(listOf("LOCAL_1", "blocked", "file"), "a",
+            emptySet(), emptySet(), { it }, { it }, { it.startsWith("LOCAL_") }))
+    }
+
+    @Test fun sparseLibraryKeepsLookingForArtists() {
+        assertEquals(false, flowHasVariety(List(100) { "Artist - Topic" }) { it })
+        assertEquals(false, flowHasVariety(listOf("a","b","c","d")) { it })
+        assertEquals(true, flowHasVariety(List(8) { "artist ${it % 4}" }) { it })
+    }
+
+    @Test fun pairedSkipsAreTemporaryAndBounded() {
+        val window = FlowSkipWindow()
+        assertEquals(emptySet<String>(), window.skip("A", 0))
+        assertEquals(setOf("a","b"), window.skip("B - Topic", 60000))
+        window.skip("C", 61000)
+        assertEquals(setOf("b","c","d"), window.skip("D", 62000))
+        assertEquals(emptySet<String>(), window.skip("E", 122001))
+        window.clear()
+        assertEquals(emptySet<String>(), window.skip("F", 122002))
+    }
+
+    @Test fun skipChangesOnlyTheFirstAvailableSlot() {
+        val songs = listOf("A - Topic", "B", "C", "D")
+        assertEquals(listOf("C", "A - Topic", "B", "D"), afterSkips(songs, setOf("a","b")) { it })
+        assertEquals(songs, afterSkips(songs, setOf("a","b","c","d")) { it })
+    }
+
+    @Test fun thirdAppearanceIsDeferredAcrossPageBoundary() {
+        val order = FlowOrder(preferred = setOf("a"))
+        listOf("a","b","c","d","a","e","f","g").forEach(order::rememberArtist)
+        assertEquals(listOf("new","a"), order.arrange(listOf("a","new"), { it }, { it }))
+    }
+
+    @Test fun randomizedCatalogsKeepEveryUniqueTrack() {
+        val random = kotlin.random.Random(1361)
+        repeat(100) {
+            val ids = (1..random.nextInt(1,180)).map(Int::toString)
+            val order = FlowOrder(discovery = random.nextInt(101), familiar = ids.take(ids.size/2).toSet())
+            val input = (ids + ids).shuffled(random)
+            val result = buildList<String> {
+                while (size < ids.size) {
+                    val page = order.page(input, 12, { it }, { "artist ${it.toInt() % 7}" })
+                    check(page.isNotEmpty())
+                    addAll(page)
+                }
+            }
+            assertEquals(ids.size, result.size)
+            assertEquals(ids.toSet(), result.toSet())
+        }
+    }
+
+    @Test fun referenceTemposCanMixInHalfTime() {
+        assertEquals(6, flowPairBonus(75f,148f,1))
+        assertEquals(6, flowPairBonus(148f,75f,1))
+        assertEquals(0, flowPairBonus(75f,110f,null))
+        assertEquals(0, flowPairBonus(Float.NaN,100f,null))
+        assertEquals(0, flowPairBonus(null,null,null))
+    }
+
+    @Test fun compatibleBeatDoesNotSacrificeArtistVariety() {
+        val order = FlowOrder()
+        order.pairBonus = { _, next -> if (next == "neutral") 0 else 6 }
+        order.arrange(listOf("seed"), { it }, { "A" })
+        assertEquals("match",order.arrange(listOf("neutral","repeat","match"), { it },
+            { if (it == "repeat") "A - Topic" else it }).first())
+    }
+
+    @Test fun reserveIncludesArtistsBeyondLongAlbums() {
+        val tracks = List(250) { "A" } + listOf("B","C","D")
+        val reserve = flowReserve(tracks, 160) { it }
+        assertEquals(160,reserve.size)
+        assertEquals(listOf("A","B","C","D"),reserve.take(4))
+        assertEquals(emptyList<String>(),flowReserve(tracks,0) { it })
+    }
+
+    @Test fun cachedPairMatchCannotOverrideStrongDislike() {
+        val order = FlowOrder(taste = { if (it == "skip") -10 else 0 })
+        order.previousId = "seed"
+        order.pairBonus = { _, _ -> 6 }
+        assertEquals("other",order.arrange(listOf("skip","other"),{ it },{ it }).first())
+    }
 }

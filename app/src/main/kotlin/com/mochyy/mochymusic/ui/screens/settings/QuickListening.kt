@@ -38,7 +38,9 @@ internal fun QuickListening(open: (String) -> Unit, modifier: Modifier) {
     var expanded by rememberSaveable { mutableIntStateOf(-1) }
     val sections = listOf("Звук и переходы","Текст песен","Сеть и поездки")
     val mode = prefs?.let { transitionModeOf(it) } ?: DefaultTransitionMode
-    val modeLabel = when (mode) {
+    val wave = mode == CrossmixMode.CROSSMIX && prefs?.get(CrossmixStyleKey) ==
+        com.mochyy.mochymusic.crossmix.CrossmixStyle.WaveEight.name
+    val modeLabel = if (wave) "Волна · 8 тактов" else when (mode) {
         CrossmixMode.AUTO_CROSSFADE -> "Плавный переход"
         CrossmixMode.CROSSMIX -> "Микс с эффектами"
         CrossmixMode.MANUAL_CROSSFADE -> "Своя длительность"
@@ -92,6 +94,17 @@ internal fun QuickListening(open: (String) -> Unit, modifier: Modifier) {
                                     it[CrossfadeEnabledKey] = on
                                 } }
                             }, description = "Плавно сводит соседние песни. Заменяет выбранный режим."))
+                        add(switchItem("QuickWave", "Волна · 8 тактов", painterResource(R.drawable.equalizer),
+                            wave, { enabled ->
+                                scope.launch { context.dataStore.edit {
+                                    it[CrossmixModeKey] = (if (enabled) CrossmixMode.CROSSMIX else CrossmixMode.AUTO_CROSSFADE).name
+                                    it[CrossfadeEnabledKey] = true
+                                    it[CrossmixStyleKey] = if (enabled) com.mochyy.mochymusic.crossmix.CrossmixStyle.WaveEight.name else CrossmixStyleAuto
+                                    if (enabled) {
+                                        it[CrossmixTempoMatchKey] = CrossmixTempoMatch.FULL.name
+                                    }
+                                } }
+                            }, description = "Сведение с подстройкой темпа и передачей баса. При выключении — автопереход."))
                         add(switchItem("QuickVolume", "Выравнивать громкость", painterResource(R.drawable.volume_up),
                             normalize, setNormalize, description = "Уменьшает разницу громкости между записями"))
                         add(linkItem("QuickMix", "Все режимы перехода", painterResource(R.drawable.tune),

@@ -171,7 +171,9 @@ object CrossmixPlanner {
             val locked = tempo != null && (style.needsBeatMatch || !style.entersAtEnd)
             for (length in style.lengths) {
                 // overlaps stay short: long ones only for two calm songs that lock together, or when the listener asked for long
-                if (!style.entersAtEnd && !overlapFits(length, length * outGrid.periodMs, tempo != null, calmMatch, settings)) continue
+                if (style == CrossmixStyle.WaveEight) {
+                    if (!WaveMix.fits(length * outGrid.periodMs, tempo != null)) continue
+                } else if (!style.entersAtEnd && !overlapFits(length, length * outGrid.periodMs, tempo != null, calmMatch, settings)) continue
                 val swap = style.swapAt(length)
                 for (exit in exits) {
                     // the hand-over sits on one of this song's bars, counted on the beats fitted around it, and the whole move fits in its last 30 s
@@ -184,7 +186,9 @@ object CrossmixPlanner {
                     val match = if (locked && exit.steady) beatMatch(inc!!, landing.timeMs, tempo!!, period, maxSpeedUp) else null
                     if (style.needsBeatMatch && match == null) continue
                     // The local beats can drift or fail to lock even when the global grids matched.
-                    if (!style.entersAtEnd && !overlapFits(length, length * period, match != null, calmMatch, settings)) continue
+                    if (style == CrossmixStyle.WaveEight) {
+                        if (!WaveMix.fits(length * period, match != null)) continue
+                    } else if (!style.entersAtEnd && !overlapFits(length, length * period, match != null, calmMatch, settings)) continue
                     val inBeat = match?.inBeatMs ?: period
                     // heard from the start of a blend, or from the hand-over for a drop; up to a bar of silent run-up before that, so the beat is locked before anyone hears it
                     val heardFrom = if (style.entersAtEnd) length.toFloat() else 0f

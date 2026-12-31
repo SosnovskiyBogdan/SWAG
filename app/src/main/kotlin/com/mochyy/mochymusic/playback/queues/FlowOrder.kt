@@ -16,13 +16,22 @@ internal class FlowOrder(
             key.isNotBlank() && seen.add(key)
         }
 
+    var pairBonus: ((String, String) -> Int)? = null
+    var previousId: String? = null
     private var quota = 50
     private val seen = linkedSetOf<String>()
     fun played(id: String) = id in seen
     private val artists = ArrayDeque<String>()
+    private val frequency = HashMap<String, Int>()
     fun rememberArtist(artist: String) {
-        artists.addFirst(flowArtistKey(artist))
-        if (artists.size > 3) artists.removeLast()
+        val name = flowArtistKey(artist)
+        artists.addFirst(name)
+        frequency[name] = (frequency[name] ?: 0) + 1
+        if (artists.size > 11) {
+            val expired = artists.removeLast()
+            val remaining = frequency.getValue(expired) - 1
+            if (remaining == 0) frequency.remove(expired) else frequency[expired] = remaining
+        }
     }
 
     private data class Candidate<T>(val item: T, val id: String, val artist: String, val penalty: Int)
@@ -70,12 +79,22 @@ internal class FlowOrder(
                     val candidate = window[index]
                     val distance = if (candidate.artist.isEmpty()) -1 else artists.indexOf(candidate.artist)
                     val mismatch = target != null && (candidate.id in familiar) == wantNew
-                    index + candidate.penalty + (if (mismatch) 36 else 0) + (if (distance < 0) 0 else 450 - distance * 125)
+                    val spacing = when {
+                        distance < 0 -> 0
+                        distance < 3 -> 450 - distance * 125
+                        frequency.getValue(candidate.artist) >= 2 -> 90
+                        else -> 0
+                    }
+                    val bonus = if (candidate.penalty >= 23) 0 else previousId?.let { from ->
+                        pairBonus?.invoke(from, candidate.id)?.coerceIn(-1, 6)
+                    } ?: 0
+                    index + candidate.penalty + (if (mismatch) 36 else 0) + spacing - bonus
                 }
                 val next = window.removeAt(best)
                 // Pay for actual discoveries, including forced picks from single-category pages.
                 if (target != null) quota = (quota - if (next.id in familiar) 0 else 100).coerceIn(-50, 150)
                 add(next.item)
+                previousId = next.id
                 seen.add(next.id)
                 if (seen.size > 400) seen.remove(seen.first())
                 rememberArtist(next.artist)
@@ -189,3 +208,79 @@ internal suspend fun <T> flowSource(load: suspend () -> List<T>): List<T> =
     } catch (_: Exception) {
         emptyList()
     }
+
+// A sparse catalog must not strand a session on its first station. Choose a second
+// direction from another artist, preferring intentional choices over random hits.
+internal fun <T> flowAnchors(
+    candidates: List<T>, firstArtist: String, preferred: Set<String>, recent: Set<String>,
+    id: (T) -> String, artist: (T) -> String, eligible: (T) -> Boolean,
+): List<String> {
+    val used = mutableSetOf("", flowArtistKey(firstArtist))
+    return candidates.asSequence().filter(eligible)
+        .filter { id(it).isNotBlank() && !id(it).startsWith("LOCAL_") }
+        .sortedBy { (if (id(it) in preferred) 0 else 1) + (if (id(it) in recent) 2 else 0) }
+        .filter { used.add(flowArtistKey(artist(it))) }
+        .map(id).distinct().take(3).toList()
+}
+
+internal class FlowSkipWindow {
+    private var last: Long? = null
+    private val avoided = ArrayDeque<String>()
+    fun clear() { last = null; avoided.clear() }
+    fun skip(artist: String, now: Long): Set<String> {
+        val paired = last?.let { now - it in 0..60000L } == true
+        if (!paired) clear()
+        last = now
+        val key = flowArtistKey(artist)
+        if (key.isNotEmpty()) avoided.addLast(key)
+        while (avoided.size > 3) avoided.removeFirst()
+        return if (paired) avoided.toSet() else emptySet()
+    }
+}
+
+internal fun <T> flowHasVariety(items: Collection<T>, artist: (T) -> String): Boolean =
+    items.size >= 8 && items.asSequence().map { flowArtistKey(artist(it)) }
+        .filter(String::isNotBlank).distinct().take(4).count() == 4
+
+// Give the first unbuffered slot to another artist; keep all other relative ranks.
+internal fun <T> afterSkips(items: List<T>, avoid: Set<String>, artist: (T) -> String): List<T> {
+    val at = items.indexOfFirst {
+        val key = flowArtistKey(artist(it))
+        key.isNotBlank() && key !in avoid
+    }
+    if (at <= 0) return items
+    return items.toMutableList().apply { add(0, removeAt(at)) }
+}
+
+// A tie-breaker only: never outweigh artist spacing, skips or the discovery quota.
+internal fun flowPairBonus(from: Float?, to: Float?, keyDistance: Int?): Int {
+    val harmonic = when (keyDistance) {
+        0, 1 -> 2
+        null, 2 -> 0
+        else -> -1
+    }
+    if (from == null || to == null || from !in 40f..240f || to !in 40f..240f) return harmonic
+    val ratio = to / from
+    val drift = minOf(kotlin.math.abs(1f - ratio), kotlin.math.abs(1f - ratio * 2f), kotlin.math.abs(1f - ratio / 2f))
+    return harmonic + when {
+        drift <= .035f -> 4
+        drift <= .075f -> 2
+        else -> 0
+    }
+}
+
+// Sample the head of each artist's list before a long album can occupy the reserve.
+internal fun <T> flowReserve(items: List<T>, limit: Int, artist: (T) -> String): List<T> {
+    if (items.size <= limit) return items
+    val counts = hashMapOf<String,Int>()
+    val rounds = arrayListOf<MutableList<T>>()
+    for (item in items) {
+        val key = flowArtistKey(artist(item))
+        val n = counts[key] ?: 0
+        if (n >= limit) continue
+        counts[key] = n + 1
+        if (n == rounds.size) rounds.add(arrayListOf())
+        rounds[n].add(item)
+    }
+    return rounds.asSequence().flatten().take(limit).toList()
+}

@@ -119,12 +119,13 @@ enum class CrossmixStyle(
     BreakdownBridge(R.string.s3_crossmix_style_breakdown_bridge, false, false, intArrayOf(16, 24), tailBeats = 4),
     ThunderDrop(R.string.s3_crossmix_style_thunder_drop, false, true, intArrayOf(8, 16), tailBeats = 12, use = StyleUse.Lift),
     FarAway(R.string.s3_crossmix_style_far_away, false, false, intArrayOf(8, 16), tailBeats = 8, use = StyleUse.Everyday),
-    Dampen(R.string.s3_crossmix_style_dampen, false, false, intArrayOf(8, 16), tailBeats = 6, use = StyleUse.Everyday);
+    Dampen(R.string.s3_crossmix_style_dampen, false, false, intArrayOf(8, 16), tailBeats = 6, use = StyleUse.Everyday),
+    WaveEight(R.string.swag_wave_eight, true, false, intArrayOf(WaveMix.beats));
 
     val label: String get() = runCatching { App.string(labelRes) }.getOrDefault(name)
 
     /** the beat the low end changes hands and the next song's landing is heard: the end for a drop, otherwise up to two bars before it */
-    fun swapAt(length: Int): Int = if (entersAtEnd) length else length - min(8, length / 2)
+    fun swapAt(length: Int): Int = if (this == WaveEight) length / 2 else if (entersAtEnd) length else length - min(8, length / 2)
 
     /** both songs really play together in it: not a drop at the very end, not one fading away behind the other */
     val blendsBoth: Boolean get() = !entersAtEnd && this != FarAway && this != Dampen
@@ -136,6 +137,15 @@ enum class CrossmixStyle(
         val swapShare = (swap / length).coerceIn(0.1f, 1f)
         val outgoing = role == CrossmixRole.Outgoing
         when (this) {
+            WaveEight -> {
+                out.gain = WaveMix.gain(p, outgoing)
+                if (outgoing) {
+                    out.lowCutHz = sweepUp(WaveMix.sweep(p), 20f, 950f)
+                    out.reverbSend = .12f * WaveMix.sweep(p) * (1f - p)
+                } else {
+                    out.lowCutHz = entryHighPass(p, 680f, .5f)
+                }
+            }
             SilkBlend -> if (outgoing) {
                 // the bass hand-off: whole until the bass goes, then it darkens and falls away
                 out.gain = if (beat <= swap) 1f else fadeOut(ramp(beat, swap, length))
@@ -429,7 +439,8 @@ enum class CrossmixStyle(
         // only one kick at a time: the low end changes hands over half a beat that ends on the swap, where the next song lands
         if (!entersAtEnd) {
             val handed = ramp(beat, swap - 0.5f, swap)
-            out.bassCut = if (outgoing) handed else 1f - handed
+            out.bassCut = if (this == WaveEight) WaveMix.bassCut(p, outgoing)
+                else if (outgoing) handed else 1f - handed
         }
         if (outgoing) {
             // a beat after the hand-over nothing new goes into the echoes and room, only the tails already there carry on and die away
