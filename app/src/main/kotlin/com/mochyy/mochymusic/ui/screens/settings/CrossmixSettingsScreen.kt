@@ -72,9 +72,10 @@ fun CrossmixSettingsScreen(navController: NavController) {
         LabCard(padding = 10.dp) {
             LabToggleRow(title = stringResource(R.string.swag_relay), checked = enabled,
                 onCheckedChange = { onStoredModeChange(if (it) DefaultTransitionMode else CrossmixMode.OFF) })
-            ControlHeading("Сведение по биту", "Следующий трек входит за 4–8 тактов до конца. На сильной доле он подхватывает бас. Если ритмы расходятся, наложение становится короче.")
+            ControlHeading("Сведение по биту", "DJ начинает сведение заранее. Два трека звучат вместе 4–8 тактов. Проверка перемотает текущую песню к переходу и продолжит очередь.")
         }
         Spacer(Modifier.height(12.dp))
+        if (enabled) SettingsGroup(style = SettingsGroupStyle.Grouped, items = crossmixTestItems())
         TransitionGuide()
         TransportFadeSection()
         Spacer(Modifier.height(120.dp))

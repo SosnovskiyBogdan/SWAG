@@ -92,7 +92,7 @@ class WavePlannerTest {
         val plan = relay(track(75f,163000), track(111f,204000))
         assertFalse(plan.beatMatched)
         assertEquals(0L,plan.inStartMs)
-        assertTrue(163000 - plan.outStartMs in 4000L..8000L)
+        assertTrue(163000 - plan.outStartMs in 9000L..12000L)
         assertEquals(0L, plan.outMediaAt(plan.effectiveSwapBeat).toLong() % 3200L)
     }
 
@@ -213,5 +213,37 @@ class WavePlannerTest {
             assertTrue(plan.inSpeed.isFinite() && plan.outSpeed.isFinite())
             assertEquals(CrossmixStyle.Relay,plan.style)
         }
+    }
+
+    @Test fun audiblePickupBeforeSwap() {
+        val fx = FxParams()
+        for (length in listOf(16,24,32)) {
+            val swap = (length - 8).toFloat()
+            CrossmixStyle.Relay.evaluate(CrossmixRole.Incoming,swap/4,length.toFloat(),swap,0,fx)
+            assertTrue(fx.gain > .19f)
+            assertTrue(fx.lowCutHz < 130f)
+        }
+    }
+
+    @Test fun latePreparationReservesEnoughTime() {
+        val plan = CrossmixPlanner.plan(track(120f,180000),track(120f,205000),
+            CrossmixSettings(style=CrossmixStyle.Relay),earliestStartMs=173000)
+        assertTrue(plan.outMediaAt(plan.inStartBeat) >= 173000)
+        assertFalse(plan.beatMatched)
+        assertTrue(plan.outBeatMs*plan.lengthBeats >= 3000)
+    }
+
+    @Test fun earlyExitHasAudibleLead() {
+        val plan = relay(track(120f,180000),track(120f,205000))
+        assertTrue(plan.beatMatched)
+        assertTrue(plan.outStartMs <= 165000)
+        assertTrue(plan.outMediaAt(plan.effectiveLengthBeats) <= 178000)
+    }
+
+    @Test fun unmatchedWithNoDataStillOverlaps() {
+        val plan = relay(CrossmixTrackInput("a",180000,null,null),CrossmixTrackInput("b",190000,null,null))
+        assertEquals(169000L,plan.outStartMs)
+        assertFalse(plan.beatMatched)
+        assertEquals(0L,plan.inStartMs)
     }
 }

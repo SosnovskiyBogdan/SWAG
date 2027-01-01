@@ -282,8 +282,12 @@ class CrossmixDirector(
 
         val startedAt = System.currentTimeMillis()
         // lyrics come over the network while the audio is analysed (only needed for auto planning)
-        val outLyrics = if (custom == null) scope.async { host.lyrics(item) } else null
-        val inLyrics = if (custom == null) scope.async { host.lyrics(next) } else null
+        suspend fun optionalLyrics(track: MediaItem): String? = try {
+            withTimeoutOrNull(5000L) { host.lyrics(track) }
+        } catch (cancel: kotlinx.coroutines.CancellationException) { throw cancel }
+          catch (_: Exception) { null }
+        val outLyrics = if (custom == null) scope.async { optionalLyrics(item) } else null
+        val inLyrics = if (custom == null) scope.async { optionalLyrics(next) } else null
         var plan = try {
             val inNeedsWholeTrack = custom != null && custom.inStartMs > 110_000L
             val (outAnalysis, inAnalysis) = if (custom != null) {
@@ -315,8 +319,16 @@ class CrossmixDirector(
                 }
             } else {
                 coroutineScope {
-                    val outJob = async { analyses.analyze(item, wholeTrack = true) }
-                    val inJob = async { analyses.analyze(next, wholeTrack = false) }
+                    val remaining = (durationMs - outgoing.currentPosition) / outgoing.playbackParameters.speed.coerceAtLeast(.1f)
+                    val budget = (remaining.toLong() - 44000L).coerceIn(800L, 65000L)
+                    suspend fun read(track: MediaItem, whole: Boolean) = try {
+                        withTimeoutOrNull(budget) { analyses.analyze(track, wholeTrack = whole) }
+                            ?: withContext(Dispatchers.IO) { analyses.cachedFromDisk(track.mediaId) }
+                    } catch (cancel: kotlinx.coroutines.CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) { analyses.cached(track.mediaId) }
+                    val outJob = async { read(item, true) }
+                    val inJob = async { read(next, false) }
                     outJob.await() to inJob.await()
                 }
             }
@@ -351,8 +363,10 @@ class CrossmixDirector(
                     return
                 }
 
-                val outText = outLyrics?.await()
-                val inText = inLyrics?.await()
+                val outText = withTimeoutOrNull(650L) { outLyrics?.await() }
+                val inText = withTimeoutOrNull(650L) { inLyrics?.await() }
+                val earliest = if (testJump) 0L else outgoing.currentPosition +
+                    (4000L * outgoing.playbackParameters.speed.coerceAtLeast(1f)).toLong()
                 val settings = plannerSettings()
                 android.util.Log.i(
                     Tag,
@@ -362,7 +376,8 @@ class CrossmixDirector(
                 withContext(Dispatchers.Default) {
                     CrossmixPlanner.plan(
                         outgoing = CrossmixTrackInput(item.mediaId, durationMs, outAnalysis, outText),
-                        incoming = CrossmixTrackInput(next.mediaId, 0L, inAnalysis, inText),
+                        incoming = CrossmixTrackInput(next.mediaId, inAnalysis?.takeIf { it.complete }?.analyzedMs ?: 0L, inAnalysis, inText),
+                        earliestStartMs = earliest,
                         settings = settings,
                     )
                 }
@@ -383,6 +398,8 @@ class CrossmixDirector(
             if (custom != null) add(App.string(R.string.s3_crossmix_plan_mixit))
             else if (settings.style != null && plan.style == settings.style) add(App.string(R.string.s3_crossmix_plan_your_pick))
             if (plan.beatMatched) add(App.string(R.string.s3_crossmix_plan_beat_matched))
+            else if (plan.style == CrossmixStyle.Relay) add("наложение без синхронизации")
+            if (plan.style == CrossmixStyle.Relay) add("наложение " + (plan.effectiveLengthBeats * plan.outBeatMs / 1000.0).toInt() + " с")
             if (plan.yieldAmount > 0f) add(App.string(R.string.s3_crossmix_plan_voices_apart))
             if (plan.inCueMs > 1_000) add(App.string(R.string.s3_crossmix_plan_landing, clock(plan.inCueMs.toDouble())))
         }.joinToString(", ")
@@ -927,9 +944,9 @@ class CrossmixDirector(
 
     internal companion object {
         const val Tag = "Crossmix"
-        const val MinTrackMs = 45_000L
+        const val MinTrackMs = 35_000L
         /** the next song is prepared this far ahead of its first move */
-        const val ArmLeadMs = 9_000.0
+        const val ArmLeadMs = 13_000.0
         /** too close to plan properly: let this one play through */
         const val MinArmLeadMs = 2_500.0
         /** reserve before outStartMs so custom transitions never stall in analysis and miss preparing incoming */

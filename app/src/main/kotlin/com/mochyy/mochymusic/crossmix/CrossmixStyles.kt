@@ -142,7 +142,9 @@ enum class CrossmixStyle(
             Relay -> {
                 // Bring in the percussion early. Equal power at the downbeat, two bars to clear.
                 // Ease the audible edges, keeping the midpoint on the swap.
-                val x = ramp(beat, 0f, swap)
+                val progress = ramp(beat, 0f, swap)
+                // Monotone warp, still unit slope at the bass handover.
+                val x = progress + 2.1f * progress * (1f - progress) * (1f - progress)
                 val y = ramp(beat, swap, length)
                 val phase = if (beat < swap) {
                     val slope = (2f * swap / length).coerceIn(.5f, 1.5f)
@@ -153,10 +155,10 @@ enum class CrossmixStyle(
                 }
                 out.gain = if (outgoing) fadeOut(phase).coerceAtLeast(0f) else fadeIn(phase)
                 if (outgoing) {
-                    out.highCutHz = sweepDown(smooth(ramp(beat, swap, length)), OpenHz, 1400f)
+                    out.highCutHz = sweepDown(smooth(ramp(beat, swap - 2f, length)), OpenHz, 1100f)
                     out.reverbSend = .09f * ramp(beat, swap - 2f, swap) * (1f - phase)
                 } else {
-                    out.lowCutHz = sweepDown(smooth(x), 460f, 20f)
+                    out.lowCutHz = sweepDown(smooth(x), 290f, 20f)
                 }
             }
             WaveEight, WaveAuto -> {

@@ -117,11 +117,14 @@ object CrossmixPlanner {
         outgoing: CrossmixTrackInput,
         incoming: CrossmixTrackInput,
         settings: CrossmixSettings = CrossmixSettings.Default,
+        earliestStartMs: Long = 0L,
     ): CrossmixPlan {
         val out = outgoing.analysis
         val inc = incoming.analysis
         val naturalEnd = naturalEnd(outgoing)
-        val windowStart = (outgoing.durationMs - MaxLeadMs).coerceAtLeast(0L)
+        val relay = settings.style == CrossmixStyle.Relay
+        val windowStart = if (relay) max(earliestStartMs, naturalEnd - 42_000L)
+            else (outgoing.durationMs - MaxLeadMs).coerceAtLeast(0L)
 
         // nothing to plan around: a plain fade, or with always mix on, a real blend counted in seconds
         fun noPlan(): CrossmixPlan {
@@ -130,11 +133,19 @@ object CrossmixPlanner {
                 val intro = inc?.leadingSilenceEndMs?.takeIf {
                     it in 0L..MaxEntryMs && (incoming.durationMs <= 0 || it < incoming.durationMs - 500L)
                 } ?: 0L
-                val available = if (incoming.durationMs > 0) (incoming.durationMs - intro).coerceAtLeast(2L) else 16000L
-                val tailBudget = (naturalEnd / 3).coerceAtLeast(1L)
-                val limit = minOf(tailBudget, available / 2, 8000L)
-                // Check the words at the actual overlap, including the leading silence.
+                val available = if (incoming.durationMs > 0) (incoming.durationMs - intro).coerceAtLeast(2L) else 20000L
                 val endVoice = Voice(parseLines(outgoing.lyrics), out?.vocal)
+                val free = (naturalEnd - earliestStartMs).coerceAtLeast(1L)
+                val leave = if (naturalEnd >= 45000 && free >= 14000 && available >= 20000 &&
+                    endVoice.average(naturalEnd - 3000.0, naturalEnd.toDouble()) < .48f &&
+                    endVoice.average(naturalEnd - 6000.0, naturalEnd.toDouble()) < .36f &&
+                    endVoice.average(naturalEnd - 6000.0, naturalEnd - 3000.0) < .48f) {
+                    if (out != null && out.energyAround(naturalEnd - 1800L, 3000L) < .25f) 4000L else 2000L
+                } else 0L
+                val finish = naturalEnd - leave
+                val tailBudget = min(finish / 3, free - leave).coerceAtLeast(1L)
+                val limit = minOf(tailBudget, available / 2, 10000L)
+                // Check the words at the actual overlap, including the leading silence.
                 val startVoice = Voice(parseLines(incoming.lyrics), inc?.vocal)
                 fun overlap(ms: Long): Float {
                     var sum = 0f
@@ -143,24 +154,24 @@ object CrossmixPlanner {
                         val offset = ms * step / 32.0
                         val weight = 1f - abs(step - 16) / 20f
                         totalWeight += weight
-                        sum += weight * endVoice.at(naturalEnd - ms + offset) * startVoice.at(intro + offset)
+                        sum += weight * endVoice.at(finish - ms + offset) * startVoice.at(intro + offset)
                     }
                     return sum / totalWeight
                 }
                 val bars = out?.takeIf { it.isBeatReliable }?.barStartsMs() ?: longArrayOf()
-                val defaultMs = minOf(limit, 6000L)
+                val defaultMs = minOf(limit, 9000L)
                 // A partial final bar can be absent from the analyser's full-bar list.
                 val lastBar = bars.lastOrNull()
                 val projected = lastBar?.let { at ->
                     out?.lockableGrid(at)?.let { grid -> at + (4 * grid.periodMs + .5).toLong() }
                 }
-                val options = (bars.asSequence() + listOfNotNull(projected)).filter { it in (naturalEnd - limit / 2)..naturalEnd }
-                    .map { 2 * (naturalEnd - it) }.filter { it in 3000L..limit }.distinct().toList()
+                val options = (bars.asSequence() + listOfNotNull(projected)).filter { it in (finish - limit / 2)..finish }
+                    .map { 2 * (finish - it) }.filter { it in 3000L..limit }.distinct().toList()
                 val entries = inc?.takeIf { it.isBeatReliable }?.barStartsMs()
                     ?.filter { it in (intro + 1500L)..(intro + limit / 2) }.orEmpty()
                 val onEntry = entries.map { (it - intro) * 2 }
                 fun fallbackCost(ms: Long): Float {
-                    val exitAt = naturalEnd - ms / 2
+                    val exitAt = finish - ms / 2
                     val entryAt = intro + ms / 2
                     val miss = entries.minOfOrNull { abs(it - entryAt) } ?: 0L
                     val a = out?.energyAround(exitAt, 1800L)
@@ -171,11 +182,11 @@ object CrossmixPlanner {
                         (if (clash > .5f) ms / 40000f else -ms / 50000f)
                 }
                 val ms = options.ifEmpty { onEntry }.ifEmpty {
-                    listOf(defaultMs, minOf(limit, 4400L), minOf(limit, 3200L)).distinct()
+                    listOf(defaultMs, minOf(limit, 6500L), minOf(limit, 4400L), minOf(limit, 3200L)).distinct()
                 }.minBy(::fallbackCost)
                 val clash = overlap(ms)
-                return smoothFade(outgoing, incoming, naturalEnd, ms).copy(
-                    style = CrossmixStyle.Relay, outStartMs = (naturalEnd - ms).coerceAtLeast(0L),
+                return smoothFade(outgoing, incoming, finish, ms).copy(
+                    style = CrossmixStyle.Relay, outStartMs = (finish - ms).coerceAtLeast(0L),
                     inCueMs = intro + (ms + 1L) / 2,
                     yieldAmount = ((clash - .28f) * 1.2f).coerceIn(0f, .65f))
             }
@@ -232,7 +243,7 @@ object CrossmixPlanner {
             for (length in style.lengths) {
                 // overlaps stay short: long ones only for two calm songs that lock together, or when the listener asked for long
                 if (style == CrossmixStyle.Relay) {
-                    if (length * outGrid.periodMs !in 6500.0..22000.0) continue
+                    if (length * outGrid.periodMs !in 5500.0..28000.0) continue
                 } else if (style == CrossmixStyle.WaveAuto) {
                     if (!WaveMix.adaptiveFits(length, length * outGrid.periodMs, tempo != null)) continue
                  } else if (style == CrossmixStyle.WaveEight) {
@@ -251,7 +262,7 @@ object CrossmixPlanner {
                     if (style.needsBeatMatch && match == null) continue
                     // The local beats can drift or fail to lock even when the global grids matched.
                     if (style == CrossmixStyle.Relay) {
-                        if (naturalEnd - end > 8 * period || length * period !in 6500.0..22000.0) continue
+                        if (naturalEnd - end > min(16 * period, 11000.0) || length * period !in 5500.0..28000.0) continue
                     } else if (style == CrossmixStyle.WaveAuto) {
                         if (!WaveMix.adaptiveFits(length, length * period, match != null)) continue
                      } else if (style == CrossmixStyle.WaveEight) {
@@ -263,7 +274,7 @@ object CrossmixPlanner {
                     val heardMs = landing.timeMs + (heardFrom - swap) * inBeat
                     if (heardMs < -1.0) continue
                     if (style == CrossmixStyle.Relay) {
-                        if (start < naturalEnd / 2 || heardMs > (inc?.leadingSilenceEndMs ?: 0L) + 2050L) continue
+                        if (start < naturalEnd / 2 || heardMs > (inc?.leadingSilenceEndMs ?: 0L) + 6050L) continue
                         if (incoming.durationMs > 0 && heardMs + (length + 4) * inBeat > naturalEnd(incoming)) continue
                         if (inc != null && length > 16) {
                             val local = inc.lockableGrid(heardMs.toLong())
@@ -272,7 +283,8 @@ object CrossmixPlanner {
                                 abs(local.periodMs / reference.periodMs - 1.0) > .025) continue
                         }
                     }
-                    val preRoll = min(4f, (heardMs / inBeat).toFloat()).coerceAtLeast(0f)
+                    val room = if (relay) ((start - earliestStartMs) / period).toFloat() else 4f
+                    val preRoll = minOf(room, 4f, (heardMs / inBeat).toFloat()).coerceAtLeast(0f)
                     val plan = CrossmixPlan(
                         style = style,
                         variation = variation,
@@ -300,8 +312,17 @@ object CrossmixPlanner {
                         val lost = out.audibleSeconds(end, naturalEnd)
                         val tailVoice = if (naturalEnd > end) outVoice.average(end.toDouble(), naturalEnd.toDouble()) else 0f
                         val strength = out.beatClarity(exit.swapMs, 3)
-                        3f - abs(length - target) / 8f - ((naturalEnd - end) / period).toFloat() * .3f -
-                            impact * .75f - strain * length * .45f - lost * .18f -
+                        // Put the handover before the fade-out, not inside the last silent beats.
+                        val gap = ((naturalEnd - end) / period).toFloat()
+                        val targetGap = when {
+                            tailVoice > .52f -> 2f
+                            out.energyAround(naturalEnd - 2500L, 4000L) < .28f -> 14f
+                            else -> 8f
+                        }
+                        val presence = minOf(out.energyAround(exit.swapMs - 1000L, 2000L),
+                            inc?.energyAround(landing.timeMs + 1000L, 2000L) ?: .5f)
+                        3f - abs(length - target) / 8f - abs(gap - targetGap) * .39f + presence * 1.6f -
+                            impact * .75f - strain * length * .45f - lost * .07f -
                             max(0f, tailVoice - .4f) * lost + .35f * strength
                     } else if (style == CrossmixStyle.WaveAuto) {
                         val desired = WaveMix.preferredBeats(abs(out.vibe.energy - (inc?.vibe?.energy ?: out.vibe.energy)),
@@ -602,7 +623,7 @@ object CrossmixPlanner {
         val midLine = lines.any { swapMs > it.start + 300L && swapMs < it.end - 200L }
         val afterLine = lines.any { swapMs - it.end in 0L..2_500L }
         var lyric = (if (midLine) -0.35f else 0f) + (if (afterLine) 0.15f else 0f)
-        if (style == CrossmixStyle.VocalHandoff) lyric *= 2f
+        if (style == CrossmixStyle.VocalHandoff || style == CrossmixStyle.Relay) lyric *= 2f
         return phrase * 0.9f + lateness + drop * 0.6f + lyric
     }
 
@@ -643,7 +664,12 @@ object CrossmixPlanner {
         var best: Landing? = null
         for (time in candidates.distinct()) {
             // Do not jump to a later chorus just because it scores higher.
-            if (style == CrossmixStyle.Relay && time - runUpMs > start + 2000L) continue
+            if (style == CrossmixStyle.Relay) {
+                val first = time - runUpMs
+                if (first > start + 6000L || first < start - 250L) continue
+                if (first > start + 2000L && (inc.audibleSeconds(start, first.toLong()) > 2f ||
+                        inVoice.average(start.toDouble(), first) > .5f)) continue
+            }
             val barIndex = bars.indexOfFirst { abs(it - time) < 60L }
             val phrase = when {
                 style.entersAtEnd && time == start -> 0.7f
@@ -676,11 +702,13 @@ object CrossmixPlanner {
                 val bassGap = abs(out.bassAround(swapMs - 500L, 1000L) - inc.bassAround(time + 500L, 1000L))
                 val quiet = if (inc.energyAround(time, 1200L) < .14f) .8f else 0f
                 val lost = inc.audibleSeconds(start, heardFrom.toLong())
-                clarity * .4f - bassGap * .35f - quiet - lost * .3f
+                val pickup = inc.energyAround(heardFrom.toLong() + 1250L, 2500L)
+                clarity * .4f + pickup * 1.25f - bassGap * .35f - quiet - lost * .3f
             } else 0f
             val score = relayFit + phrase * 0.8f + section + energyFit - skipPenalty - inSinging * (0.25f + outSinging * 0.9f) - (if (gridless) 2f else 0f)
             // the one detected beat jitters by a few ms; a locked landing takes the time the beats around it agree on
             val landing = if (locked && grid != null) grid.snap(time) else time
+            if (style == CrossmixStyle.Relay && (grid == null || landing - runUpMs < -1.0)) continue
             if (best == null || score > best.score) best = Landing(landing, score)
         }
         return best

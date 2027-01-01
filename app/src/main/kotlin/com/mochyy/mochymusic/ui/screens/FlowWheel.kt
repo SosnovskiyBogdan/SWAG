@@ -414,7 +414,7 @@ internal fun FlowWheel(
                         val relay = settings?.let { transitionModeOf(it) == CrossmixMode.CROSSMIX } ?: true
                         Column(Modifier.weight(1f)) {
                             Text("Перелив · DJ", color = Color.White)
-                            Text("Следующий трек входит по биту за 4–8 тактов до конца · все очереди", fontSize = 12.sp, color = Color.White.copy(.74f))
+                            Text("Раннее сведение · 4–8 тактов · все очереди", fontSize = 12.sp, color = Color.White.copy(.74f))
                         }
                         androidx.compose.material3.Switch(relay, { on ->
                             offlineScope.launch { context.dataStore.edit { it.setRelay(on) } }
